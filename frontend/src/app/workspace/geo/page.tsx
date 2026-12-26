@@ -19,6 +19,7 @@ import { getAvatarGradient } from '@/lib/utils';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { WorkspaceGeoListings } from '@/components/geo-listing-directory';
 import { GeoLeadInbox } from '@/components/geo-lead-inbox';
+import { GeoLocationExplorer } from '@/components/geo-location-explorer';
 
 // ============================================================
 // Types
@@ -94,6 +95,7 @@ export default function WorkspaceGeoPage() {
   const [suggestions, setSuggestions] = useState<any[]>([]);
   const [loadingSuggestions, setLoadingSuggestions] = useState(false);
   const [searchedLocations, setSearchedLocations] = useState<OpenLayersLocation[]>([]);
+  const [listingLocations, setListingLocations] = useState<OpenLayersLocation[]>([]);
 
   // Nearby discovery
   const [nearbyOrgs, setNearbyOrgs] = useState<NearbyOrg[]>([]);
@@ -499,7 +501,7 @@ export default function WorkspaceGeoPage() {
     }
 
     // Searched
-    locs.push(...searchedLocations);
+    locs.push(...searchedLocations, ...listingLocations);
 
     // Profile Location click-through
     if (queryLat && queryLng) {
@@ -515,7 +517,7 @@ export default function WorkspaceGeoPage() {
     }
 
     return locs;
-  }, [mapData, myCoords, searchedLocations, nearbyOrgs, showNearby, queryLat, queryLng, queryName]);
+  }, [mapData, myCoords, searchedLocations, listingLocations, nearbyOrgs, showNearby, queryLat, queryLng, queryName]);
 
   // Directory list (sidebar)
   const directoryList = useMemo(() => {
@@ -570,8 +572,9 @@ export default function WorkspaceGeoPage() {
           <h1 className="text-xl font-bold text-slate-900">Location intelligence</h1>
           <p className="mt-0.5 text-sm text-slate-600">Explore company locations, nearby partners and location enquiries.</p>
         </div>
-        {mode !== 'pick-coordinate' && <nav aria-label="Geo Commerce sections" className="flex flex-wrap gap-2">
+          {mode !== 'pick-coordinate' && <nav aria-label="Geo Commerce sections" className="flex flex-wrap gap-2">
           <a href="#geo-map" className="border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">Explore map</a>
+          <a href="#location-explorer" className="border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">Location listings</a>
           {canManageListings && <a href="#geo-operations" className="border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">Listings & enquiries</a>}
         </nav>}
       </header>
@@ -862,7 +865,12 @@ export default function WorkspaceGeoPage() {
           <OpenLayersMap
             locations={mapLocations}
             selectedId={selectedId}
-            onSelect={(loc) => setSelectedId(loc.id)}
+            onSelect={(loc) => {
+              setSelectedId(loc.id);
+              if (loc.id.startsWith('listing-')) {
+                document.getElementById(loc.id)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              }
+            }}
             onMapClick={handleMapClick}
             heightClassName="h-[22rem] sm:h-[28rem]"
             gpsPosition={gpsPosition}
@@ -883,6 +891,8 @@ export default function WorkspaceGeoPage() {
         </Card>
         </div>
       </div>
+      {mode !== 'pick-coordinate' && <GeoLocationExplorer onLocationsChange={setListingLocations}
+        selectedId={selectedId} onSelect={setSelectedId} />}
       {mode !== 'pick-coordinate' && canManageListings && <section id="geo-operations" className="scroll-mt-20 space-y-4">
         <div className="border-t border-slate-200 pt-5"><p className="text-xs font-semibold uppercase tracking-wider text-blue-700">Workspace operations</p>
           <h2 className="mt-1 text-lg font-bold text-slate-900">Listings and enquiries</h2>

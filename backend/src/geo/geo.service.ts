@@ -385,8 +385,9 @@ export class GeoService {
     }
 
     if (search) {
-      query.andWhere('(l.title LIKE :search OR l.description LIKE :search)', {
-        search: `%${search}%`,
+      const term = String(search).trim().toLowerCase().replace(/[!%_]/g, '!$&');
+      query.andWhere("(LOWER(l.title) LIKE :search ESCAPE '!' OR LOWER(l.description) LIKE :search ESCAPE '!' OR LOWER(geo.name) LIKE :search ESCAPE '!')", {
+        search: `%${term}%`,
       });
     }
 

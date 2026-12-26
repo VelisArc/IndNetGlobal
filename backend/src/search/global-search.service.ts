@@ -298,6 +298,7 @@ export class GlobalSearchService {
             .join(' '),
         ),
         metadata: {
+          organization_id: s.org_id,
           region: s.region,
           rating: s.rating,
           verified: s.is_verified,

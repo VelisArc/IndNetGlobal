@@ -6,6 +6,7 @@ import { Bell, BellOff, Bookmark, Boxes, Building2, Compass, Heart, Loader2, Sea
 import api, { apiErrorMessage } from '@/lib/api';
 import { FavoriteProductsSection } from '@/components/favorite-products-section';
 import { useFavorites } from '@/stores/favorites-store';
+import { DiscoverySearchInsights } from '@/components/discovery-search-insights';
 
 type Kind = 'product' | 'supplier';
 type Saved = { id: string; name: string; query: string; types: Kind[]; created_at: string; alert_enabled: boolean };
@@ -29,17 +30,33 @@ export default function DiscoveryPage() {
     else window.history.replaceState(null, '', window.location.pathname + window.location.search);
   }
   const [query, setQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [suggestions, setSuggestions] = useState<string[]>([]);
   const [types, setTypes] = useState<Kind[]>(kinds);
   const [name, setName] = useState('');
   const [saved, setSaved] = useState<Saved[]>([]);
   const [results, setResults] = useState<Result[]>([]);
   const [searched, setSearched] = useState(false);
+  const [historyRevision, setHistoryRevision] = useState(0);
+  const [resultKind, setResultKind] = useState<'all' | Kind>('all');
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedLoading, setSavedLoading] = useState(true);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const sequence = useRef(0);
+
+  useEffect(() => {
+    setSuggestions([]);
+    if (!searchFocused || query.trim().length < 2) return;
+    let live = true;
+    const timer = window.setTimeout(() => {
+      void api.get<{ suggestions: string[] }>('/private/search/autocomplete', {
+        params: { prefix: query.trim(), limit: 6 },
+      }).then(({ data }) => { if (live) setSuggestions(data.suggestions); }).catch(() => {});
+    }, 300);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [query, searchFocused]);
 
   const loadSaved = useCallback(async () => {
     const response = await api.get<{ searches: Saved[] }>('/private/search/saved');
@@ -52,13 +69,17 @@ export default function DiscoveryPage() {
 
   const search = useCallback(async (term: string, selected: Kind[]) => {
     if (!term.trim() || !selected.length) return;
+    setSearchFocused(false);
     const current = ++sequence.current;
     setBusy(true); setMessage(''); setError('');
     try {
       const response = await api.get<{ results: Result[] }>('/private/search', {
         params: { q: term.trim(), types: selected.join(','), limit: 50 },
       });
-      if (current === sequence.current) { setResults(response.data.results); setSearched(true); }
+      if (current === sequence.current) {
+        setResults(response.data.results); setSearched(true); setResultKind('all');
+        setHistoryRevision(n => n + 1);
+      }
     } catch (e) {
       if (current === sequence.current) { setResults([]); setSearched(false); setError(apiErrorMessage(e, 'Search failed')); }
     } finally { if (current === sequence.current) setBusy(false); }
@@ -108,20 +129,34 @@ export default function DiscoveryPage() {
       <nav aria-label="Discovery views" className="flex items-center gap-1 border border-slate-200 bg-white p-1">
         <button type="button" aria-pressed={view === 'discovery'} onClick={() => changeView('discovery')} className={action + (view === 'discovery' ? ' bg-blue-700 text-white' : ' text-slate-600 hover:bg-slate-50')}><Search className="h-4 w-4" /> Discovery</button>
         <button type="button" aria-pressed={view === 'favorites'} onClick={() => changeView('favorites')} className={action + (view === 'favorites' ? ' bg-blue-700 text-white' : ' text-slate-700 hover:bg-slate-50')}><Heart className="h-4 w-4" /> Favorites {favorites.ready && <span className="tabular-nums">({favorites.ids.length})</span>}</button>
+        <Link href="/workspace/geo" className={action + ' text-blue-700 hover:bg-blue-50'}><Compass className="h-4 w-4" /> Location intelligence</Link>
       </nav>
     </header>
     <div hidden={view !== 'discovery'} className="space-y-4">
     <section className="border border-slate-200 bg-white p-3">
-      <form className="space-y-3" onSubmit={e => { e.preventDefault(); void search(query, types); }}>
+      <form className="space-y-3" onBlur={e => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setSearchFocused(false);
+      }} onSubmit={e => { e.preventDefault(); void search(query, types); }}>
         <div className="flex flex-col gap-2 sm:flex-row">
           <label className="flex min-w-0 flex-1 items-center gap-2 border border-slate-300 bg-white px-2.5 text-slate-500 focus-within:border-blue-500">
             <Search className="h-4 w-4 shrink-0" /><span className="sr-only">Search terms</span>
-            <input className="min-w-0 flex-1 bg-transparent py-1.5 text-sm text-slate-900 outline-none placeholder:text-slate-400" placeholder="Search by product, supplier or keyword" value={query} onChange={e => setQuery(e.target.value)} maxLength={500} required />
+            <input className="min-w-0 flex-1 bg-transparent py-1.5 text-sm text-slate-900 outline-none placeholder:text-slate-400" placeholder="Search by product, supplier or keyword" value={query} onChange={e => setQuery(e.target.value)}
+              onFocus={() => setSearchFocused(true)} maxLength={500} required />
           </label>
           <button className={action + ' bg-blue-700 text-white hover:bg-blue-800'} disabled={busy || !types.length}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />} Search
           </button>
         </div>
+        {searchFocused && suggestions.length > 0 && <div aria-label="Search suggestions" className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs text-slate-500">Suggestions</span>
+          {suggestions.map(term => <button key={term} type="button" onMouseDown={e => e.preventDefault()}
+            onClick={() => {
+              setQuery(term);
+              if (!types.length) setTypes(kinds);
+              void search(term, types.length ? types : kinds);
+            }}
+            className="border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-blue-700">{term}</button>)}
+        </div>}
         <fieldset className="flex flex-wrap items-center gap-2">
           <legend className="sr-only">Search in</legend>
           <span aria-hidden="true" className="mr-1 text-xs font-medium text-slate-600">Search in</span>
@@ -139,6 +174,10 @@ export default function DiscoveryPage() {
       </form>
     </section>
 
+    <DiscoverySearchInsights revision={historyRevision} onSearch={term => {
+      setQuery(term); void search(term, types.length ? types : kinds);
+      if (!types.length) setTypes(kinds);
+    }} />
     {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
     {message && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{message}</p>}
 
@@ -147,23 +186,42 @@ export default function DiscoveryPage() {
         <h2 className="text-base font-bold text-slate-900">Search results</h2>
         <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">{results.length} results</span>
       </div>
+      <div aria-label="Filter results" className="mb-3 flex flex-wrap gap-1">
+        {(['all', ...kinds] as const).map(kind => <button key={kind} type="button" aria-pressed={resultKind === kind}
+          onClick={() => setResultKind(kind)} className={action + (resultKind === kind ? ' bg-blue-700 text-white' : ' border border-slate-200 text-slate-700 hover:bg-slate-50')}>
+          {kind === 'all' ? 'All' : kind === 'product' ? 'Products' : 'Suppliers'}
+        </button>)}
+      </div>
       {!results.length ? <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center">
         <Search className="mx-auto mb-2 h-6 w-6 text-slate-400" />
         <p className="font-semibold text-slate-800">No matching results</p>
         <p className="mt-1 text-sm text-slate-600">Try a different keyword or change the search categories.</p>
       </div> : <div className="grid gap-3 md:grid-cols-2">
-        {results.map(item => {
+        {!results.some(item => resultKind === 'all' || item.type === resultKind) &&
+          <p className="text-sm text-slate-600">No results in this category.</p>}
+        {results.filter(item => resultKind === 'all' || item.type === resultKind).map(item => {
           const Icon = item.type === 'product' ? Boxes : Building2;
+          const organizationId = (item.metadata as { organization_id?: string } | undefined)?.organization_id;
           const href = item.metadata?.publicly_visible === false
             ? item.type === 'product' ? '/workspace/products' : '/workspace/account'
-            : '/' + item.type + '/' + item.id;
-          return <Link key={item.type + ':' + item.id} href={href} className="group flex items-start gap-3 border border-slate-200 p-2.5 transition hover:border-blue-300 hover:bg-blue-50/40 focus-visible:outline-2 focus-visible:outline-blue-600">
+            : item.type === 'supplier' && organizationId
+              ? '/supplier/' + encodeURIComponent(organizationId)
+              : '/' + item.type + '/' + item.id;
+          return <article key={item.type + ':' + item.id} className="flex items-start gap-3 border border-slate-200 p-2.5">
             <span className="rounded-lg bg-blue-50 p-2.5 text-blue-700"><Icon className="h-5 w-5" /></span>
             <div className="min-w-0 flex-1"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{item.type}</p>
-              <h3 className="mt-1 font-semibold text-slate-900 group-hover:text-blue-700">{item.title}</h3>
+              <Link href={href} className="mt-1 block font-semibold text-slate-900 hover:text-blue-700">{item.title}</Link>
               {item.description && <p className="mt-1 line-clamp-3 text-sm text-slate-600">{item.description}</p>}
-            </div><ArrowUpRight className="h-4 w-4 shrink-0 text-slate-400" />
-          </Link>;
+            </div>
+            {item.type === 'product' && item.metadata?.publicly_visible !== false &&
+              <button type="button" disabled={!favorites.ready || favorites.saving} aria-label="Toggle favorite"
+                aria-pressed={favorites.ids.includes(item.id)} className="rounded border border-slate-200 p-1.5 text-red-600 disabled:opacity-50"
+                onClick={() => void favorites.toggle(item.id).then(added => setMessage(added ? 'Product added to Favorites.' : 'Product removed from Favorites.'))
+                  .catch(e => setError(apiErrorMessage(e, 'Could not update favorite')))}>
+                <Heart className={`h-4 w-4 ${favorites.ids.includes(item.id) ? 'fill-current' : ''}`} />
+              </button>}
+            <Link href={href} aria-label={'Open ' + item.title} className="text-slate-400"><ArrowUpRight className="h-4 w-4" /></Link>
+          </article>;
         })}
       </div>}
     </section>}

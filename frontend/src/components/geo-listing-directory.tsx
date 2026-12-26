@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
 type GeoPlace = { id: string; name: string; type: string };
-type Listing = {
+export type Listing = {
   id: string;
   title: string;
   description?: string;
@@ -123,7 +123,7 @@ function PlaceLevel({
   );
 }
 
-function InquiryForm({
+export function InquiryForm({
   listing,
   onDone,
 }: {

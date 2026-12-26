@@ -79,7 +79,7 @@ export default function ApiIntegrationsPage() {
           <div className="mb-6 content-card rounded-2xl bg-white p-6 shadow-sm">
             <h2 className="text-lg font-bold text-slate-900">Service discovery</h2>
             <p className="mt-2 text-sm leading-relaxed text-slate-600">
-              Last updated: December 26, 2026 · API v2.0.0. Primary base URL:{' '}
+              Last updated: December 26, 2026 · API v2.1.0. Primary base URL:{' '}
               <code className="rounded bg-slate-100 px-1.5 py-0.5">https://api.indnet.in/api/v1</code> (alternate:{' '}
               <code className="rounded bg-slate-100 px-1.5 py-0.5">https://api.indnetglobal.com/api/v1</code>, same-origin proxy:{' '}
               <code className="rounded bg-slate-100 px-1.5 py-0.5">https://indnet.in/api/v1</code>). Key management and legal holds require an interactive bearer session; integration keys support optional rotation overlap up to 3,600 seconds.

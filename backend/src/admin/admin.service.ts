@@ -697,11 +697,26 @@ export class AdminService {
       });
     }
 
-    const [items, total] = await qb
+    const total = await qb.getCount();
+    const items = await qb
+      .select('u.id', 'id')
+      .addSelect('u.email', 'email')
+      .addSelect(
+        "CASE WHEN u.avatar_url LIKE 'data:%' AND LENGTH(u.avatar_url) > 32768 THEN NULL ELSE u.avatar_url END",
+        'avatar_url',
+      )
+      .addSelect('u.first_name', 'first_name')
+      .addSelect('u.last_name', 'last_name')
+      .addSelect('u.role', 'role')
+      .addSelect('u.status', 'status')
+      .addSelect('u.organization_id', 'organization_id')
+      .addSelect('u.email_verified', 'email_verified')
+      .addSelect('u.last_login_at', 'last_login_at')
+      .addSelect('u.created_at', 'created_at')
       .orderBy('u.created_at', 'DESC')
-      .skip(skip)
-      .take(limit)
-      .getManyAndCount();
+      .offset(skip)
+      .limit(limit)
+      .getRawMany();
 
     const orgNames = await this.orgNamesFor(
       items.map((user) => user.organization_id),
@@ -718,7 +733,7 @@ export class AdminService {
         status: user.status,
         organization_id: user.organization_id,
         organization_name: orgNames.get(user.organization_id) || null,
-        email_verified: user.email_verified,
+        email_verified: Boolean(user.email_verified),
         last_login_at: user.last_login_at,
         created_at: user.created_at,
       })),

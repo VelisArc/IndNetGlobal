@@ -312,7 +312,7 @@ async function bootstrap() {
     .setDescription(
       'API documentation for the IndNetGlobal industrial sourcing and B2B commerce platform',
     )
-    .setVersion('2.0.0')
+    .setVersion('2.1.0')
     .addBearerAuth()
     .addApiKey({ type: 'apiKey', in: 'header', name: 'x-api-key' }, 'x-api-key')
     .addTag('auth', 'Authentication endpoints')

@@ -1,6 +1,6 @@
 # API Specification
 
-Last updated: December 26, 2026 · API version: `2.0.0`
+Last updated: December 26, 2026 · API version: `2.1.0`
 
 Base URL: `https://api.indnet.in/api/v1`
 Alternate API host: `https://api.indnetglobal.com/api/v1`

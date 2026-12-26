@@ -30,7 +30,7 @@ const labels: Record<string, string> = {
   'organizations:write': 'Manage organizations', 'users:read': 'View users', 'users:write': 'Manage users',
   'teams:read': 'View teams', 'teams:write': 'Manage teams', 'catalog:read': 'View platform catalog',
   'catalog:write': 'Manage platform catalog', 'feedback:read': 'View feedback', 'audit:read': 'View workspace or platform audit log',
-  'ecosystem:read': 'View ecosystem', 'ecosystem:write': 'Manage ecosystem', 'configuration:read': 'View configuration',
+  'ecosystem:read': 'View ecosystem (reserved; use View connections)', 'ecosystem:write': 'Manage ecosystem (reserved; use Manage connections)', 'configuration:read': 'View configuration',
   'configuration:write': 'Manage configuration', 'billing:read': 'View billing', 'billing:write': 'Manage billing',
   'account:read': 'View account', 'account:write': 'Manage account', 'profile:read': 'View company profile', 'profile:write': 'Manage company profile',
   'team:read': 'View workspace team', 'team:write': 'Manage workspace team', 'settings:read': 'View settings', 'settings:write': 'Manage settings',

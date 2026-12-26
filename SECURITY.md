@@ -8,8 +8,8 @@ Security updates are delivered on the current production release line only.
 
 | Version | Supported |
 | --- | --- |
-| `2.0.x` | Supported |
-| `< 2.0` | Unsupported |
+| `2.1.x` | Supported |
+| `< 2.1` | Unsupported |
 
 ## Reporting a Vulnerability
 

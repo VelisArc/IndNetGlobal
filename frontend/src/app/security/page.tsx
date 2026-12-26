@@ -24,7 +24,7 @@ const controls = [
   { icon: Activity, title: 'Rate Limiting and Abuse Controls', text: 'API throttling, strict validation pipes, request body limits, CORS allowlists, signed carrier/billing webhooks, and private, no-store cache headers protect every authenticated surface.' },
   { icon: ServerCog, title: 'Session-Only Sensitive Controls', text: 'Credential management (/private/api-keys, /private/admin/api-keys) and document legal holds (/private/document-holds) require an interactive bearer session rather than an integration key.' },
   { icon: FileCheck2, title: 'Audit Checkpoints & Traceability', text: 'Operational events, login history, key lifecycle changes, dispute revisions, document versions, and checksum audit checkpoints create verifiable operational records.' },
-  { icon: ShieldCheck, title: 'Responsible Disclosure', text: 'Report suspected vulnerabilities privately to security@indnet.in with reproduction steps and any X-Request-Id header. Only release version 2.0.x receives active security fixes.' },
+  { icon: ShieldCheck, title: 'Responsible Disclosure', text: 'Report suspected vulnerabilities privately to security@indnet.in with reproduction steps and any X-Request-Id header. Only release version 2.1.x receives active security fixes.' },
 ];
 
 const checklist = [
@@ -47,7 +47,7 @@ export default function SecurityPage() {
             <ShieldCheck className="h-6 w-6 text-white" />
           </div>
           <h1 className="mb-3 text-4xl font-bold text-white">Security</h1>
-          <p className="text-base text-white/80">Last updated: December 26, 2026 · Private procurement data, protected by layered v2.0.0 controls.</p>
+          <p className="text-base text-white/80">Last updated: December 26, 2026 · Private procurement data, protected by layered v2.1.0 controls.</p>
         </div>
       </section>
 

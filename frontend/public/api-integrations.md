@@ -1,6 +1,6 @@
 # IndNetGlobal API Integrations and Agent Policy
 
-Last updated: December 26, 2026 · API version: `2.0.0`
+Last updated: December 26, 2026 · API version: `2.1.0`
 
 This guide is public for developers and AI agents discovering the IndNetGlobal API.
 

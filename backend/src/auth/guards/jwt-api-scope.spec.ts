@@ -24,6 +24,7 @@ describe('workspace API key scope routing', () => {
     expect(scope('payment/gateway/fees')).toBe('payments:read');
     expect(scope('audit/checkpoints', 'POST')).toBe('audit:write');
     expect(scope('search/synonyms')).toBe('products:read');
+    expect(guard.requiredApiScope('/api/v1/orgs/org-id/review', 'POST', 'workspace')).toBe('suppliers:write');
   });
 
   it('blocks workspace keys from platform payment gateway endpoints', () => {

@@ -299,7 +299,7 @@ export class JwtAuthGuard implements CanActivate {
     if (keyScope === 'workspace') {
       if (this.isStrictPlatformOnlyPath(path)) return null;
       const isWorkspaceRoute =
-        /\/api\/v1\/(geo(?:\/|$)|me\/|subscription(?:\/|$)|inquiries(?:\/|$)|shipments(?:\/|$)|auth\/(update-profile|update-address|invite|invitations|sessions|devices|login-history|security|gdpr|sso|2fa\/status)|public\/catalog\/admin(?:\/|$))/i.test(
+        /\/api\/v1\/(geo(?:\/|$)|me\/|subscription(?:\/|$)|inquiries(?:\/|$)|shipments(?:\/|$)|orgs\/[^/]+\/review(?:\/|$)|auth\/(update-profile|update-address|invite|invitations|sessions|devices|login-history|security|gdpr|sso|2fa\/status)|public\/catalog\/admin(?:\/|$))/i.test(
           path,
         );
       if (
@@ -314,6 +314,7 @@ export class JwtAuthGuard implements CanActivate {
         [/\/private\/analytics(?:\/|$)/i, 'analytics'],
         [/\/private\/payment(?:\/|$)/i, 'payments'],
         [/\/private\/shipments(?:\/|$)/i, 'shipments'],
+        [/\/orgs\/[^/]+\/review(?:\/|$)/i, 'suppliers'],
         [/catalog|products|bom|blueprint/i, 'products'],
         [/supplier-profile/i, 'profile'],
         [/supplier/i, 'suppliers'],

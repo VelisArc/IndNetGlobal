@@ -39,6 +39,11 @@ const { SubscriptionPayments20261227210000 } = require('../dist/migrations/20261
     assert.equal(active.billing.last_payment.payment_id, 'pay_one');
     assert.deepEqual((await service.getPaymentHistory(otherOrg)).payments, []);
     assert.equal((await service.getPaymentHistory(org)).payments[0].amount, 999);
+    const receiptId = (await service.getPaymentHistory(org)).payments[0].id;
+    const receipt = await service.getPaymentReceipt(org, receiptId);
+    assert.equal(receipt.amount, '999.00');
+    assert.equal(receipt.payment_id, 'pay_one');
+    await assert.rejects(service.getPaymentReceipt(otherOrg, receiptId), e => e.status === 404);
     await assert.rejects(service.activatePaidSubscription(sub, plan, { ...pending, amount_subunits: 1 }),
       e => e.status === 409);
     await repo.update(sub.id, { billing: { ...active.billing, pending_payment: {

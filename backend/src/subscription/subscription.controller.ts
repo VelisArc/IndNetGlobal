@@ -265,6 +265,12 @@ export class SubscriptionController {
     return this.subscriptionService.getPaymentHistory(req.user.organization_id, Number(offset || 0));
   }
 
+  @Get('subscription/payment-history/:id/receipt')
+  @Roles(Role.ORG_ADMIN)
+  async getPaymentReceipt(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
+    return this.subscriptionService.getPaymentReceipt(req.user.organization_id, id);
+  }
+
   @Post('subscription/cancel')
   @Roles(Role.ORG_ADMIN)
   async cancel(@Req() req: any, @Body() body: { immediately?: boolean }) {

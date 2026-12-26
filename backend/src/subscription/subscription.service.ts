@@ -2184,11 +2184,27 @@ export class SubscriptionService implements OnModuleInit {
       skip: offset, take: 51,
     });
     return { payments: receipts.slice(0, 50).map(receipt => ({
+      id: receipt.id,
       order_id: receipt.order_id, payment_id: receipt.payment_id, provider: receipt.provider,
       plan_id: receipt.plan_id, interval: receipt.interval, amount: receipt.amount_subunits / 100,
       currency: receipt.currency, status: 'captured', created_at: receipt.created_at,
       period_start: receipt.period_start, period_end: receipt.period_end,
     })), next_offset: receipts.length > 50 ? offset + 50 : null };
+  }
+
+  async getPaymentReceipt(orgId: string, id: string) {
+    if (!orgId) throw new ForbiddenException('Workspace required');
+    const receipt = await this.subRepo.manager.getRepository(SubscriptionPayment)
+      .findOne({ where: { id, organization_id: orgId } });
+    if (!receipt) throw new NotFoundException('Payment receipt not found');
+    const amount = BigInt(receipt.amount_subunits);
+    return {
+      id: receipt.id, organization_id: receipt.organization_id, provider: receipt.provider,
+      order_id: receipt.order_id, payment_id: receipt.payment_id, plan_id: receipt.plan_id,
+      interval: receipt.interval, currency: receipt.currency, status: 'captured',
+      amount: (amount / 100n).toString() + '.' + (amount % 100n).toString().padStart(2, '0'),
+      period_start: receipt.period_start, period_end: receipt.period_end, recorded_at: receipt.created_at,
+    };
   }
 
   async switchPlan(

@@ -45,7 +45,7 @@ export function FavoriteProductsSection() {
     return `${product.name} ${org?.name || ''} ${product.brand?.name || ''}`.toLowerCase().includes(query.trim().toLowerCase());
   });
 
-  return <section id="favorite-products" className="scroll-mt-20 space-y-3 border border-slate-200 bg-white p-3">
+  return <section id="favorite-products" className="intelligence-panel scroll-mt-20 space-y-3 border border-slate-200 bg-white p-3">
     <Toaster position="top-right" richColors />
     <header className="flex flex-wrap items-center justify-between gap-2">
       <div>

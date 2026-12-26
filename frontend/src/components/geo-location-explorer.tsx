@@ -63,7 +63,7 @@ export function GeoLocationExplorer({ onLocationsChange, selectedId, onSelect }:
     onSelect('listing-' + row.id);
     document.getElementById('geo-map')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
-  return <section id="location-explorer" className="scroll-mt-20 space-y-3 border border-slate-200 bg-white p-3">
+  return <section id="location-explorer" className="intelligence-panel scroll-mt-20 space-y-3 border border-slate-200 bg-white p-3">
     <header className="flex flex-wrap items-center justify-between gap-2">
       <div><h2 className="text-lg font-bold text-slate-900">Location listings</h2>
         <p className="text-sm text-slate-600">Explore active properties, view mapped locations and contact listing owners.</p></div>

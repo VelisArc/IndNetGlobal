@@ -119,21 +119,21 @@ export default function DiscoveryPage() {
     return () => { active = false; };
   }, [search]);
 
-  return <main className="space-y-4 pb-5">
-    <header className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 pb-3">
+  return <main className="intelligence-workspace discovery-workspace space-y-4 pb-5">
+    <header className="intelligence-heading flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 pb-3">
       <div>
         <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-blue-700"><Compass className="h-3.5 w-3.5" /> Workspace discovery</div>
         <h1 className="text-xl font-bold text-slate-900">Discover products and suppliers</h1>
         <p className="mt-0.5 text-sm text-slate-600">Search the marketplace and manage your saved items.</p>
       </div>
-      <nav aria-label="Discovery views" className="flex items-center gap-1 border border-slate-200 bg-white p-1">
+      <nav aria-label="Discovery views" className="intelligence-nav flex flex-wrap items-center gap-1 border border-slate-200 bg-white p-1">
         <button type="button" aria-pressed={view === 'discovery'} onClick={() => changeView('discovery')} className={action + (view === 'discovery' ? ' bg-blue-700 text-white' : ' text-slate-600 hover:bg-slate-50')}><Search className="h-4 w-4" /> Discovery</button>
         <button type="button" aria-pressed={view === 'favorites'} onClick={() => changeView('favorites')} className={action + (view === 'favorites' ? ' bg-blue-700 text-white' : ' text-slate-700 hover:bg-slate-50')}><Heart className="h-4 w-4" /> Favorites {favorites.ready && <span className="tabular-nums">({favorites.ids.length})</span>}</button>
         <Link href="/workspace/geo" className={action + ' text-blue-700 hover:bg-blue-50'}><Compass className="h-4 w-4" /> Location intelligence</Link>
       </nav>
     </header>
     <div hidden={view !== 'discovery'} className="space-y-4">
-    <section className="border border-slate-200 bg-white p-3">
+    <section className="intelligence-panel intelligence-search border border-slate-200 bg-white p-3">
       <form className="space-y-3" onBlur={e => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setSearchFocused(false);
       }} onSubmit={e => { e.preventDefault(); void search(query, types); }}>
@@ -226,13 +226,13 @@ export default function DiscoveryPage() {
       </div>}
     </section>}
 
-    <section className="space-y-4 border border-slate-200 bg-white p-3">
+    <section className="intelligence-panel intelligence-saved space-y-4 border border-slate-200 bg-white p-3">
       <div className="flex items-start gap-3">
         <span className="rounded-xl bg-indigo-50 p-2.5 text-indigo-700"><Bookmark className="h-5 w-5" /></span>
         <div><h2 className="text-base font-bold text-slate-900">Saved searches</h2>
           <p className="mt-1 text-sm text-slate-600">Keep searches handy and manage alerts for new matches.</p></div>
       </div>
-      <div className="border border-slate-200 bg-slate-50 p-3">
+      <div className="intelligence-save-form border border-slate-200 bg-slate-50 p-3">
         <h3 className="text-sm font-semibold text-slate-900">Save current search</h3>
         <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-end">
           <label className="flex-1 text-xs font-semibold text-slate-600">Search name (optional)

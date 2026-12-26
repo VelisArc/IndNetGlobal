@@ -603,3 +603,109 @@
   .layout-compact h2 { font-size: 1.25rem; }
   .layout-compact h1 { font-size: 1.5rem; }
 }
+
+/* Local typography and surfaces for Discovery and Geo Commerce. */
+.workspace-type .intelligence-workspace {
+  color: #334155;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  --intelligence-ink: #26384a;
+  --intelligence-accent: #315c82;
+  --intelligence-border: #dbe3eb;
+}
+
+.workspace-type .intelligence-workspace :is(h1, h2, h3, h4) {
+  color: var(--intelligence-ink);
+  font-family: inherit;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+  font-weight: 600;
+}
+
+.workspace-type .intelligence-workspace h1 { font-size: 1.5rem; }
+.workspace-type .intelligence-workspace h2 { font-size: 1.0625rem; }
+.workspace-type .intelligence-workspace :is(h3, h4) { font-size: 0.9375rem; }
+.workspace-type .intelligence-workspace :is(button, label, input, select, textarea) {
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.workspace-type .intelligence-workspace :is(input, select, textarea) { font-weight: 400; }
+.workspace-type .intelligence-workspace :is(p, span, a).font-semibold { font-weight: 550; }
+.workspace-type .intelligence-workspace .font-bold { font-weight: 600; }
+
+.intelligence-workspace .intelligence-heading {
+  border-bottom: 1px solid var(--intelligence-border);
+  padding-bottom: 0.875rem;
+}
+.intelligence-workspace .intelligence-heading > div > p { color: #586b7d; }
+.intelligence-workspace .intelligence-nav {
+  border: 1px solid var(--intelligence-border);
+  border-radius: 0.625rem;
+  background: #f3f6f9;
+  padding: 0.25rem;
+}
+.intelligence-workspace .intelligence-nav :is(button, a) {
+  border: 1px solid transparent;
+  border-radius: 0.4rem;
+  color: #475d70;
+  padding: 0.4rem 0.7rem;
+  font-size: 0.75rem;
+}
+.intelligence-workspace .intelligence-nav button[aria-pressed="true"] {
+  color: #fff;
+  background: var(--intelligence-accent);
+}
+.intelligence-workspace .intelligence-panel {
+  border: 1px solid var(--intelligence-border);
+  border-radius: 0.75rem;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(30 50 70 / 4%);
+}
+.intelligence-workspace .intelligence-search {
+  background: #f7f9fc;
+  padding: 1rem;
+}
+.intelligence-workspace .intelligence-insight {
+  background: #fbfcfd;
+  padding: 0.875rem 1rem;
+}
+.intelligence-workspace .intelligence-saved { padding: 1rem; }
+.intelligence-workspace .intelligence-save-form {
+  border: 1px solid var(--intelligence-border);
+  border-radius: 0.5rem;
+  background: #f7f9fb;
+}
+.intelligence-workspace .intelligence-map-panel { padding: 0.75rem; }
+.intelligence-workspace .bg-blue-700 { background-color: var(--intelligence-accent); }
+.intelligence-workspace .bg-blue-700:hover:not(:disabled) { background-color: #284c6c; }
+.intelligence-workspace .border-slate-200 { border-color: var(--intelligence-border); }
+.intelligence-workspace :is(.intelligence-panel, .intelligence-nav) :is(input:not([type="checkbox"]), select, textarea) {
+  border-radius: 0.4rem;
+}
+.intelligence-workspace .intelligence-insight button {
+  border-radius: 999px;
+  background: #f1f5f8;
+  color: #435a6d;
+}
+.intelligence-workspace :is(.text-blue-700, .text-indigo-700) { color: #315c82; }
+.intelligence-workspace .intelligence-nav button[aria-pressed="true"] { color: #fff; }
+.intelligence-workspace .intelligence-insight button:hover { background: #e3edf5; }
+.intelligence-workspace .intelligence-panel :is(input:not([type="checkbox"]), select, textarea) {
+  border-color: #cbd7e1;
+  color: #26384a;
+}
+.intelligence-workspace .intelligence-panel :is(input, textarea)::placeholder { color: #718397; }
+.geo-workspace #geo-operations > section {
+  border-color: var(--intelligence-border);
+  border-radius: 0.75rem;
+}
+.geo-workspace .intelligence-map-panel .eyebrow { font-weight: 500; }
+.intelligence-workspace .intelligence-heading > div > div {
+  color: var(--intelligence-accent);
+  font-weight: 500;
+}
+@media (max-width: 640px) {
+  .workspace-type .intelligence-workspace h1 { font-size: 1.25rem; }
+  .intelligence-workspace .intelligence-nav { width: 100%; }
+  .intelligence-workspace .intelligence-search { padding: 0.75rem; }
+}

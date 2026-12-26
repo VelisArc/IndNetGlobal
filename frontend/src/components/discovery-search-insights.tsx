@@ -32,7 +32,7 @@ export function DiscoverySearchInsights({ revision, onSearch }: {
     {[
       { title: 'Recent searches', icon: Clock, items: recent },
       { title: 'Popular in your workspace', icon: TrendingUp, items: popular },
-    ].map(({ title, icon: Icon, items }) => <section key={title} className="border border-slate-200 bg-white p-3">
+    ].map(({ title, icon: Icon, items }) => <section key={title} className="intelligence-panel intelligence-insight border border-slate-200 bg-white p-3">
       <h2 className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-slate-800"><Icon className="h-4 w-4 text-blue-700" />{title}</h2>
       {items.length ? <div className="flex flex-wrap gap-1.5">{items.map(item =>
         <button key={item.query} type="button" onClick={() => onSearch(item.query)} className="border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-700 hover:border-blue-300 hover:text-blue-700">

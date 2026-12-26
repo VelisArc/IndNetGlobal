@@ -535,7 +535,7 @@ export default function WorkspaceGeoPage() {
   // ============================================================
 
   return (
-    <div className="space-y-3 pb-4">
+    <div className="intelligence-workspace geo-workspace space-y-3 pb-4">
       <Toaster position="top-right" richColors />
 
       {/* Pick Coordinate Mode Banner */}
@@ -566,13 +566,13 @@ export default function WorkspaceGeoPage() {
         </div>
       )}
 
-      <header className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 pb-3">
+      <header className="intelligence-heading flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 pb-3">
         <div>
           <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-blue-700"><Globe2 className="h-3.5 w-3.5" /> Geo Commerce</div>
           <h1 className="text-xl font-bold text-slate-900">Location intelligence</h1>
           <p className="mt-0.5 text-sm text-slate-600">Explore company locations, nearby partners and location enquiries.</p>
         </div>
-          {mode !== 'pick-coordinate' && <nav aria-label="Geo Commerce sections" className="flex flex-wrap gap-2">
+        {mode !== 'pick-coordinate' && <nav aria-label="Geo Commerce sections" className="intelligence-nav flex flex-wrap gap-2">
           <a href="#geo-map" className="border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">Explore map</a>
           <a href="#location-explorer" className="border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">Location listings</a>
           {canManageListings && <a href="#geo-operations" className="border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">Listings & enquiries</a>}
@@ -580,7 +580,7 @@ export default function WorkspaceGeoPage() {
       </header>
 
       {/* Controls Bar */}
-      <Card variant="premium" padding={false} className="relative z-20 rounded-none border-slate-200 p-3">
+      <Card variant="premium" padding={false} className="intelligence-panel intelligence-search relative z-20 rounded-none border-slate-200 p-3">
         <div className="mb-2 flex items-center gap-2"><span className="rounded-md bg-blue-50 p-1.5 text-blue-700"><Search className="h-5 w-5" /></span><div><h2 className="text-base font-bold text-slate-900">Explore locations</h2><p className="text-sm text-slate-600">Search a place or use coordinates to set your company location.</p></div></div>
         <div className="grid gap-3 lg:grid-cols-[1fr_auto]">
           {/* Search */}
@@ -849,7 +849,7 @@ export default function WorkspaceGeoPage() {
 
         {/* Right: Map */}
         <div id="geo-map" className="order-1 scroll-mt-20">
-        <Card variant="premium" padding={false} className="rounded-none border-slate-200 p-3">
+        <Card variant="premium" padding={false} className="intelligence-panel intelligence-map-panel rounded-none border-slate-200 p-3">
           <div className="mb-4 flex items-center justify-between">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-blue-700">Interactive map</p>

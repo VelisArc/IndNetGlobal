@@ -24,7 +24,7 @@ const DAY_MS = 86_400_000;
  *  - email verifications: expired for more than 1 day,
  *  - delivery logs and completed jobs: older than 90 days (audit_logs are never pruned).
  *
- * The sweep runs once shortly after boot and then once a day. Timers are
+ * The sweep runs once shortly after boot and then hourly. Timers are
  * unref'd so tests and one-off CLI runs are not kept alive by them.
  */
 @Injectable()
@@ -51,7 +51,7 @@ export class RetentionService implements OnModuleInit, OnModuleDestroy {
   onModuleInit(): void {
     this.kickoff = setTimeout(() => void this.run(), 60_000);
     this.kickoff.unref?.();
-    this.timer = setInterval(() => void this.run(), DAY_MS);
+    this.timer = setInterval(() => void this.run(), 3_600_000);
     this.timer.unref?.();
   }
 
@@ -70,27 +70,57 @@ export class RetentionService implements OnModuleInit, OnModuleDestroy {
     const result = { sessions: 0, password_resets: 0, email_verifications: 0, delivery_logs: 0, delivery_jobs: 0 };
     if (this.running) return result;
     this.running = true;
+    const finish = this.jobHealth.begin('retention');
+    const runner = this.sessionRepo.manager.connection.createQueryRunner();
+    let locked = false, failed = false;
     const cutoff = (days: number) => new Date(now.getTime() - days * DAY_MS);
-    const sweep = async (key: keyof typeof result, remove: () => Promise<{ affected?: number | null }>) => {
+    const sweep = async (key: keyof typeof result, entity: any, criteria: object, dateColumn: string) => {
       try {
-        result[key] = (await remove()).affected || 0;
+        const repo: Repository<any> = runner.manager.getRepository(entity);
+        // Bound each pass and recheck eligibility at deletion time. A row may
+        // have changed since the candidate query was executed.
+        for (let batch = 0; batch < 10; batch++) {
+          const rows = await repo.find({ where: criteria, select: { id: true }, order: { [dateColumn]: 'ASC', id: 'ASC' }, take: 1000 });
+          if (!rows.length) break;
+          const deleted = await repo.delete({ ...criteria, id: In(rows.map(row => row.id)) });
+          result[key] += deleted.affected || 0;
+          if (rows.length < 1000 || !deleted.affected) break;
+          if (batch === 9) this.logger.warn('Retention sweep reached the batch limit for ' + key);
+        }
       } catch (error) {
+        failed = true;
         this.logger.warn('Retention sweep failed for ' + key + ': ' + (error instanceof Error ? error.message : 'unknown error'));
       }
     };
     try {
-      await sweep('sessions', () => this.sessionRepo.delete({ is_active: false, expires_at: LessThan(cutoff(7)) }));
-      await sweep('password_resets', () => this.resetRepo.delete({ expires_at: LessThan(cutoff(1)) }));
-      await sweep('email_verifications', () => this.verificationRepo.delete({ expires_at: LessThan(cutoff(1)) }));
-      await sweep('delivery_logs', () => this.deliveryLogRepo.delete({ created_at: LessThan(cutoff(90)) }));
-      await sweep('delivery_jobs', () => this.deliveryJobRepo.delete({
+      await runner.connect();
+      if (runner.connection.options.type === 'postgres') {
+        const [lock] = await runner.query("SELECT pg_try_advisory_lock(hashtext(current_schema() || ':indnet-retention')) AS acquired");
+        locked = Boolean(lock.acquired);
+        if (!locked) return result;
+      }
+      await sweep('sessions', Session, { is_active: false, expires_at: LessThan(cutoff(7)) }, 'expires_at');
+      await sweep('password_resets', PasswordReset, { expires_at: LessThan(cutoff(1)) }, 'expires_at');
+      await sweep('email_verifications', EmailVerification, { expires_at: LessThan(cutoff(1)) }, 'expires_at');
+      await sweep('delivery_logs', NotificationDeliveryLog, { created_at: LessThan(cutoff(90)) }, 'created_at');
+      await sweep('delivery_jobs', NotificationDeliveryJob, {
         status: In(['sent', 'skipped', 'failed']), completed_at: LessThan(cutoff(90)),
-      }));
+      }, 'completed_at');
       if (Object.values(result).some((count) => count > 0)) {
         this.logger.log('Retention sweep removed ' + JSON.stringify(result));
       }
       return result;
+    } catch (error) {
+      failed = true;
+      this.logger.warn('Retention sweep unavailable: ' + (error instanceof Error ? error.message : 'unknown error'));
+      return result;
     } finally {
+      if (locked) {
+        try { await runner.query("SELECT pg_advisory_unlock(hashtext(current_schema() || ':indnet-retention'))"); }
+        catch (error) { failed = true; this.logger.error('Unable to release retention lock', error); }
+      }
+      try { await runner.release(); } catch (error) { failed = true; this.logger.error('Unable to release retention connection', error); }
+      finish(failed);
       this.running = false;
     }
   }

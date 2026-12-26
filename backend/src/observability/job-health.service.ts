@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
 const JOBS = {
-  retention: 86_400_000,
+  retention: 3_600_000,
   recurring_invoices: 3_600_000,
   operations_reminders: 60_000,
   operations_schedules: 60_000,

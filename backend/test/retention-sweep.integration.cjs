@@ -1,0 +1,41 @@
+require('reflect-metadata');
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const { openIsolatedDatabase } = require('./support/isolated-database.cjs');
+const { RetentionService } = require('../dist/maintenance/retention.service');
+const { JobHealthService } = require('../dist/observability/job-health.service');
+const { Session } = require('../dist/auth/entities/session.entity');
+const { PasswordReset } = require('../dist/auth/entities/password-reset.entity');
+const { EmailVerification } = require('../dist/auth/entities/email-verification.entity');
+const { NotificationDeliveryLog } = require('../dist/notifications/entities/notification-delivery-log.entity');
+const { NotificationDeliveryJob } = require('../dist/notifications/entities/notification-delivery-job.entity');
+const { RetentionSweepIndexes20261227232000 } = require('../dist/migrations/20261227232000-RetentionSweepIndexes');
+
+(async () => {
+  const { db, close } = await openIsolatedDatabase({ prefix: 'retention_test', migrations: [RetentionSweepIndexes20261227232000] });
+  try {
+    const repo = entity => db.getRepository(entity);
+    const health = new JobHealthService();
+    const service = new RetentionService(health, repo(Session), repo(PasswordReset), repo(EmailVerification),
+      repo(NotificationDeliveryLog), repo(NotificationDeliveryJob));
+    const now = new Date(), old = new Date(now.getTime() - 100 * 86400000);
+    const session = { user_id: randomUUID(), organization_id: randomUUID(), token_hash: 'hash', expires_at: old };
+    await repo(Session).save([{ ...session, is_active: false }, { ...session, is_active: true }]);
+    for (let i = 0; i < 1001; i += 100) {
+      await repo(PasswordReset).save(Array.from({ length: Math.min(100, 1001 - i) },
+        () => ({ user_id: randomUUID(), token: randomUUID(), expires_at: old })));
+    }
+    await repo(EmailVerification).save({ user_id: randomUUID(), email: 'test@example.test', token: randomUUID(), expires_at: old });
+    await repo(NotificationDeliveryLog).save({ channel: 'email', status: 'sent', created_at: old });
+    const job = { event_id: randomUUID(), recipient_user_id: randomUUID(), recipient_org_id: randomUUID(),
+      recipient_fingerprint: 'hash', notification_type: 'test', subject: 'test', body: 'test', available_at: old };
+    await repo(NotificationDeliveryJob).save([{ ...job, status: 'sent', completed_at: old },
+      { ...job, event_id: randomUUID(), status: 'pending', completed_at: null }]);
+    assert.deepEqual(await service.run(now), { sessions: 1, password_resets: 1001, email_verifications: 1, delivery_logs: 1, delivery_jobs: 1 });
+    assert.equal(await repo(Session).count(), 1);
+    assert.equal(await repo(NotificationDeliveryJob).count(), 1);
+    assert.equal(health.snapshot().find(job => job.name === 'retention').status, 'healthy');
+    assert.equal((await service.run(now)).password_resets, 0);
+    console.log('Retention sweep passed');
+  } finally { await close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

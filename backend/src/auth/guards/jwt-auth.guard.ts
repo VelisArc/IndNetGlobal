@@ -73,8 +73,8 @@ export class JwtAuthGuard implements CanActivate {
       if (/^\/api\/v1\/private\/(?:admin\/)?api-keys(?:\/|$)/i.test(request.path)) {
         throw new ForbiddenException('API key management requires a bearer session');
       }
-      if (/^\/api\/v1\/auth\/(?:account|gdpr\/delete)(?:\/|$)/i.test(request.path)) {
-        throw new ForbiddenException('Account deletion and reactivation require a bearer session');
+      if (/^\/api\/v1\/auth\/(?:account|gdpr\/(?:delete|export))(?:\/|$)/i.test(request.path)) {
+        throw new ForbiddenException('Account privacy operations require a bearer session');
       }
       if (Array.isArray(apiKeyHeader) || request.headers.authorization) {
         throw new UnauthorizedException('Send one API key credential only');

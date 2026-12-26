@@ -13,6 +13,7 @@ and insecure explicit CORS origins fail without displaying their values.
 for private database infrastructure rather than disabling verification.
 Explicit non-TLS PostgreSQL modes are accepted only for loopback hosts used by
 the primary deployment. Remote hosts require TLS when an sslmode is specified.
+URL query parameters cannot override the host.
 
 `SHUTDOWN_DRAIN_MS` controls the shutdown discovery window (production default
 1500 ms, maximum 10000 ms). Readiness and new API requests return 503 during

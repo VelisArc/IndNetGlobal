@@ -52,6 +52,9 @@ describe('production configuration release gate', () => {
         ...baseline(), DATABASE_URL: `postgres://user:password@${host}/app?sslmode=disable`,
       })).toEqual([]);
     }
+    expect(productionConfigurationErrors({ ...baseline(),
+      DATABASE_URL: 'postgres://user:password@localhost/app?sslmode=disable&host=db.example',
+    }).join(' ')).toMatch(/must not override its host/);
     for (const mode of ['disable', 'allow', 'prefer', 'no-verify']) {
       expect(productionConfigurationErrors({
         ...baseline(), DATABASE_URL: `postgres://user:password@db.example/app?sslmode=${mode}`,

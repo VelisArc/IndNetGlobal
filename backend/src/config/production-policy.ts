@@ -38,7 +38,9 @@ export function productionConfigurationErrors(
           'DATABASE_URL must identify a PostgreSQL host and database',
         );
       const sslModes = url.searchParams.getAll('sslmode');
-      const localDatabase = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+      const hostOverride = [...url.searchParams.keys()].some(key => ['host', 'hostaddr', 'service'].includes(key.toLowerCase()));
+      if (hostOverride) errors.push('DATABASE_URL must not override its host in query parameters');
+      const localDatabase = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) && !hostOverride;
       if (sslModes.length > 1)
         errors.push('DATABASE_URL must specify sslmode at most once');
       if (sslModes.some((mode) => !(

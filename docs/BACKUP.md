@@ -57,10 +57,22 @@ sudo -u postgres bash /opt/indnetglobal/scripts/restore-drill.sh
 
 ## Limitations
 
-Backups live on the same VM as the database. They protect against bad
-migrations and accidental deletes, not against losing the instance. Copy dumps
-offsite periodically (for example, to encrypted object storage or a private
-backup host) after verifying each snapshot's `.sha256` checksum.
+By default backups live on the same VM as the database. They protect against
+bad migrations and accidental deletes, not against losing the instance.
+For optional replication, provision an encrypted, separately hosted filesystem
+and mount it before enabling `DB_BACKUP_REPLICA_MOUNT` in
+`/etc/indnetglobal/database-backup.env`. The backup service runs as postgres,
+which must have write access to the mount. The script creates a private
+`indnet-db` directory there, verifies the copied checksum and publishes the
+completion marker last. An unavailable or same-filesystem mount fails the
+configured backup job. Local snapshots remain available.
+
+The replica directory uses the same format as the local backup directory.
+For a drill, run `sudo -u postgres env BACKUP_DIR=/path/to/mount/indnet-db bash
+/opt/indnetglobal/scripts/restore-drill.sh`. Manage replica retention and
+mount availability with the storage operator. The script does not delete
+replica snapshots. Deployment preflight invokes the backup script separately,
+so configure its environment explicitly if replication is required there too.
 
 Database snapshots do not include uploaded files. The separate
 [file backup service](file-backups.md) covers document/chat and other shared

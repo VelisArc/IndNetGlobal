@@ -38,9 +38,9 @@ export class IntegrationDeliveryService {
     });
     const stats = subscriptions.length ? await this.db.getRepository(IntegrationDelivery).createQueryBuilder('d')
       .select('d.subscription_id', 'subscription_id')
-      .addSelect('SUM(CASE WHEN d.acknowledged_at IS NULL THEN 1 ELSE 0 END)', 'pending')
+      .addSelect('SUM(CASE WHEN d.acknowledged_at IS NULL AND d.dead_lettered_at IS NULL THEN 1 ELSE 0 END)', 'pending')
       .addSelect('SUM(CASE WHEN d.dead_lettered_at IS NOT NULL THEN 1 ELSE 0 END)', 'dead_lettered')
-      .addSelect('MIN(CASE WHEN d.acknowledged_at IS NULL THEN d.occurred_at ELSE NULL END)', 'oldest_pending')
+      .addSelect('MIN(CASE WHEN d.acknowledged_at IS NULL AND d.dead_lettered_at IS NULL THEN d.occurred_at ELSE NULL END)', 'oldest_pending')
       .where('d.organization_id = :org AND d.subscription_id IN (:...ids)', { org, ids: subscriptions.map(s => s.id) })
       .groupBy('d.subscription_id').getRawMany() : [];
     const byId = new Map<string, any>(stats.map(s => [s.subscription_id, s] as [string, any]));
@@ -170,6 +170,8 @@ export class IntegrationDeliveryService {
       const subscription = await manager.getRepository(IntegrationSubscription).findOneBy({ id, organization_id: org });
       if (!subscription) throw new NotFoundException('Subscription not found');
       await this.lock(manager, org, subscription.api_key_id);
+      if (!await this.eligibleKey(manager, org, subscription.api_key_id, subscription.topic))
+        throw new ConflictException('The linked key is inactive or lacks required scopes');
       const repo = manager.getRepository(IntegrationDelivery);
       const query = repo.createQueryBuilder('d').where('d.organization_id = :org AND d.subscription_id = :id', { org, id })
         .andWhere('d.dead_lettered_at IS NOT NULL AND d.acknowledged_at IS NULL');

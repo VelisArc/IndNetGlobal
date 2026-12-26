@@ -82,6 +82,8 @@ const { IntegrationDeliveryHistory20270103100000 } = require('../dist/migrations
     await repo(IntegrationDelivery).update(exhausted.id, { attempts: 10 });
     assert.equal((await service.claim(org, key.id, 10)).events.length, 0);
     assert.equal((await service.configuration(org)).subscriptions[0].dead_lettered, 1);
+    assert.equal((await service.configuration(org)).subscriptions[0].pending, 0);
+    assert.equal((await service.configuration(org)).subscriptions[0].oldest_pending, null);
     assert.equal((await service.history(org, sub.id, 1, 25, 'failed')).total, 1);
     await assert.rejects(service.requeue(org, actor, sub.id, [exhausted.id, randomUUID()]));
     await assert.rejects(service.requeue(org, actor, sub.id, [exhausted.id, exhausted.id]));
@@ -91,6 +93,9 @@ const { IntegrationDeliveryHistory20270103100000 } = require('../dist/migrations
     assert.equal(historyPage.totalPages, 2);
     assert.equal(historyPage.items.length, 1);
     await assert.rejects(service.requeue(other, actor, sub.id));
+    await repo(ApiKey).update(key.id, { scopes: ['integrations:write'] });
+    await assert.rejects(service.requeue(org, actor, sub.id, [exhausted.id]));
+    await repo(ApiKey).update(key.id, { scopes: ['integrations:write', 'orders:read'] });
     assert.equal((await service.requeue(org, actor, sub.id)).requeued, 1);
     const recovered = await service.claim(org, key.id, 10);
     assert.equal(recovered.events[0].attempt, 1);

@@ -346,7 +346,7 @@ export class OperationsService {
   ) {
     if (type === 'variant_stock') {
       const variant = await manager.getRepository(ProductVariant).createQueryBuilder('v')
-        .innerJoinAndMapOne('v.product', Product, 'p', 'CAST(p.id AS TEXT) = v.product_id')
+        .innerJoinAndMapOne('v.product', Product, 'p', 'CAST(p.id AS TEXT) = CAST(v.product_id AS TEXT)')
         .where('v.id = :id AND p.organization_id = :org', { id, org: this.org(actor) }).getOne();
       if (!variant) throw new NotFoundException('Catalog variant not found');
       return variant;

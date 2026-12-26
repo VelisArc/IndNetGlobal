@@ -37,6 +37,7 @@ interface MarketplaceOrder {
   product_name: string;
   product_sku?: string | null;
   variant_name?: string | null;
+  variant_id?: string | null;
   quantity: number;
   unit_price: number;
   subtotal?: number;
@@ -78,6 +79,20 @@ interface ShippingPlace {
   state?: string;
   country?: string;
   pin_code?: string;
+}
+
+interface VariantReturnHistory {
+  eligible: boolean;
+  returned: number;
+  remaining: number;
+  items: { id: string; quantity: number; reason: string; created_at: string }[];
+  pages: number;
+}
+
+interface PendingVariantReturn {
+  request_id: string;
+  quantity: number;
+  reason: string;
 }
 
 interface ShippingRequest {
@@ -194,6 +209,75 @@ export default function PurchasesPage() {
     null,
   );
   const [refunding, setRefunding] = useState(false);
+  const [returnTarget, setReturnTarget] = useState<MarketplaceOrder | null>(null);
+  const [returnHistory, setReturnHistory] = useState<VariantReturnHistory | null>(null);
+  const [returnPage, setReturnPage] = useState(1);
+  const [returnQuantity, setReturnQuantity] = useState('1');
+  const [returnReason, setReturnReason] = useState('');
+  const [pendingReturn, setPendingReturn] = useState<PendingVariantReturn | null>(null);
+  const [returnBusy, setReturnBusy] = useState(false);
+  const returnLoadSeq = useRef(0);
+
+  const loadReturnHistory = async (order: MarketplaceOrder, page = 1) => {
+    const seq = ++returnLoadSeq.current;
+    try {
+      const data = await apiGet<VariantReturnHistory>(
+        `/private/marketplace/orders/${order.id}/variant-returns`, { page },
+      );
+      if (seq !== returnLoadSeq.current) return;
+      setReturnHistory(data);
+      setReturnPage(page);
+    } catch (error) {
+      if (seq === returnLoadSeq.current)
+        toast.error(apiErrorMessage(error, 'Could not load return receipts'));
+    }
+  };
+
+  const openReturns = (order: MarketplaceOrder) => {
+    setReturnTarget(order);
+    setReturnHistory(null);
+    setReturnPage(1);
+    setReturnQuantity('1');
+    setReturnReason('');
+    const saved = sessionStorage.getItem(`variant-return-${order.id}`);
+    let pending: PendingVariantReturn | null = null;
+    try { pending = saved ? JSON.parse(saved) : null; } catch { /* Ignore invalid local data. */ }
+    setPendingReturn(pending);
+    if (pending) {
+      setReturnQuantity(String(pending.quantity));
+      setReturnReason(pending.reason);
+    }
+    void loadReturnHistory(order);
+  };
+
+  const receiveReturn = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!returnTarget || returnBusy) return;
+    const quantity = Number(returnQuantity);
+    if (!pendingReturn && (!Number.isSafeInteger(quantity) || quantity < 1 ||
+        !returnHistory || quantity > returnHistory.remaining || !returnReason.trim())) {
+      toast.error('Enter an available quantity and a reason');
+      return;
+    }
+    const request = pendingReturn || {
+      request_id: crypto.randomUUID(), quantity, reason: returnReason.trim(),
+    };
+    const key = `variant-return-${returnTarget.id}`;
+    sessionStorage.setItem(key, JSON.stringify(request));
+    setPendingReturn(request);
+    setReturnBusy(true);
+    try {
+      await apiPost(`/private/marketplace/orders/${returnTarget.id}/variant-returns`, request);
+      sessionStorage.removeItem(key);
+      setPendingReturn(null);
+      setReturnTarget(null);
+      toast.success('Physical return recorded and stock updated');
+      await load();
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Return outcome unknown. Retry the same receipt.'));
+      await loadReturnHistory(returnTarget);
+    } finally { setReturnBusy(false); }
+  };
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -1089,6 +1173,13 @@ export default function PurchasesPage() {
                       )}
                     </>
                   )}
+                  {tab === 'seller' && order.variant_id &&
+                    ['shipped', 'delivered', 'refunded'].includes(order.status) && (
+                    <Button size="sm" variant="outline" className="!rounded-none text-[10px]"
+                      onClick={() => openReturns(order)} disabled={isBusy}>
+                      Physical returns
+                    </Button>
+                  )}
                   {canRefund && (
                     <Button
                       size="sm"
@@ -1314,6 +1405,64 @@ export default function PurchasesPage() {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      <Modal isOpen={!!returnTarget} title="Physical variant returns"
+        onClose={() => {
+          if (returnBusy) return;
+          ++returnLoadSeq.current;
+          setReturnTarget(null);
+        }}>
+        <div className="space-y-3">
+          <p className="text-sm text-slate-600">
+            {returnTarget?.product_name} · {returnTarget?.order_number}
+          </p>
+          <p className="text-xs text-slate-500">
+            Record only units physically received and approved for resale. This updates
+            variant stock and does not issue a refund.
+          </p>
+          {!returnHistory && <p className="text-sm">Loading receipts…</p>}
+          {returnHistory && <>
+            <p className="text-sm">{returnHistory.returned} received · {returnHistory.remaining} outstanding</p>
+            {!returnHistory.eligible && <p className="text-xs text-amber-700">
+              This order has no eligible tracked reservation. Review stock history before adjusting stock.
+            </p>}
+            <ul className="space-y-1 text-xs text-slate-600">
+              {returnHistory.items.map(item => <li key={item.id}>
+                {new Date(item.created_at).toLocaleString()} · {item.quantity} units · {item.reason}
+              </li>)}
+            </ul>
+            {returnHistory.pages > 1 && <div className="flex items-center gap-2">
+              <Button size="sm" variant="outline" disabled={returnPage <= 1}
+                onClick={() => returnTarget && void loadReturnHistory(returnTarget, returnPage - 1)}>Previous</Button>
+              <span className="text-xs">{returnPage} / {returnHistory.pages}</span>
+              <Button size="sm" variant="outline" disabled={returnPage >= returnHistory.pages}
+                onClick={() => returnTarget && void loadReturnHistory(returnTarget, returnPage + 1)}>Next</Button>
+            </div>}
+            <form onSubmit={receiveReturn} className="space-y-3">
+              <Input label="Units received" type="number" min={1} step={1}
+                max={returnHistory.remaining} value={returnQuantity} required disabled={!!pendingReturn}
+                onChange={event => setReturnQuantity(event.target.value)} />
+              <Textarea label="Receipt reference or reason" value={returnReason} required maxLength={2000}
+                disabled={!!pendingReturn} onChange={event => setReturnReason(event.target.value)} />
+              {pendingReturn && <p className="text-xs text-amber-700">
+                An earlier submission may have succeeded. Retry the same receipt to confirm its outcome.
+              </p>}
+              <Button type="submit" isLoading={returnBusy}
+                disabled={!pendingReturn && (!returnHistory.eligible || returnHistory.remaining === 0)}>
+                {pendingReturn ? 'Confirm previous submission' : 'Record received stock'}
+              </Button>
+              {pendingReturn && <Button type="button" variant="outline" disabled={returnBusy}
+                onClick={() => {
+                  if (!returnTarget || !window.confirm('Discard this retry only after checking the receipt history. A new submission could add stock again. Continue?')) return;
+                  sessionStorage.removeItem(`variant-return-${returnTarget.id}`);
+                  setPendingReturn(null);
+                  setReturnQuantity('1');
+                  setReturnReason('');
+                }}>Discard retry</Button>}
+            </form>
+          </>}
+        </div>
       </Modal>
 
       <ConfirmationDialog

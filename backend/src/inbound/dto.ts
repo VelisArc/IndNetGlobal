@@ -282,3 +282,7 @@ export class BulkImportPayloadDto {
   @IsOptional() @IsUUID() warehouse_id?: string;
   @IsOptional() @IsBoolean() atomic?: boolean;
 }
+
+export class InboundPlanImportDto extends BulkImportPayloadDto {
+  @IsOptional() @IsUUID() client_request_id?: string;
+}

@@ -6,6 +6,8 @@ import {
 } from '@nestjs/common';
 import { Brackets, DataSource, EntityManager, In } from 'typeorm';
 import { isDateString, isUUID } from 'class-validator';
+import { coordinatedTransaction } from '../utils/database-transaction';
+import { InboundPlanImport } from './entities/inbound-plan-import.entity';
 import { createHash } from 'crypto';
 import { ReceiptLotAllocation } from './entities/receipt-lot-allocation.entity';
 import {
@@ -20,6 +22,7 @@ import {
 } from './entities/inbound-return.entity';
 import {
   BulkImportPayloadDto,
+  InboundPlanImportDto,
   CancelInboundDto,
   CreateInboundDto,
   InboundQueryDto,
@@ -413,6 +416,10 @@ export class InboundService {
     }));
   }
   async create(actor: Actor, dto: CreateInboundDto) {
+    const result = await coordinatedTransaction(this.db.manager, manager => this.createPlan(actor, dto, manager));
+    return this.detail(actor, result.id);
+  }
+  private async createPlan(actor: Actor, dto: CreateInboundDto, manager: EntityManager) {
     if (!!dto.purchase_order_id !== !!dto.order_line_id)
       throw new BadRequestException(
         'Purchase order and line must be supplied together',
@@ -421,7 +428,7 @@ export class InboundService {
       throw new BadRequestException(
         'Linked PO lines use whole units. Quantity conversion is not automatic.',
       );
-    const result = await this.db.transaction(async (manager) => {
+
       const warehouse = await this.warehouse(actor, dto.warehouse_id, manager);
       const source = dto.purchase_order_id
         ? await this.validateAllocation(
@@ -474,8 +481,7 @@ export class InboundService {
         },
       );
       return plan;
-    });
-    return this.detail(actor, result.id);
+
   }
   async detail(actor: Actor, id: string) {
     const plan = await this.plan(actor, id);
@@ -1126,13 +1132,13 @@ export class InboundService {
     }
     throw new BadRequestException('Provide CSV text or a non-empty rows array');
   }
-  async validatePlansImport(actor: Actor, dto: BulkImportPayloadDto) {
+  async validatePlansImport(actor: Actor, dto: BulkImportPayloadDto, manager = this.db.manager) {
     if (!dto.warehouse_id) {
       throw new BadRequestException('warehouse_id is required for inbound plan import');
     }
-    const warehouse = await this.warehouse(actor, dto.warehouse_id);
+    const warehouse = await this.warehouse(actor, dto.warehouse_id, manager);
     const rawRows = this.parseImportRows(dto);
-    const items = await this.db.getRepository(InventoryItem).find({
+    const items = await manager.getRepository(InventoryItem).find({
       where: { warehouse_id: warehouse.id, is_active: true },
     });
     const bySku = new Map(items.map((item) => [item.sku.trim().toLowerCase(), item]));
@@ -1175,7 +1181,7 @@ export class InboundService {
         try {
           let source = sources.get(key);
           if (!source) {
-            const result = await this.validateAllocation(actor, poId, lineId, 0, this.db.manager, undefined, false);
+            const result = await this.validateAllocation(actor, poId, lineId, 0, manager, undefined, false);
             source = { available: result.available, used: 0 };
             sources.set(key, source);
           }
@@ -1217,7 +1223,8 @@ export class InboundService {
       rows: results,
     };
   }
-  async commitPlansImport(actor: Actor, dto: BulkImportPayloadDto) {
+  async commitPlansImport(actor: Actor, dto: InboundPlanImportDto) {
+    if (dto.client_request_id) return this.commitRequestedPlansImport(actor, dto);
     const preview = await this.validatePlansImport(actor, dto);
     const atomic = dto.atomic !== false;
     if (atomic && preview.invalid_count > 0) {
@@ -1317,6 +1324,51 @@ export class InboundService {
       created,
       failed,
     };
+  }
+  /** Store the response in the same transaction as the imported plans. */
+  private async commitRequestedPlansImport(actor: Actor, dto: InboundPlanImportDto) {
+    if (!isUUID(dto.client_request_id)) throw new BadRequestException('A valid import request ID is required');
+    const atomic = dto.atomic !== false;
+    const rows = this.parseImportRows(dto).map(row => Object.entries(row).sort(([a], [b]) => a.localeCompare(b)));
+    const fingerprint = createHash('sha256').update(JSON.stringify({ warehouse_id: dto.warehouse_id, atomic, rows })).digest('hex');
+    return coordinatedTransaction(this.db.manager, async manager => {
+      const repo = manager.getRepository(InboundPlanImport);
+      await manager.createQueryBuilder().insert().into(InboundPlanImport).values({
+        organization_id: this.org(actor), client_request_id: dto.client_request_id,
+        request_fingerprint: fingerprint, created_by: actor.id,
+      }).orIgnore().execute();
+      const query = repo.createQueryBuilder('request').where('request.organization_id = :org AND request.client_request_id = :id',
+        { org: this.org(actor), id: dto.client_request_id });
+      if (manager.connection.options.type === 'postgres') query.setLock('pessimistic_write');
+      const request = await query.getOne();
+      if (!request || request.created_by !== actor.id || request.request_fingerprint !== fingerprint)
+        throw new ConflictException('This import request ID was already used with different details');
+      if (request.result) return { ...request.result, idempotent_replay: true };
+      const preview = await this.validatePlansImport(actor, dto, manager);
+      if (atomic && preview.invalid_count > 0)
+        throw new BadRequestException({ message: 'Import aborted: ' + preview.invalid_count + ' invalid row(s) found', preview });
+      const result: NonNullable<InboundPlanImport['result']> = { created_count: 0, failed_count: 0, created: [], failed: [] };
+      for (const row of preview.rows) {
+        if (!row.parsed) { result.failed.push({ row: row.row, errors: row.errors }); continue; }
+        try {
+          // Savepoints isolate a failed row in partial mode, including on PostgreSQL.
+          const plan = atomic ? await this.createPlan(actor, row.parsed, manager)
+            : await manager.transaction(nested => this.createPlan(actor, row.parsed, nested));
+          result.created.push({ row: row.row, id: plan.id, reference: plan.reference, sku: plan.sku });
+        } catch (error) {
+          if (atomic) throw error;
+          result.failed.push({ row: row.row, errors: [error instanceof Error ? error.message : 'Failed to create plan'] });
+        }
+      }
+      result.created_count = result.created.length;
+      result.failed_count = result.failed.length;
+      await manager.getRepository(AuditLog).save({ organization_id: this.org(actor), actor_user_id: actor.id,
+        action: 'inbound.plans_imported', resource_type: 'inbound_plan', resource_id: 'bulk',
+        metadata: { warehouse_id: preview.warehouse.id, created: result.created_count, failed: result.failed_count, request_id: dto.client_request_id } });
+      request.result = result;
+      await repo.save(request);
+      return { ...result, idempotent_replay: false };
+    });
   }
   async events(actor: Actor, id: string, page = 1) {
     const plan = await this.plan(actor, id);

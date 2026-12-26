@@ -16,6 +16,7 @@ import { InboundService } from './inbound.service';
 import { InboundReturnsService } from './inbound-returns.service';
 import { PoInboundSubscriber } from './po-inbound.subscriber';
 import { ReceiptLotAllocation } from './entities/receipt-lot-allocation.entity';
+import { InboundPlanImport } from './entities/inbound-plan-import.entity';
 import { ReceiptLotAllocationService } from './receipt-lot-allocation.service';
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { ReceiptLotAllocationService } from './receipt-lot-allocation.service';
       InboundReturnEvent,
       InboundReturnRecovery,
       ReceiptLotAllocation,
+      InboundPlanImport,
     ]),
   ],
   controllers: [InboundController],

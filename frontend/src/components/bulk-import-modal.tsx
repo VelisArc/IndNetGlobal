@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, Download, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { apiErrorMessage, apiPost } from "@/lib/api";
@@ -37,6 +37,7 @@ export function BulkImportModal({
   validateUrl,
   commitUrl,
   extraPayload,
+  idempotent = false,
   onCommitted,
 }: {
   isOpen: boolean;
@@ -48,12 +49,15 @@ export function BulkImportModal({
   validateUrl: string;
   commitUrl: string;
   extraPayload?: Record<string, unknown>;
+  idempotent?: boolean;
   onCommitted: () => void;
 }) {
   const [csvText, setCsvText] = useState("");
   const [atomic, setAtomic] = useState(true);
   const [preview, setPreview] = useState<ValidationPreview | null>(null);
   const [busy, setBusy] = useState<"" | "validate" | "commit">("");
+  const request = useRef<{ key: string; id: string; storageKey?: string } | null>(null);
+  const [failures, setFailures] = useState<Array<{ row: number; errors: string[] }>>([]);
 
   const downloadTemplate = () => {
     const blob = new Blob([`\uFEFF${templateCsv}`], {
@@ -104,24 +108,47 @@ export function BulkImportModal({
     if (!csvText.trim()) return;
     setBusy("commit");
     try {
-      const res = await apiPost<Record<string, number>>(commitUrl, {
-        ...(extraPayload || {}),
-        csv: csvText,
-        atomic,
+      const payload = { ...(extraPayload || {}), csv: csvText, atomic };
+      if (idempotent) {
+        const key = JSON.stringify(payload);
+        if (!request.current || request.current.key !== key) {
+          const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
+          const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+          const storageKey = "bulk-import:" + commitUrl + ":" + hash;
+          let id = crypto.randomUUID();
+          try {
+            id = sessionStorage.getItem(storageKey) || id;
+            sessionStorage.setItem(storageKey, id);
+          } catch { /* Storage may be disabled. The in-memory retry key still works. */ }
+          request.current = { key, id, storageKey };
+        }
+      }
+      const res = await apiPost<Record<string, unknown>>(commitUrl, {
+        ...payload, ...(idempotent ? { client_request_id: request.current!.id } : {}),
       });
-      const summary = [
-        res.created ?? res.created_count
-          ? `${res.created ?? res.created_count} created`
-          : null,
-        res.updated ? `${res.updated} updated` : null,
-        res.skipped ? `${res.skipped} skipped` : null,
-      ]
-        .filter(Boolean)
-        .join(", ");
-      toast.success(`Import complete${summary ? `: ${summary}` : ""}`);
+      const count = (value: unknown) => typeof value === "number" ? value : Array.isArray(value) ? value.length : 0;
+      const created = count(res.created_count ?? res.created);
+      const updated = count(res.updated);
+      const skipped = count(res.skipped);
+      const failed = count(res.failed_count ?? res.failed);
+      const summary = [created ? created + " created" : "", updated ? updated + " updated" : "",
+        skipped ? skipped + " skipped" : "", failed ? failed + " failed" : ""].filter(Boolean).join(", ");
+      if (request.current?.storageKey) {
+        try { sessionStorage.removeItem(request.current.storageKey); } catch { /* Storage may be disabled. */ }
+      }
+      request.current = null;
       setCsvText("");
       setPreview(null);
       onCommitted();
+      if (failed) {
+        const rows = Array.isArray(res.failed) ? res.failed.filter((row): row is { row: number; errors: string[] } =>
+          !!row && typeof row.row === "number" && Array.isArray(row.errors) && row.errors.every((e: unknown) => typeof e === "string")) : [];
+        setFailures(rows);
+        toast.warning("Import finished: " + summary);
+        return;
+      }
+      setFailures([]);
+      toast.success("Import complete" + (summary ? ": " + summary : ""));
       onClose();
     } catch (err) {
       toast.error(apiErrorMessage(err, "Import failed"));
@@ -131,8 +158,12 @@ export function BulkImportModal({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={() => !busy && onClose()} title={title} size="xl">
+    <Modal isOpen={isOpen} onClose={() => { if (!busy) { setFailures([]); onClose(); } }} title={title} size="xl">
       <div className="space-y-4">
+        {failures.length > 0 && <div role="status" className="rounded-lg border border-amber-300 p-3 text-sm">
+          <p>Some rows failed. Import only the failed rows to retry.</p>
+          {failures.map(f => <p key={f.row}>Row {f.row}: {f.errors.join("; ")}</p>)}
+        </div>}
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-text-muted">
           <p>{description}</p>
           <Button

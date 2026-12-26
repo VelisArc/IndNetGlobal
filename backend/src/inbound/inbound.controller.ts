@@ -22,6 +22,7 @@ import { ReceiptLotAllocationService } from './receipt-lot-allocation.service';
 import {
   AcknowledgeReturnDto,
   BulkImportPayloadDto,
+  InboundPlanImportDto,
   CancelInboundDto,
   CancelReturnDto,
   CloseReturnDto,
@@ -117,7 +118,7 @@ export class InboundController {
   }
   @Post('plans/import/commit') @Roles(...WRITE) commitPlansImport(
     @Req() req: any,
-    @Body() dto: BulkImportPayloadDto,
+    @Body() dto: InboundPlanImportDto,
   ) {
     return this.inbound.commitPlansImport(req.user, dto);
   }

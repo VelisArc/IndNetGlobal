@@ -1134,6 +1134,7 @@ export default function InboundPage() {
       <BulkImportModal
         isOpen={importOpen}
         onClose={() => setImportOpen(false)}
+        idempotent
         title="Bulk import incoming stock plans"
         description="Validate up to 500 plans. To allocate against a PO, include both purchase_order_id and order_line_id."
         templateFilename="inbound-plans-template.csv"

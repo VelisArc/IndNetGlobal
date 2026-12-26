@@ -6,6 +6,7 @@ const {
   InboundReceiving20261113180000,
 } = require('../dist/migrations/20261113180000-InboundReceiving');
 const { InboundService } = require('../dist/inbound/inbound.service');
+const { InboundPlanImportRequests20261231100000 } = require('../dist/migrations/20261231100000-InboundPlanImportRequests');
 const {
   InboundPlan,
   InboundReceipt,
@@ -39,7 +40,7 @@ const { ApiKeyService } = require('../dist/auth/services/api-key.service');
 (async () => {
   const { db, close } = await openIsolatedDatabase({
     prefix: 'inbound_test',
-    migrations: [InboundReceiving20261113180000],
+    migrations: [InboundReceiving20261113180000, InboundPlanImportRequests20261231100000],
   });
   new InventoryConsistencySubscriber(db);
   new PoInboundSubscriber(db);
@@ -335,6 +336,36 @@ const { ApiKeyService } = require('../dist/auth/services/api-key.service');
     assert.equal(importedPlans.length, 2);
     assert.ok(importedPlans.every(p => p.order_line_id === importLine.id && p.supplier_name === 'Import Supplier'));
     await assert.rejects(inbound.commitPlansImport(actor, payload), /Import aborted/);
+    const importRequest = { warehouse_id: warehouse.id, client_request_id: randomUUID(), atomic: false, rows: [
+      { sku: item.sku, reference: 'Retry safe', expected_quantity: 2, expected_date: '2030-01-01' },
+      { sku: item.sku, reference: 'Simulated failure', expected_quantity: 3, expected_date: '2030-01-01' },
+    ] };
+    const beforeImport = Number((await itemRepo.findOneByOrFail({ id: item.id })).quantity_on_order);
+    const createPlan = inbound.createPlan.bind(inbound);
+    inbound.createPlan = async (user, row, manager) => {
+      const created = await createPlan(user, row, manager);
+      if (row.reference === 'Simulated failure') throw new Error('Simulated row failure');
+      return created;
+    };
+    let firstImport;
+    try { firstImport = await inbound.commitPlansImport(actor, importRequest); }
+    finally { inbound.createPlan = createPlan; }
+    assert.equal(firstImport.created_count, 1);
+    assert.equal(firstImport.failed_count, 1);
+    assert.equal(Number((await itemRepo.findOneByOrFail({ id: item.id })).quantity_on_order), beforeImport + 2);
+    const replayImport = await inbound.commitPlansImport(actor, importRequest);
+    assert.equal(replayImport.idempotent_replay, true);
+    assert.deepEqual(replayImport.created, firstImport.created);
+    assert.deepEqual(replayImport.failed, firstImport.failed);
+    await assert.rejects(inbound.commitPlansImport(actor, { ...importRequest, atomic: true }), /different details/);
+    assert.equal(Number((await itemRepo.findOneByOrFail({ id: item.id })).quantity_on_order), beforeImport + 2);
+    const concurrentRequest = { warehouse_id: warehouse.id, client_request_id: randomUUID(),
+      rows: [{ sku: item.sku, reference: 'Concurrent retry', expected_quantity: 1, expected_date: '2030-01-01' }] };
+    const concurrent = await Promise.all([inbound.commitPlansImport(actor, concurrentRequest), inbound.commitPlansImport(actor, concurrentRequest)]);
+    assert.equal(concurrent.filter(r => r.idempotent_replay).length, 1);
+    assert.deepEqual(concurrent[0].created, concurrent[1].created);
+    assert.equal(Number((await itemRepo.findOneByOrFail({ id: item.id })).quantity_on_order), beforeImport + 3);
+    await assert.rejects(inbound.commitPlansImport({ ...actor, id: randomUUID() }, concurrentRequest), /different details/);
     console.log(
       'PASS inbound: atomic balances, partial/rejected receipts, linked lots, idempotency, PO allocations, supplier quality, legacy guards, tenant isolation, planner/Operations integration',
     );

@@ -190,3 +190,16 @@ the balance again under the PO lock. The PO supplies the supplier name.
 
 Rows without these IDs remain unlinked. All quantities must be positive and
 use at most four decimal places, and dates must be valid calendar dates.
+
+### Retry-safe inbound imports
+
+The workspace import dialog sends a client request UUID. Repeating the same
+request returns the stored result without creating more plans or changing stock.
+Reusing the UUID for different data or a different actor is rejected. Partial
+imports retain per-row failures and commit successful rows with the result.
+Retry only failed rows as a new import. The browser retains the request ID in
+session storage until it receives a response, without storing the CSV.
+
+Apply `InboundPlanImportRequests20261231100000` before deploying. Its rollback
+refuses to discard recorded import requests. Older clients may omit the UUID
+and retain their previous behavior.

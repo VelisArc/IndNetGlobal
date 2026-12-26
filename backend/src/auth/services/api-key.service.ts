@@ -13,6 +13,7 @@ import { PLATFORM_ORGANIZATION_ID } from '../../admin/platform-team.constants';
 import { User } from '../../iam/entities/user.entity';
 import { Organization } from '../../iam/entities/organization.entity';
 import { CompanyProfile } from '../../public-profile/entities/company-profile.entity';
+import { resolveOrganizationKind } from '../guards/personal-access';
 
 const WORKSPACE_SCOPES = [
   'inbound:read',
@@ -877,21 +878,8 @@ export class ApiKeyService {
         'API keys are available only for registered companies',
       );
     }
-    const org = await this.orgRepo.findOne({ where: { id: orgId } });
-    if (!org) {
-      throw new ForbiddenException(
-        'API keys are available only for registered companies',
-      );
-    }
-    const legacyPersonal =
-      String(org.type || '').toLowerCase() === 'personal' ||
-      String(org.status || '').toLowerCase() === 'personal';
-    if (!legacyPersonal) return;
-    const profile = await this.companyProfileRepo.findOne({
-      where: { org_id: org.id },
-      select: ['id'],
-    });
-    if (!profile) {
+    const kind = await resolveOrganizationKind(this.orgRepo, this.companyProfileRepo, orgId);
+    if (kind !== 'company') {
       throw new ForbiddenException(
         'API keys are available only for registered companies. Publish a company profile first.',
       );

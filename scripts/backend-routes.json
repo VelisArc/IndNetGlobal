@@ -2437,6 +2437,27 @@
  },
  {
   "file": "backend\\src\\iam\\iam.controller.ts",
+  "method": "PUT",
+  "path": "/api/v1/private/settings/webhook",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\iam\\iam.controller.ts",
+  "method": "DELETE",
+  "path": "/api/v1/private/settings/webhook",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\iam\\iam.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/settings/webhook/rotate-key",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\iam\\iam.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/settings/preferences",
   "pub": false,

@@ -78,14 +78,17 @@ export default function AdminOverviewPage() {
   const [data, setData] = useState<Overview | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   const load = useCallback(async (background = false) => {
+    setFailed(false);
     if (background) setRefreshing(true);
     else setLoading(true);
     try {
       const result = await apiGet<Overview>('/private/admin/overview');
       setData(result);
     } catch {
+      setFailed(true);
       toast.error('Failed to load platform overview');
     } finally {
       setLoading(false);
@@ -96,6 +99,15 @@ export default function AdminOverviewPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  if (!loading && !data && failed) {
+    return (
+      <div role="alert" className="space-y-3 border border-slate-200 bg-white p-6">
+        <p className="text-sm text-slate-700">Platform overview could not be loaded.</p>
+        <Button variant="outline" onClick={() => load()}>Retry</Button>
+      </div>
+    );
+  }
 
   if (loading || !data) {
     return (

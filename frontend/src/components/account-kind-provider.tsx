@@ -95,8 +95,10 @@ export function AccountKindProvider({ children }: { children: React.ReactNode })
   const [isLoading, setIsLoading] = React.useState(
     () => readCachedKind(orgId) === null,
   );
+  const requestVersion = React.useRef(0);
 
   const load = React.useCallback(async () => {
+    const version = ++requestVersion.current;
     if (!orgId) {
       setKind(null);
       setIsLoading(false);
@@ -108,6 +110,7 @@ export function AccountKindProvider({ children }: { children: React.ReactNode })
         undefined,
         { silentStatuses: [400, 403, 404] },
       );
+      if (version !== requestVersion.current) return;
       const next: AccountKind =
         identity?.kind === 'personal' ? 'personal' : 'company';
       setKind(next);
@@ -115,7 +118,7 @@ export function AccountKindProvider({ children }: { children: React.ReactNode })
     } catch {
       // Keep the cached answer (if any) instead of guessing wrong.
     } finally {
-      setIsLoading(false);
+      if (version === requestVersion.current) setIsLoading(false);
     }
   }, [orgId]);
 
@@ -130,6 +133,7 @@ export function AccountKindProvider({ children }: { children: React.ReactNode })
     // A cached answer renders immediately and revalidates in the background.
     setIsLoading(cached === null);
     void load();
+    return () => { requestVersion.current++; };
   }, [orgId, load]);
 
   // Registration and cross-tab auth changes ask for a fresh answer.

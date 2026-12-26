@@ -12,6 +12,7 @@ import { SessionService } from './services/session.service';
 import { TOTPService } from './services/totp.service';
 import { AuthSecurityService } from './services/auth-security.service';
 import { PrivacyDeletionService } from './services/privacy-deletion.service';
+import { AccountDataExportService } from './services/account-data-export.service';
 import { User } from '../iam/entities/user.entity';
 import { ApiKey } from './entities/api-key.entity';
 import { Organization } from '../iam/entities/organization.entity';
@@ -71,6 +72,7 @@ import { appConfig } from '../config/app.config';
     TOTPService,
     AuthSecurityService,
     PrivacyDeletionService,
+    AccountDataExportService,
     CryptoService,
     EmailService,
     JwtUtil,

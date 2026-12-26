@@ -120,7 +120,21 @@ export function AccountPrivacyControls() {
   async function exportData() {
     setExportBusy(true);
     try {
-      const data = await apiGet('/auth/gdpr/export');
+      type ExportPage = { section: string; items: unknown[]; next_cursor: string | null };
+      const data = await apiGet<Record<string, unknown> & { records: ExportPage[] }>('/auth/gdpr/export');
+      for (const page of data.records) {
+        const seen = new Set<string>();
+        while (page.next_cursor) {
+          const cursor = page.next_cursor;
+          if (seen.has(cursor)) throw new Error('Account export cursor did not advance');
+          seen.add(cursor);
+          const next = await apiGet<ExportPage>(
+            `/auth/gdpr/export/records/${page.section}`, { cursor },
+          );
+          page.items.push(...next.items);
+          page.next_cursor = next.next_cursor;
+        }
+      }
       const url = URL.createObjectURL(
         new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
       );

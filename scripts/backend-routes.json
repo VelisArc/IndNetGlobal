@@ -1149,6 +1149,13 @@
  },
  {
   "file": "backend\\src\\auth\\auth.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/auth/gdpr/export/records/:section",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\auth\\auth.controller.ts",
   "method": "POST",
   "path": "/api/v1/auth/gdpr/delete/request",
   "pub": false,
@@ -1762,6 +1769,48 @@
   "path": "/api/v1/private/document-holds/:id/release",
   "pub": false,
   "roles": "Role.OWNER, Role.WORKSPACE_OWNER, Role.ORG_ADMIN"
+ },
+ {
+  "file": "backend\\src\\document\\document-sharing.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/document-sharing/inbox",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER, Role.PRODUCT_DESIGNER, Role.VIEWER"
+ },
+ {
+  "file": "backend\\src\\document\\document-sharing.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/document-sharing/members",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+ },
+ {
+  "file": "backend\\src\\document\\document-sharing.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/document-sharing/:id/access",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+ },
+ {
+  "file": "backend\\src\\document\\document-sharing.controller.ts",
+  "method": "DELETE",
+  "path": "/api/v1/private/document-sharing/:id/access/:userId",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+ },
+ {
+  "file": "backend\\src\\document\\document-sharing.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/document-sharing/:id/file",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER, Role.PRODUCT_DESIGNER, Role.VIEWER"
+ },
+ {
+  "file": "backend\\src\\document\\document-sharing.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/document-sharing/:id/versions",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER, Role.PRODUCT_DESIGNER, Role.VIEWER"
  },
  {
   "file": "backend\\src\\document\\document.controller.ts",

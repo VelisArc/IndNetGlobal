@@ -17,6 +17,7 @@ export const PERSONAL_NAV_HREFS = new Set<string>([
   '/workspace/notifications',
   '/workspace/account',
   '/workspace/favorites',
+  '/workspace/discovery',
   '/workspace/settings',
 ]);
 

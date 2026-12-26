@@ -310,7 +310,7 @@ export function Sidebar({ variant = 'workspace' }: { variant?: 'workspace' | 'ad
                   )}
                   {!isAdmin && (
                   <Link
-                    href="/workspace/favorites"
+                    href="/workspace/discovery#favorite-products"
                     onClick={() => setProfileDropdownOpen(false)}
                     className="flex items-center gap-2 px-3.5 py-2 text-xs text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors border-b border-slate-100"
                   >

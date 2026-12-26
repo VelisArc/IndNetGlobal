@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Bell, BellOff, Bookmark, Boxes, Building2, Compass, Loader2, Search, Trash2, ArrowUpRight } from 'lucide-react';
 import api, { apiErrorMessage } from '@/lib/api';
+import { FavoriteProductsSection } from '@/components/favorite-products-section';
 
 type Kind = 'product' | 'supplier';
 type Saved = { id: string; name: string; query: string; types: Kind[]; created_at: string; alert_enabled: boolean };
@@ -159,11 +160,11 @@ export default function DiscoveryPage() {
             <input className={field + ' mt-1 font-normal'} placeholder={query.trim().slice(0, 100) || 'Enter search terms above first'} value={name} maxLength={100} onChange={e => setName(e.target.value)} />
           </label>
           <button type="button" className={action + ' bg-blue-700 text-white hover:bg-blue-800'} disabled={saving || !query.trim() || !types.length} onClick={() => void save()}>
-            <Bookmark className="h-4 w-4" /> {saving ? 'Savingâ€¦' : 'Save search'}
+            <Bookmark className="h-4 w-4" /> {saving ? 'Saving...' : 'Save search'}
           </button>
         </div>
       </div>
-      {savedLoading ? <p role="status" className="text-sm text-slate-600">Loading saved searchesâ€¦</p>
+      {savedLoading ? <p role="status" className="text-sm text-slate-600">Loading saved searches...</p>
         : !saved.length ? <div className="border border-dashed border-slate-300 p-4 text-center">
           <Bookmark className="mx-auto mb-2 h-6 w-6 text-slate-400" />
           <p className="font-semibold text-slate-800">No saved searches yet</p>
@@ -172,7 +173,7 @@ export default function DiscoveryPage() {
           {saved.map(item => <article key={item.id} className="flex flex-wrap items-center justify-between gap-3 border border-slate-200 p-2.5">
             <button className="min-w-0 text-left focus-visible:outline-2 focus-visible:outline-blue-600" onClick={() => openSaved(item)}>
               <span className="block font-semibold text-blue-700 hover:underline">{item.name}</span>
-              <span className="mt-1 block text-xs text-slate-600">{item.query} Â· {item.types.map(t => t === 'product' ? 'Products' : 'Suppliers').join(', ')}</span>
+              <span className="mt-1 block text-xs text-slate-600">{item.query} / {item.types.map(t => t === 'product' ? 'Products' : 'Suppliers').join(', ')}</span>
             </button>
             <div className="flex flex-wrap gap-2">
               <button className={action + ' border border-slate-200 text-slate-700 hover:bg-slate-50'} aria-pressed={item.alert_enabled} onClick={() => void toggleAlert(item)}>
@@ -183,5 +184,6 @@ export default function DiscoveryPage() {
           </article>)}
         </div>}
     </section>
+    <FavoriteProductsSection />
   </main>;
 }

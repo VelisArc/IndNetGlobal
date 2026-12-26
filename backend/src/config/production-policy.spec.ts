@@ -32,4 +32,17 @@ describe('production configuration release gate', () => {
     expect(errors.join(' ')).toMatch(/HTTPS/);
     expect(errors.join(' ')).toMatch(/must exceed/);
   });
+  it('rejects weak or ambiguous database TLS modes', () => {
+    const errors = productionConfigurationErrors({
+      ...baseline(),
+      DATABASE_URL: 'postgres://user:password@db/app?sslmode=disable&sslmode=require',
+    }).join(' ');
+    expect(errors).toMatch(/sslmode at most once/);
+    expect(errors).toMatch(/must require TLS/);
+    expect(errors).not.toContain('password');
+    expect(productionConfigurationErrors({
+      ...baseline(),
+      DATABASE_URL: 'postgres://user:password@db/app?sslmode=verify-full',
+    })).toEqual([]);
+  });
 });

@@ -37,9 +37,12 @@ export function productionConfigurationErrors(
         errors.push(
           'DATABASE_URL must identify a PostgreSQL host and database',
         );
-      if (url.searchParams.get('sslmode') === 'no-verify')
+      const sslModes = url.searchParams.getAll('sslmode');
+      if (sslModes.length > 1)
+        errors.push('DATABASE_URL must specify sslmode at most once');
+      if (sslModes.some((mode) => !['require', 'verify-ca', 'verify-full'].includes(mode.toLowerCase())))
         errors.push(
-          'DATABASE_URL sslmode=no-verify disables certificate validation',
+          'DATABASE_URL sslmode must require TLS or certificate verification',
         );
     } catch {
       errors.push('DATABASE_URL is invalid');

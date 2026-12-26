@@ -46,6 +46,7 @@ jobs:
       - name: Audit workspace and admin routes
         working-directory: .
         run: |
+          node scripts/audit-routes.mjs --check
           node scripts/audit-panel-links.cjs
           node scripts/audit-panel-routes.cjs
           node scripts/contract-audit.mjs --strict
@@ -100,6 +101,7 @@ jobs:
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/compliance-notifications.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/shipment-incidents.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/purchase-match.integration.cjs
+          INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/bom-item-edit.integration.cjs
           rm .ci-pg.env
       - run: bash scripts/test-deploy-primary.sh scripts/deploy-primary.sh
         working-directory: .
@@ -213,6 +215,7 @@ jobs:
       - run: npm run test:session
       - run: npm run test:realtime
       - run: npm run test:proxy
+      - run: npm run test:workspace-preferences
       - name: Deploy OpenNext Worker to Cloudflare
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:

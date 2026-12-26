@@ -43,26 +43,87 @@ export function WorkspaceHeader({ variant = 'workspace' }: { variant?: 'workspac
   const [feedbackOpen, setFeedbackOpen] = React.useState(false);
   const [notifications, setNotifications] = React.useState<HeaderNotification[]>([]);
   const [unreadCount, setUnreadCount] = React.useState(0);
+  const [notificationsFailed, setNotificationsFailed] = React.useState(false);
   const [announcement, setAnnouncement] = React.useState<HeaderNotification | null>(null);
-
-  const loadNotifications = React.useCallback(async () => {
-    try {
-      const [items, count] = await Promise.all([
-        apiGet<HeaderNotification[]>('/private/notifications').catch(() => [] as HeaderNotification[]),
-        apiGet<{ unread_count: number }>('/private/notifications/count').catch(() => ({ unread_count: 0 })),
-      ]);
-      setNotifications(items || []);
-      setUnreadCount(count.unread_count || 0);
-    } catch {
-      setNotifications([]);
-      setUnreadCount(0);
-    }
-  }, []);
+  const seenNotifications = React.useRef<Set<string> | null>(null);
+  const notificationRequest = React.useRef(0);
+  const soundContext = React.useRef<AudioContext | null>(null);
 
   React.useEffect(() => {
+    if (isAdmin) return;
+    const unlockSound = () => {
+      try {
+        if (typeof AudioContext === 'undefined') return;
+        const context = soundContext.current ?? new AudioContext();
+        soundContext.current = context;
+        if (context.state === 'suspended') void context.resume().catch(() => {});
+      } catch {
+        // Audio is optional when the browser blocks it.
+      }
+    };
+    window.addEventListener('pointerdown', unlockSound, { once: true });
+    window.addEventListener('keydown', unlockSound, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlockSound);
+      window.removeEventListener('keydown', unlockSound);
+      if (soundContext.current) void soundContext.current.close().catch(() => {});
+      soundContext.current = null;
+    };
+  }, [isAdmin]);
+
+  const playNotificationSound = React.useCallback(() => {
+    if (isAdmin) return;
+    try {
+      if (localStorage.getItem('indnet_sound_alerts') === 'false') return;
+      const context = soundContext.current;
+      if (!context || context.state !== 'running') return;
+      const tone = context.createOscillator();
+      const volume = context.createGain();
+      const now = context.currentTime;
+      tone.frequency.value = 660;
+      volume.gain.setValueAtTime(0, now);
+      volume.gain.linearRampToValueAtTime(0.035, now + 0.02);
+      volume.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      tone.connect(volume);
+      volume.connect(context.destination);
+      tone.onended = () => { tone.disconnect(); volume.disconnect(); };
+      tone.start(now);
+      tone.stop(now + 0.2);
+    } catch {
+      // Notification delivery must work even if audio is unavailable.
+    }
+  }, [isAdmin]);
+
+  const loadNotifications = React.useCallback(async () => {
+    if (!user?.id) return;
+    const request = ++notificationRequest.current;
+    try {
+      const [items, count] = await Promise.all([
+        apiGet<HeaderNotification[]>('/private/notifications'),
+        apiGet<{ unread_count: number }>('/private/notifications/count'),
+      ]);
+      if (request !== notificationRequest.current) return;
+      const currentIds = new Set(items.map(item => item.id));
+      if (seenNotifications.current && items.some(item => !item.is_read && !seenNotifications.current!.has(item.id))) {
+        playNotificationSound();
+      }
+      seenNotifications.current = currentIds;
+      setNotifications(items || []);
+      setUnreadCount(count.unread_count || 0);
+      setNotificationsFailed(false);
+    } catch {
+      if (request === notificationRequest.current) setNotificationsFailed(true);
+    }
+  }, [playNotificationSound, user?.id]);
+
+  React.useEffect(() => {
+    seenNotifications.current = null;
+    setNotifications([]);
+    setUnreadCount(0);
+    setNotificationsFailed(false);
     loadNotifications();
     const id = window.setInterval(loadNotifications, 60000);
-    return () => window.clearInterval(id);
+    return () => { window.clearInterval(id); notificationRequest.current++; };
   }, [loadNotifications]);
 
   // Realtime: open the gateway socket while logged in and refresh the badge
@@ -178,10 +239,13 @@ export function WorkspaceHeader({ variant = 'workspace' }: { variant?: 'workspac
                     {unreadCount > 0 && (
                       <button
                         onClick={async () => {
-                          await apiPost('/private/notifications/read-all', {});
-                          await loadNotifications();
-                          // Sync the sidebar unread pill immediately.
-                          window.dispatchEvent(new Event(REALTIME_NOTIFICATION_EVENT));
+                          try {
+                            await apiPost('/private/notifications/read-all', {});
+                            await loadNotifications();
+                            window.dispatchEvent(new Event(REALTIME_NOTIFICATION_EVENT));
+                          } catch {
+                            setNotificationsFailed(true);
+                          }
                         }}
                         className="text-[10px] font-bold text-slate-500 hover:text-slate-900"
                       >
@@ -190,7 +254,12 @@ export function WorkspaceHeader({ variant = 'workspace' }: { variant?: 'workspac
                     )}
                   </div>
                 </div>
-                {notifications.length === 0 ? (
+                {notificationsFailed ? (
+                  <div role="alert" className="p-4 text-center text-sm text-slate-600">
+                    <p>Could not update notifications.</p>
+                    <button className="mt-2 font-semibold text-slate-900 underline" onClick={() => void loadNotifications()}>Retry</button>
+                  </div>
+                ) : notifications.length === 0 ? (
                   <div className="p-4 text-center text-sm text-slate-500">
                     <div className="flex h-10 w-10 items-center justify-center rounded-none bg-slate-100 text-slate-700 mx-auto mb-2 border border-slate-200">
                       <Bell className="w-5 h-5" />

@@ -109,7 +109,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <main className="flex flex-1 flex-col overflow-hidden">
           <WorkspaceHeader variant="admin" />
           <div className="flex-1 overflow-y-auto p-3 pt-16 animate-slide-up lg:p-4 lg:pt-6">
-            <ErrorBoundary>{children}</ErrorBoundary>
+            <ErrorBoundary key={pathname}>{children}</ErrorBoundary>
           </div>
         </main>
       </div>

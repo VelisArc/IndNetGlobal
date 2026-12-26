@@ -649,9 +649,8 @@ export class ChatService {
     userId: string,
   ): Promise<Message> {
     const msg = await this.assertMessageOwner(messageId, userId);
-    msg.content = content;
-    msg.is_edited = true;
-    return this.messageRepo.save(msg);
+    await this.messageRepo.update(msg.id, { content, is_edited: true });
+    return this.messageRepo.findOneByOrFail({ id: msg.id });
   }
 
   async deleteMessage(messageId: string, userId: string): Promise<void> {
@@ -941,26 +940,7 @@ export class ChatService {
     userId: string,
     emoji: string,
   ): Promise<Message> {
-    const reaction = this.normalizeReactionEmoji(emoji);
-    const msg = await this.getMessageForUser(messageId, userId);
-    const reactions = Array.isArray(msg.reactions) ? msg.reactions : [];
-    const existing = reactions.find((r) => r.emoji === reaction);
-    if (existing) {
-      if (!existing.user_ids.includes(userId)) existing.user_ids.push(userId);
-    } else {
-      reactions.push({ emoji: reaction, user_ids: [userId], count: 1 });
-    }
-    reactions.forEach((r) => {
-      r.count = r.user_ids.length;
-    });
-    msg.reactions = reactions;
-    const saved = await this.messageRepo.save(msg);
-    try {
-      this.realtime.emitMessageUpdated(saved.conversation_id, saved);
-    } catch {
-      /* realtime is best-effort */
-    }
-    return saved;
+    return this.changeReaction(messageId, userId, emoji, true);
   }
 
   async removeReaction(
@@ -968,19 +948,34 @@ export class ChatService {
     userId: string,
     emoji: string,
   ): Promise<Message> {
+    return this.changeReaction(messageId, userId, emoji, false);
+  }
+
+  private async changeReaction(messageId: string, userId: string, emoji: string, add: boolean): Promise<Message> {
     const reaction = this.normalizeReactionEmoji(emoji);
-    const msg = await this.getMessageForUser(messageId, userId);
-    const reactions = Array.isArray(msg.reactions) ? msg.reactions : [];
-    const idx = reactions.findIndex((r) => r.emoji === reaction);
-    if (idx >= 0) {
-      reactions[idx].user_ids = reactions[idx].user_ids.filter(
-        (id: string) => id !== userId,
-      );
-      if (reactions[idx].user_ids.length === 0) reactions.splice(idx, 1);
-      else reactions[idx].count = reactions[idx].user_ids.length;
-    }
-    msg.reactions = reactions;
-    const saved = await this.messageRepo.save(msg);
+    const saved = await this.messageRepo.manager.transaction(async manager => {
+      const messages = manager.getRepository(Message);
+      const msg = await messages.findOne({ where: { id: messageId },
+        ...(manager.connection.options.type === 'postgres' ? { lock: { mode: 'pessimistic_write' as const } } : {}) });
+      if (!msg) throw new NotFoundException('Message not found');
+      const participant = await manager.getRepository(ConversationParticipant).findOne({
+        where: { conversation_id: msg.conversation_id, user_id: userId, is_active: true },
+      });
+      if (!participant) throw new NotFoundException('Conversation not found');
+      if (msg.is_deleted) throw new ConflictException('Deleted messages cannot receive reactions');
+      const reactions = Array.isArray(msg.reactions) ? msg.reactions : [];
+      const index = reactions.findIndex(r => r.emoji === reaction);
+      if (add && index < 0) reactions.push({ emoji: reaction, user_ids: [userId], count: 1 });
+      else if (index >= 0) {
+        const ids = new Set<string>(reactions[index].user_ids);
+        if (add) ids.add(userId); else ids.delete(userId);
+        if (!ids.size) reactions.splice(index, 1);
+        else { reactions[index].user_ids = [...ids]; reactions[index].count = ids.size; }
+      }
+      await messages.update(msg.id, { reactions });
+      msg.reactions = reactions;
+      return msg;
+    });
     try {
       this.realtime.emitMessageUpdated(saved.conversation_id, saved);
     } catch {

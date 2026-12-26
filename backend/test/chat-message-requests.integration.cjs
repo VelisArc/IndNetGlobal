@@ -45,6 +45,21 @@ const { Inquiry } = require('../dist/subscription/entities/subscription.entity')
     assert.equal(await repo(ChatNotification).countBy({ user_id: recipient.id }), 1);
     assert.equal(await repo(ChatNotification).countBy({ user_id: removed.id }), 0);
     assert.deepEqual(events, [first.id]);
+    if (db.options.type === 'postgres') {
+      await Promise.all([service.addReaction(first.id, sender.id, '👍'),
+        service.addReaction(first.id, recipient.id, '👍')]);
+    } else {
+      await service.addReaction(first.id, sender.id, '👍');
+      await service.addReaction(first.id, recipient.id, '👍');
+    }
+    await service.addReaction(first.id, recipient.id, '👍');
+    let reacted = await repo(Message).findOneByOrFail({ id: first.id });
+    assert.equal(reacted.reactions[0].count, 2);
+    await assert.rejects(service.addReaction(first.id, outsider.id, '👍'), /Conversation not found/);
+    await service.removeReaction(first.id, sender.id, '👍');
+    reacted = await repo(Message).findOneByOrFail({ id: first.id });
+    assert.deepEqual(reacted.reactions[0].user_ids, [recipient.id]);
+    await service.removeReaction(first.id, recipient.id, '👍');
     const ids = [1, 2, 3].map(n => '00000000-0000-4000-8000-00000000000' + n);
     await repo(Message).save(ids.map(id => ({
       id, conversation_id: conversation.id, sender_id: sender.id, content: 'Cursor test',

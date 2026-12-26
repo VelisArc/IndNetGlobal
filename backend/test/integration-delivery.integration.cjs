@@ -9,6 +9,9 @@ const { ApiKey } = require('../dist/auth/entities/api-key.entity');
 const { AuditLog } = require('../dist/audit/entities/audit-log.entity');
 const { AuditIntegrityCheckpoint } = require('../dist/audit/entities/audit-integrity-checkpoint.entity');
 const { AuditService } = require('../dist/audit/audit.service');
+const { PaymentService } = require('../dist/payment/payment.service');
+const { Invoice, PaymentTransaction } = require('../dist/payment/entities');
+const { Organization } = require('../dist/iam/entities/organization.entity');
 const { IntegrationDeliveries20270101090000 } = require('../dist/migrations/20270101090000-IntegrationDeliveries');
 const { IntegrationDeliveryRecovery20270102100000 } = require('../dist/migrations/20270102100000-IntegrationDeliveryRecovery');
 const { IntegrationDeliveryHistory20270103100000 } = require('../dist/migrations/20270103100000-IntegrationDeliveryHistory');
@@ -114,6 +117,34 @@ const { IntegrationDeliveryHistory20270103100000 } = require('../dist/migrations
     await audit.log(event);
     await repo(ApiKey).update(key.id, { scopes: ['integrations:write'] });
     assert.equal((await service.claim(org, key.id, 10)).events.length, 0);
+
+    // Invoice events must commit with their financial changes, including refunds.
+    await repo(Organization).save({ id: org, name: 'Integration workspace', type: 'Buyer', status: 'active' });
+    await repo(ApiKey).update(key.id, { scopes: ['integrations:write', 'payments:read'] });
+    const invoiceSub = await service.subscribe(org, actor, key.id, 'invoices');
+    const payments = new PaymentService(repo(Invoice), repo(PaymentTransaction), null, null, null, null, audit, db);
+    const invoice = await payments.createInvoice({ organization_id: org, invoice_number: 'EV-1', total_amount: 100 }, actor);
+    await payments.updateInvoiceStatus(invoice.id, 'issued', actor, org);
+    const failingAudit = { log: async (entry, manager) => {
+      if (entry.action === 'payment.record') throw new Error('simulate failure');
+      return audit.log(entry, manager);
+    } };
+    const failingPayments = new PaymentService(repo(Invoice), repo(PaymentTransaction), null, null, null, null, failingAudit, db);
+    const payment = { organization_id: org, invoice_id: invoice.id, amount: 40, payment_method: 'upi', transaction_reference: 'EV-PAY-1' };
+    await assert.rejects(failingPayments.recordPayment(payment, actor), /simulate failure/);
+    assert.equal(Number((await repo(Invoice).findOneByOrFail({ id: invoice.id })).amount_paid), 0);
+    assert.equal((await service.history(org, invoiceSub.id, 1, 25)).total, 2);
+    const recorded = await payments.recordPayment(payment, actor);
+    await payments.refundPayment(org, recorded.id, { amount: 10, reason: 'Adjustment' }, actor);
+    const invoiceHistory = await service.history(org, invoiceSub.id, 1, 25);
+    assert.equal(invoiceHistory.total, 4);
+    assert.equal(invoiceHistory.items.filter(item => item.action === 'invoice.balance_changed').length, 2);
+    assert.equal(Number((await repo(Invoice).findOneByOrFail({ id: invoice.id })).amount_paid), 30);
+    await assert.rejects(payments.addTaxLineItem(org, invoice.id, { tax_type: 'GST', tax_rate: -1, taxable_amount: 20 }, actor));
+    const taxed = await payments.addTaxLineItem(org, invoice.id, { tax_type: 'GST', tax_rate: 5, taxable_amount: 20 }, actor);
+    assert.equal(Number(taxed.total_amount), 101);
+    assert.equal(Number(taxed.amount_remaining), 71);
+    assert.equal((await service.history(org, invoiceSub.id, 1, 25)).total, 5);
     console.log('Integration delivery lifecycle passed');
   } finally { await close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

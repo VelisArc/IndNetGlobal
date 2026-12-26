@@ -1359,28 +1359,7 @@ export class ChatService {
     pinnedBy: string,
   ): Promise<any> {
     if (!pinnedBy) throw new ForbiddenException('A user is required');
-    await this.assertParticipant(conversationId, pinnedBy);
-    const conv = await this.conversationRepo.findOne({
-      where: { id: conversationId },
-    });
-    if (!conv) throw new NotFoundException('Conversation not found');
-    const message = await this.messageRepo.findOne({
-      where: { id: messageId },
-    });
-    if (!message || message.conversation_id !== conversationId) {
-      throw new NotFoundException('Message not found');
-    }
-    const pinned = (conv as any).pinned_messages || [];
-    if (!pinned.find((p: any) => p.message_id === messageId)) {
-      pinned.push({
-        message_id: messageId,
-        pinned_by: pinnedBy,
-        pinned_at: new Date(),
-      });
-      (conv as any).pinned_messages = pinned;
-      await this.conversationRepo.save(conv);
-    }
-    return { pinned: true, count: pinned.length };
+    return this.changeMessagePin(conversationId, messageId, pinnedBy, true);
   }
 
   async unpinMessage(
@@ -1388,17 +1367,32 @@ export class ChatService {
     messageId: string,
     userId?: string,
   ): Promise<any> {
-    if (userId) await this.assertParticipant(conversationId, userId);
-    const conv = await this.conversationRepo.findOne({
-      where: { id: conversationId },
+    if (!userId) throw new ForbiddenException('A user is required');
+    return this.changeMessagePin(conversationId, messageId, userId, false);
+  }
+
+  private async changeMessagePin(conversationId: string, messageId: string, userId: string, pin: boolean) {
+    return this.conversationRepo.manager.transaction(async manager => {
+      const conversations = manager.getRepository(Conversation);
+      const conv = await conversations.findOne({ where: { id: conversationId },
+        ...(manager.connection.options.type === 'postgres' ? { lock: { mode: 'pessimistic_write' as const } } : {}) });
+      const participant = await manager.getRepository(ConversationParticipant).findOne({
+        where: { conversation_id: conversationId, user_id: userId, is_active: true },
+      });
+      if (!conv || !participant) throw new NotFoundException('Conversation not found');
+      const pinned = Array.isArray(conv.pinned_messages) ? conv.pinned_messages : [];
+      let updated = pinned;
+      if (pin) {
+        const message = await manager.getRepository(Message).findOne({
+          where: { id: messageId, conversation_id: conversationId, is_deleted: false },
+        });
+        if (!message) throw new NotFoundException('Message not found');
+        if (!pinned.some(p => p.message_id === messageId))
+          updated = [...pinned, { message_id: messageId, pinned_by: userId, pinned_at: new Date() }];
+      } else updated = pinned.filter(p => p.message_id !== messageId);
+      await conversations.update(conversationId, { pinned_messages: updated });
+      return { pinned: pin, count: updated.length };
     });
-    if (!conv) throw new NotFoundException('Conversation not found');
-    const pinned = ((conv as any).pinned_messages || []).filter(
-      (p: any) => p.message_id !== messageId,
-    );
-    (conv as any).pinned_messages = pinned;
-    await this.conversationRepo.save(conv);
-    return { pinned: false, count: pinned.length };
   }
 
   async getPinnedMessages(

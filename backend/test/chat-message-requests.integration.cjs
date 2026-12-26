@@ -65,6 +65,16 @@ const { Inquiry } = require('../dist/subscription/entities/subscription.entity')
       id, conversation_id: conversation.id, sender_id: sender.id, content: 'Cursor test',
       message_type: 'text', created_at: new Date('2099-01-01T00:00:00.000Z'),
     })));
+    if (db.options.type === 'postgres') {
+      await Promise.all([service.pinMessage(conversation.id, ids[0], sender.id),
+        service.pinMessage(conversation.id, ids[1], recipient.id)]);
+    } else {
+      await service.pinMessage(conversation.id, ids[0], sender.id);
+      await service.pinMessage(conversation.id, ids[1], recipient.id);
+    }
+    assert.equal((await service.pinMessage(conversation.id, ids[0], sender.id)).count, 2);
+    await assert.rejects(service.unpinMessage(conversation.id, ids[0], outsider.id), /Conversation not found/);
+    assert.equal((await service.unpinMessage(conversation.id, ids[0], sender.id)).count, 1);
     await service.markMessagesAsRead(conversation.id, recipient.id, ids[1]);
     assert.equal((await service.getUnreadCount(recipient.id)).total, 1);
     await service.markMessagesAsRead(conversation.id, recipient.id, ids[0]);

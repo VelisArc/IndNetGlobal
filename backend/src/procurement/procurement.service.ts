@@ -27,6 +27,7 @@ import {
 } from './three-way-match';
 import { csvFilename, serializeCsv } from '../utils/csv.util';
 import { Blueprint } from './entities/blueprint.entity';
+import { Product } from '../catalog/entities/product.entity';
 import { BlueprintItem } from './entities/blueprint-item.entity';
 import { SupplierProductMatch } from './entities/supplier-product-match.entity';
 import { QuoteRequest } from './entities/quote-request.entity';
@@ -363,10 +364,26 @@ export class ProcurementService {
   ): Promise<BlueprintItem> {
     await this.assertOwnership(orgId, blueprintId);
 
+    if (!dto || typeof dto !== 'object' || Array.isArray(dto)) throw new BadRequestException('Invalid BOM item');
+    const { product_id, parent_item_id, ...fields } = dto;
+    if (!fields.component_name || fields.quantity == null) throw new BadRequestException('component_name and quantity are required');
+    const values = this.normalizeBomItemFields(fields);
+    if (product_id) {
+      requireUuid(product_id, 'product_id');
+      const product = await this.dataSource.getRepository(Product).findOne({ where: [
+        { id: product_id, organization_id: orgId }, { id: product_id, visibility: 'public' },
+      ] });
+      if (!product) throw new NotFoundException('Product not found');
+    }
+    if (parent_item_id) {
+      requireUuid(parent_item_id, 'parent_item_id');
+      if (!await this.blueprintItemRepo.findOne({ where: { id: parent_item_id, blueprint_id: blueprintId } })) {
+        throw new NotFoundException('Parent BOM item not found');
+      }
+    }
     const item = this.blueprintItemRepo.create({
-      ...dto,
-      blueprint_id: blueprintId,
-      status: 'active',
+      ...values, ...(product_id ? { product_id } : {}), ...(parent_item_id ? { parent_item_id } : {}),
+      blueprint_id: blueprintId, status: 'active',
     });
     const saved = await this.blueprintItemRepo.save(item);
 
@@ -401,6 +418,43 @@ export class ProcurementService {
       throw new NotFoundException('BOM item not found');
     }
     return item;
+  }
+
+  private normalizeBomItemFields(dto: Record<string, unknown>) {
+    const allowed = ['component_name', 'component_code', 'description', 'quantity', 'unit', 'target_cost', 'target_lead_time_days', 'is_critical', 'sort_order'];
+    if (!dto || typeof dto !== 'object' || Array.isArray(dto) || !Object.keys(dto).length || Object.keys(dto).some(key => !allowed.includes(key))) {
+      throw new BadRequestException('Provide valid BOM item fields');
+    }
+    const patch: Partial<Pick<BlueprintItem, 'component_name' | 'component_code' | 'description' | 'quantity' | 'unit' | 'target_cost' | 'target_lead_time_days' | 'is_critical' | 'sort_order'>> = {};
+    if ('component_name' in dto) patch.component_name = requireString(dto.component_name, 'component_name', { required: true, min: 1, max: 300 });
+    for (const [field, max] of [['component_code', 100], ['description', 4000], ['unit', 50]] as const) {
+      if (field in dto) patch[field] = dto[field] == null || dto[field] === '' ? null : requireString(dto[field], field, { max });
+    }
+    for (const field of ['quantity', 'target_lead_time_days', 'sort_order'] as const) {
+      if (!(field in dto)) continue;
+      if (field === 'target_lead_time_days' && dto[field] == null) { patch[field] = null; continue; }
+      const value = requireNumber(dto[field], field, { required: true, min: field === 'quantity' ? 1 : 0, max: 2147483647 })!;
+      if (!Number.isInteger(value)) throw new BadRequestException(`${field} must be an integer`);
+      patch[field] = value;
+    }
+    if ('target_cost' in dto) {
+      const cost = dto.target_cost == null ? null : requireNumber(dto.target_cost, 'target_cost', { required: true, min: 0, max: 9999999999.99 });
+      if (cost !== null && Math.abs(cost * 100 - Math.round(cost * 100)) > 0.0001) throw new BadRequestException('target_cost must have at most two decimal places');
+      patch.target_cost = cost;
+    }
+    if ('is_critical' in dto) {
+      if (typeof dto.is_critical !== 'boolean') throw new BadRequestException('is_critical must be a boolean');
+      patch.is_critical = dto.is_critical;
+    }
+    return patch;
+  }
+
+  async updateBomItem(orgId: string, bomItemId: string, dto: Record<string, unknown>, actorId?: string): Promise<BlueprintItem> {
+    const item = await this.getBomItem(orgId, bomItemId);
+    const patch = this.normalizeBomItemFields(dto);
+    await this.blueprintItemRepo.update(item.id, patch);
+    await this.audit(orgId, actorId, 'bom_item.update', 'bom_item', item.id, { blueprint_id: item.blueprint_id, fields: Object.keys(patch) });
+    return this.getBomItem(orgId, item.id);
   }
 
   async deleteBomItem(

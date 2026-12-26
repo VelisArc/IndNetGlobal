@@ -175,6 +175,16 @@ export class ProcurementController {
     return { success: true };
   }
 
+  @Put('bom-items/:bomItemId')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async updateBomItem(
+    @Param('bomItemId', ParseUUIDPipe) bomItemId: string,
+    @Body() dto: any,
+    @Req() req: any,
+  ) {
+    return this.procurementService.updateBomItem(this.getOrgId(req), bomItemId, dto, this.getActorId(req));
+  }
+
   // ============================================================
   // Supplier Matching
   // ============================================================

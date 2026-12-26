@@ -9,7 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Toaster, toast } from 'sonner';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, LineChart, Line } from 'recharts';
-import { ProcurementReports } from '@/components/procurement-reports';
+import { WorkspaceReports } from '@/components/workspace-reports';
 import { SpendCube } from '@/components/spend-cube';
 
 interface AnalyticsSummary {
@@ -252,7 +252,7 @@ export default function AnalyticsPage() {
           </Card>
         </div>
       )}
-      <ProcurementReports range={dateRange} currency={currency} />
+      <WorkspaceReports range={dateRange} currency={currency} />
     </div>
   );
 }

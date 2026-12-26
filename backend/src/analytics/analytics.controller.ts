@@ -34,8 +34,8 @@ export class AnalyticsController {
     Role.APPROVER,
     Role.FINANCE_VIEWER,
   )
-  async getReports(@Query('type') type: string, @Req() req: any) {
-    return this.analyticsService.getReports(req.user.organization_id, type);
+  async getReports(@Query('type') type: string, @Query('summary') summary: string, @Req() req: any) {
+    return this.analyticsService.getReports(req.user.organization_id, type, summary === 'true');
   }
 
   @Post('reports')

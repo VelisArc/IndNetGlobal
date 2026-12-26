@@ -194,10 +194,12 @@ export class AnalyticsService {
     await this.reportRepo.remove(report);
   }
 
-  async getReports(orgId: string, type?: string): Promise<Report[]> {
+  async getReports(orgId: string, type?: string, summary = false): Promise<Report[]> {
+    if (!orgId) throw new BadRequestException('Workspace required');
     const where: any = { organization_id: orgId };
     if (type) where.type = type;
-    return this.reportRepo.find({ where, order: { created_at: 'DESC' } });
+    return this.reportRepo.find({ where, order: { created_at: 'DESC', id: 'DESC' },
+      ...(summary ? { select: ['id', 'name', 'type', 'status', 'parameters', 'created_at', 'generated_by', 'format'] as (keyof Report)[] } : {}) });
   }
 
   // ============================================================
@@ -704,7 +706,7 @@ export class AnalyticsService {
       );
     } catch (err) {
       this.logger.error(`Supplier performance error: ${err.message}`);
-      return [];
+      throw err;
     }
   }
 
@@ -726,7 +728,7 @@ export class AnalyticsService {
       return { by_status: items, total_value: value[0]?.total_value || 0 };
     } catch (err) {
       this.logger.error(`Inventory analytics error: ${err.message}`);
-      return { by_status: [], total_value: 0 };
+      throw err;
     }
   }
 
@@ -1138,21 +1140,7 @@ export class AnalyticsService {
   }
 
   private toCSV(data: any[], columns: string[]): string {
-    if (data.length === 0) return columns.join(',') + '\n';
-    const escape = (v: any) => {
-      if (v == null) return '';
-      let s = String(v);
-      // Prevent spreadsheet formula injection when the CSV is opened in
-      // Excel/Sheets (cells beginning with =, +, - or @ are executable).
-      if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-      s = s.replace(/"/g, '""');
-      return /[,"\n]/.test(s) ? `"${s}"` : s;
-    };
-    const header = columns.join(',');
-    const rows = data.map((row) =>
-      columns.map((c) => escape(row[c])).join(','),
-    );
-    return [header, ...rows].join('\n');
+    return serializeCsv(columns.map(key => ({ header: key, key })), data);
   }
 
   // ============================================================

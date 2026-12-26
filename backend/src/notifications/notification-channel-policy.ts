@@ -3,11 +3,11 @@ const WORKSPACE_EMAIL_TYPES = new Set([
   'rfq_received', 'quote_received', 'approval_required', 'po_created', 'inquiry_received',
   'po_received', 'marketplace_order', 'operations_task_assigned',
   'saved_search_alert',
-  'report_generated',
+  'report_generated', 'operations_task_overdue', 'shipment_incident_overdue',
 ]);
 
 export function workspaceEmailRequiresOptIn(type: string) {
-  return type === 'saved_search_alert' || type === 'report_generated';
+  return ['saved_search_alert', 'report_generated', 'operations_task_overdue', 'shipment_incident_overdue'].includes(type);
 }
 
 export function workspaceNotificationChannels(preferences: Record<string, any> | null | undefined, type: string) {

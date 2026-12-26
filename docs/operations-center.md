@@ -59,3 +59,7 @@ the runner. Unassigned tasks and inactive assignees receive no reminders.
 
 Validation: `cd backend && npm run test:operations` builds and exercises a disposable
 in-memory database. This check never accesses production data.
+
+## Overdue notification delivery
+
+Assigned open work receives an overdue reminder after its deadline. The reminder and its deduplication marker are saved together. In-app delivery respects the member’s notification settings. Email requires a verified address, the global email setting and explicit opt-in for the relevant overdue notification type. Delivery uses the notification queue and is rechecked against current preferences before sending. Overdue reminders do not trigger workspace webhooks.

@@ -120,12 +120,17 @@ const { NotificationService } = require('../dist/notifications/services/notifica
     assert.equal(await db.getRepository(Notification).countBy({
       user_id: assignee.id, type: 'shipment_incident_assigned',
     }), 1);
-    const reminders = new OperationsReminderService(db, new JobHealthService());
+    await users.update(assignee.id, { email_verified: true, preferences: { notifications: {
+      email_enabled: true, per_type: { shipment_incident_overdue: { email: true } },
+    } } });
+    const reminders = new OperationsReminderService(db, new JobHealthService(), notifications);
     assert.equal((await reminders.run()).reminded, 1);
     assert.equal((await reminders.run()).reminded, 0);
     assert.equal(await db.getRepository(Notification).countBy({
       user_id: assignee.id, type: 'shipment_incident_overdue',
     }), 1);
+    const jobs = db.getRepository(require('../dist/notifications/entities/notification-delivery-job.entity').NotificationDeliveryJob);
+    assert.equal(await jobs.countBy({ recipient_user_id: assignee.id, notification_type: 'shipment_incident_overdue', status: 'pending' }), 1);
     await assert.rejects(
       incidents.create(org.id, actor.id, shipment.id, {
         type: 'delay',

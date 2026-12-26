@@ -208,18 +208,30 @@ const { GeoEntity, GeoListing, GeoLead } = require('../dist/geo/entities');
     await db.getRepository(ProductVariant).update(variant.id, { stock_quantity: 5 });
     assert.equal((await operations.signals(actor)).totals.variant_stock, 0);
     await assert.rejects(operations.triage(actor, { resource_type: 'variant_stock', resource_id: variant.id }), /no longer/);
+    await users.update(member.id, { email_verified: true, preferences: { notifications: {
+      email_enabled: true, per_type: { operations_task_overdue: { email: true } },
+    } } });
     const due = await operations.create(actor, {
       title: 'Urgent deadline',
       assignee_id: member.id,
       due_at: new Date(Date.now() - 10000).toISOString(),
     });
-    const reminders = new OperationsReminderService(db, new JobHealthService());
+    const reminders = new OperationsReminderService(db, new JobHealthService(), notifications);
     assert.equal((await reminders.run()).reminded, 1);
     assert.equal((await reminders.run()).reminded, 0);
     assert.ok(
       (await db.getRepository(OperationTask).findOneBy({ id: due.id }))
         .overdue_notified_at,
     );
+    const jobs = db.getRepository(require('../dist/notifications/entities/notification-delivery-job.entity').NotificationDeliveryJob);
+    assert.equal(await jobs.countBy({ recipient_user_id: member.id, notification_type: 'operations_task_overdue', status: 'pending' }), 1);
+    await users.update(member.id, { preferences: { notifications: { in_app_enabled: false, email_enabled: true } } });
+    const muted = await operations.create(actor, { title: 'Muted deadline', assignee_id: member.id,
+      due_at: new Date(Date.now() - 10000).toISOString() });
+    assert.equal((await reminders.run()).reminded, 1);
+    assert.equal(await db.getRepository(Notification).countBy({ user_id: member.id, type: 'operations_task_overdue' }), 1);
+    assert.equal(await jobs.countBy({ recipient_user_id: member.id, notification_type: 'operations_task_overdue' }), 1);
+    assert.ok((await db.getRepository(OperationTask).findOneBy({ id: muted.id })).overdue_notified_at);
     const pos = db.getRepository(PurchaseOrder);
     const supplier = randomUUID();
     await pos.save([

@@ -52,3 +52,7 @@ is supplied, the application generates a platform tracking number.
 The paginated register uses `GET /shipments?page=1&limit=25&q=...` and
 `GET /shipments/:id/receiving?page=1` returns related receiving plans, relative
 to `/api/v1/private`.
+
+## Overdue notification delivery
+
+Assigned open work receives an overdue reminder after its deadline. The reminder and its deduplication marker are saved together. In-app delivery respects the member’s notification settings. Email requires a verified address, the global email setting and explicit opt-in for the relevant overdue notification type. Delivery uses the notification queue and is rechecked against current preferences before sending. Overdue reminders do not trigger workspace webhooks.

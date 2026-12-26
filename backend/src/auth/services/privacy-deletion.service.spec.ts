@@ -97,6 +97,14 @@ describe('PrivacyDeletionService (OTP + 30d Deactivation + 180d Retention Lifecy
         sentEmails.push({ kind: 'restored_by_support', to });
         return true;
       },
+      sendAccountGraceEndingReminderEmail: async (to: string) => {
+        sentEmails.push({ kind: 'grace_reminder', to });
+        return true;
+      },
+      sendAccountPurgeReminderEmail: async (to: string) => {
+        sentEmails.push({ kind: 'purge_reminder', to });
+        return true;
+      },
     };
 
     const auditMock: any = {
@@ -354,5 +362,34 @@ describe('PrivacyDeletionService (OTP + 30d Deactivation + 180d Retention Lifecy
     await expect(service.confirmDeletion(user.id, { otp: 'abc' })).rejects.toBeInstanceOf(
       BadRequestException,
     );
+  });
+
+  it('sends grace (<=5d) and final purge (<=10d) lifecycle reminders exactly once', async () => {
+    const { user } = await seedUser();
+    await service.requestDeletionOtp(user.id);
+    await service.confirmDeletion(user.id, { otp: sentEmails[0].otp! });
+
+    // Too early (day 10): no reminder sent.
+    const day10 = new Date(Date.now() + 10 * DAY_MS);
+    expect(await service.sendLifecycleReminders(day10)).toBe(0);
+
+    // Day 26 (4 days left in 30d grace): grace reminder fires once.
+    const day26 = new Date(Date.now() + 26 * DAY_MS);
+    expect(await service.sendLifecycleReminders(day26)).toBe(1);
+    expect(sentEmails.some((e) => e.kind === 'grace_reminder')).toBe(true);
+    expect(await service.sendLifecycleReminders(day26)).toBe(0);
+
+    // Day 31: apply deletion -> starts 180d retention.
+    const day31 = new Date(Date.now() + 31 * DAY_MS);
+    expect(await service.applyScheduledDeletions(day31)).toBe(1);
+
+    // Too early in 180d window (day 31 + 100): no purge reminder.
+    expect(await service.sendLifecycleReminders(new Date(day31.getTime() + 100 * DAY_MS))).toBe(0);
+
+    // Final 10 days (day 31 + 175): purge reminder fires once.
+    const day206 = new Date(day31.getTime() + 175 * DAY_MS);
+    expect(await service.sendLifecycleReminders(day206)).toBe(1);
+    expect(sentEmails.some((e) => e.kind === 'purge_reminder')).toBe(true);
+    expect(await service.sendLifecycleReminders(day206)).toBe(0);
   });
 });

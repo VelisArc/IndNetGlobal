@@ -1198,6 +1198,104 @@ export class PrivacyDeletionService {
     return purged;
   }
 
+  /**
+   * Automated lifecycle reminders (called hourly by RetentionService):
+   *  - Grace reminder: sent once when <= 5 days remain in the 30-day deactivation window.
+   *  - Final purge warning: sent once when <= 10 days remain in the 180-day recovery window.
+   */
+  async sendLifecycleReminders(now: Date = new Date()): Promise<number> {
+    if (!this.email.getConfig().configured) return 0;
+    let sentCount = 0;
+
+    // 1. Grace period ending soon (<= 5 days before 30-day deletion applies)
+    const graceWindowEnd = addDays(now, 5);
+    const graceRows = await this.requests.find({
+      where: {
+        purpose: 'deletion',
+        status: 'confirmed_deactivated',
+        grace_reminder_sent_at: IsNull(),
+        scheduled_deletion_at: MoreThan(now),
+      },
+      take: 100,
+    });
+    for (const row of graceRows) {
+      if (!row.scheduled_deletion_at || new Date(row.scheduled_deletion_at).getTime() > graceWindowEnd.getTime()) {
+        continue;
+      }
+      try {
+        const user = await this.users.findOne({ where: { id: row.user_id, status: 'deactivated' } });
+        if (!user?.email) continue;
+        const daysLeft = Math.max(1, Math.ceil((new Date(row.scheduled_deletion_at).getTime() - now.getTime()) / DAY_MS));
+        const purgeDate = row.permanent_purge_at || addDays(new Date(row.scheduled_deletion_at), RETENTION_DAYS_AFTER_DELETION);
+        const ok = await this.email.sendAccountGraceEndingReminderEmail(
+          user.email,
+          new Date(row.scheduled_deletion_at),
+          new Date(purgeDate),
+          daysLeft,
+          user.first_name,
+        );
+        if (ok) {
+          await this.requests.update(row.id, { grace_reminder_sent_at: now });
+          await this.audit.log({
+            organization_id: user.organization_id,
+            actor_user_id: null,
+            action: 'account.grace_reminder_sent',
+            resource_type: 'user',
+            resource_id: user.id,
+            metadata: { days_left: daysLeft, scheduled_deletion_at: new Date(row.scheduled_deletion_at).toISOString() },
+          });
+          sentCount += 1;
+        }
+      } catch (err) {
+        this.logger.warn(`Grace reminder failed for ${row.user_id}: ${err instanceof Error ? err.message : err}`);
+      }
+    }
+
+    // 2. Final permanent purge notice (<= 10 days before 180-day purge)
+    const purgeWindowEnd = addDays(now, 10);
+    const purgeRows = await this.requests.find({
+      where: {
+        purpose: 'deletion',
+        status: 'deletion_applied',
+        purge_reminder_sent_at: IsNull(),
+        permanent_purge_at: MoreThan(now),
+      },
+      take: 100,
+    });
+    for (const row of purgeRows) {
+      if (!row.permanent_purge_at || new Date(row.permanent_purge_at).getTime() > purgeWindowEnd.getTime()) {
+        continue;
+      }
+      try {
+        const user = await this.users.findOne({ where: { id: row.user_id, status: 'deleted' } });
+        if (!user?.email) continue;
+        const daysLeft = Math.max(1, Math.ceil((new Date(row.permanent_purge_at).getTime() - now.getTime()) / DAY_MS));
+        const ok = await this.email.sendAccountPurgeReminderEmail(
+          user.email,
+          new Date(row.permanent_purge_at),
+          daysLeft,
+          user.first_name,
+        );
+        if (ok) {
+          await this.requests.update(row.id, { purge_reminder_sent_at: now });
+          await this.audit.log({
+            organization_id: user.organization_id,
+            actor_user_id: null,
+            action: 'account.purge_reminder_sent',
+            resource_type: 'user',
+            resource_id: user.id,
+            metadata: { days_left: daysLeft, permanent_purge_at: new Date(row.permanent_purge_at).toISOString() },
+          });
+          sentCount += 1;
+        }
+      } catch (err) {
+        this.logger.warn(`Purge reminder failed for ${row.user_id}: ${err instanceof Error ? err.message : err}`);
+      }
+    }
+
+    return sentCount;
+  }
+
   /** Clean up abandoned OTP-only requests older than 30 days. */
   async pruneStaleOtpRows(now: Date = new Date()): Promise<number> {
     const cutoff = new Date(now.getTime() - GRACE_PERIOD_DAYS * DAY_MS);

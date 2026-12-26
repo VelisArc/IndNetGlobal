@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { Clock, Search, Filter } from "lucide-react";
 import { apiGet } from "@/lib/api";
 import { AuditEvidence } from "@/components/audit-evidence";
+import { AuditInsightsPanel } from "@/components/audit-insights-panel";
 import { Card } from "@/components/ui/card";
 import { Badge, getStatusBadge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -140,6 +141,8 @@ export default function AuditLogPage() {
       </div>
 
       <AuditEvidence />
+
+      <AuditInsightsPanel />
 
       <Tabs tabs={tabs} activeTab={activeTab} onChange={setActiveTab} />
 

@@ -71,6 +71,7 @@ export class RetentionService implements OnModuleInit, OnModuleDestroy {
     deletions_applied: number;
     accounts_purged: number;
     deletion_otps_pruned: number;
+    reminders_sent: number;
   }> {
     const result = {
       sessions: 0,
@@ -81,6 +82,7 @@ export class RetentionService implements OnModuleInit, OnModuleDestroy {
       deletions_applied: 0,
       accounts_purged: 0,
       deletion_otps_pruned: 0,
+      reminders_sent: 0,
     };
     if (this.running) return result;
     this.running = true;
@@ -137,6 +139,12 @@ export class RetentionService implements OnModuleInit, OnModuleDestroy {
       } catch (error) {
         failed = true;
         this.logger.warn('Stale deletion OTP sweep failed: ' + (error instanceof Error ? error.message : 'unknown error'));
+      }
+      try {
+        result.reminders_sent = await this.privacyDeletion.sendLifecycleReminders(now);
+      } catch (error) {
+        failed = true;
+        this.logger.warn('Account lifecycle reminder sweep failed: ' + (error instanceof Error ? error.message : 'unknown error'));
       }
       if (Object.values(result).some((count) => count > 0)) {
         this.logger.log('Retention sweep removed ' + JSON.stringify(result));

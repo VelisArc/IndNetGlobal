@@ -605,4 +605,58 @@ ${bodyHtml}
       text: `IndNetGlobal Customer Support has restored your account. You can sign in at ${frontendUrl}/login.`,
     });
   }
+
+  async sendAccountGraceEndingReminderEmail(
+    email: string,
+    scheduledDeletionAt: Date,
+    permanentPurgeAt: Date,
+    daysLeft: number,
+    firstName?: string,
+  ): Promise<boolean> {
+    const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '');
+    const loginUrl = this.escapeAttribute(`${frontendUrl}/login`);
+    const safeName = this.escapeHtml((firstName || '').trim());
+    const deleteDate = this.escapeHtml(scheduledDeletionAt.toDateString());
+    const purgeDate = this.escapeHtml(permanentPurgeAt.toDateString());
+    const html = this.renderLifecycleEmailShell(
+      `Reminder: ${daysLeft} day${daysLeft === 1 ? '' : 's'} left to reactivate your account`,
+      `<p style="font-size:14px;line-height:1.6;">${safeName ? `Hi ${safeName},` : 'Hi,'}</p>
+<p style="font-size:14px;line-height:1.6;">Your deactivated IndNetGlobal account is scheduled to have deletion applied on <strong>${deleteDate}</strong>.</p>
+<p style="font-size:14px;line-height:1.6;">If you want to keep your account active without contacting support, sign in and verify a 6-digit OTP before that date:</p>
+<p style="margin:18px 0;"><a href="${loginUrl}" style="background:#2563eb;color:#ffffff;padding:11px 22px;text-decoration:none;border-radius:6px;display:inline-block;font-weight:bold;font-size:14px;">Reactivate My Account</a></p>
+<p style="font-size:13px;color:#475569;line-height:1.6;">If you do not reactivate, deletion will apply automatically and your data will remain retained until <strong>${purgeDate}</strong> for Customer Support recovery.</p>`,
+      'No action is needed if you still want your account to be deleted.',
+    );
+    return this.send({
+      to: email,
+      subject: `Reminder: ${daysLeft} day${daysLeft === 1 ? '' : 's'} left to reactivate your IndNetGlobal account`,
+      html,
+      text: `Your deactivated IndNetGlobal account deletion applies on ${scheduledDeletionAt.toDateString()}. Reactivate before then at ${frontendUrl}/login. Data remains retained until ${permanentPurgeAt.toDateString()}.`,
+    });
+  }
+
+  async sendAccountPurgeReminderEmail(
+    email: string,
+    permanentPurgeAt: Date,
+    daysLeft: number,
+    firstName?: string,
+  ): Promise<boolean> {
+    const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '');
+    const supportUrl = this.escapeAttribute(`${frontendUrl}/contact`);
+    const safeName = this.escapeHtml((firstName || '').trim());
+    const purgeDate = this.escapeHtml(permanentPurgeAt.toDateString());
+    const html = this.renderLifecycleEmailShell(
+      `Final notice: data purge in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`,
+      `<p style="font-size:14px;line-height:1.6;">${safeName ? `Hi ${safeName},` : 'Hi,'}</p>
+<p style="font-size:14px;line-height:1.6;">The 180-day retention period for your deleted IndNetGlobal account ends on <strong>${purgeDate}</strong>. After that date, your personal account data will be permanently removed from our database and cannot be recovered.</p>
+<p style="font-size:14px;line-height:1.6;">If you would like to recover your account before permanent purge, please <a href="${supportUrl}" style="color:#2563eb;font-weight:bold;">contact Customer Support</a> immediately.</p>`,
+      'No action is required if you wish for your data to be permanently deleted.',
+    );
+    return this.send({
+      to: email,
+      subject: `Final notice: IndNetGlobal data purge in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`,
+      html,
+      text: `Your deleted IndNetGlobal account data will be permanently purged on ${permanentPurgeAt.toDateString()}. Contact Customer Support (${frontendUrl}/contact) before that date to recover it.`,
+    });
+  }
 }

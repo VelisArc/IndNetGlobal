@@ -23,7 +23,14 @@ import {
 import { Toaster, toast } from 'sonner';
 import { NotificationDevices } from '@/components/notification-devices';
 import { NotificationQueuePanel } from '@/components/notification-queue-panel';
+import { NotificationTemplatesPanel } from '@/components/notification-templates-panel';
 import { AccountPrivacyControls } from '@/components/account-privacy-controls';
+import {
+  BackupCodesCard,
+  LoginSecurityActivityCard,
+  SsoProvidersCard,
+  TrustedDevicesCard,
+} from '@/components/security-ecosystem-panels';
 import { apiDelete, apiErrorMessage, apiGet, apiPost, apiPut } from '@/lib/api';
 import { Card, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -622,6 +629,7 @@ function SettingsContent() {
 
           <NotificationDevices />
           <NotificationQueuePanel />
+          <NotificationTemplatesPanel />
         </Card>
       )}
 
@@ -896,11 +904,29 @@ function SettingsContent() {
           </Card>
 
           <Card>
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <CardTitle>Active Sessions</CardTitle>
-              <Button variant="outline" size="sm" onClick={() => void loadSessions()} disabled={sessionsLoading}>
-                Refresh
-              </Button>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={async () => {
+                    if (!window.confirm('Sign out of all active sessions on every device?')) return;
+                    try {
+                      await apiPost('/auth/logout-all', {});
+                      toast.success('All sessions signed out');
+                      await loadSessions();
+                    } catch (error) {
+                      toast.error(apiErrorMessage(error, 'Failed to sign out all sessions'));
+                    }
+                  }}
+                >
+                  Sign out all devices
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => void loadSessions()} disabled={sessionsLoading}>
+                  Refresh
+                </Button>
+              </div>
             </div>
             <div className="mt-3 space-y-2">
               <p className="text-sm text-text-muted">Manage devices where you&apos;re logged in.</p>
@@ -951,6 +977,11 @@ function SettingsContent() {
               )}
             </div>
           </Card>
+
+          <BackupCodesCard />
+          <TrustedDevicesCard />
+          <LoginSecurityActivityCard />
+          <SsoProvidersCard />
 
           <Card className="flex flex-wrap items-center justify-between gap-4">
             <div>

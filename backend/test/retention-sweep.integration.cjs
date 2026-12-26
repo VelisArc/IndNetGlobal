@@ -20,6 +20,7 @@ const { RetentionSweepIndexes20261227232000 } = require('../dist/migrations/2026
       applyScheduledDeletions: async () => 0,
       purgeExpiredDeletedUsers: async () => 0,
       pruneStaleOtpRows: async () => 0,
+      sendLifecycleReminders: async () => 0,
     };
     const service = new RetentionService(health, repo(Session), repo(PasswordReset), repo(EmailVerification),
       repo(NotificationDeliveryLog), repo(NotificationDeliveryJob), privacyDeletionStub);
@@ -45,6 +46,7 @@ const { RetentionSweepIndexes20261227232000 } = require('../dist/migrations/2026
       deletions_applied: 0,
       accounts_purged: 0,
       deletion_otps_pruned: 0,
+      reminders_sent: 0,
     });
     assert.equal(await repo(Session).count(), 1);
     assert.equal(await repo(NotificationDeliveryJob).count(), 1);

@@ -15,10 +15,11 @@ import {
   Package,
   Settings2,
   ShieldCheck,
+  Trash2,
   Truck,
   Users,
 } from 'lucide-react';
-import { apiGet, apiPost } from '@/lib/api';
+import { apiDelete, apiGet, apiPost } from '@/lib/api';
 import { REALTIME_NOTIFICATION_EVENT } from '@/lib/realtime';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -253,6 +254,49 @@ export default function NotificationsPage() {
     }
   };
 
+  const [digestPeriod, setDigestPeriod] = useState<'daily' | 'weekly'>('daily');
+  const [digest, setDigest] = useState<{
+    total_notifications: number;
+    unread_count: number;
+    by_type: Record<string, number>;
+  } | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    apiGet<{ total_notifications: number; unread_count: number; by_type: Record<string, number> }>(
+      '/private/notifications/digest',
+      { period: digestPeriod },
+    )
+      .then((res) => {
+        if (active && res) setDigest(res);
+      })
+      .catch(() => {
+        if (active) setDigest(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [digestPeriod, total, unreadCount]);
+
+  const deleteNotification = async (id: string, wasUnread: boolean) => {
+    setDeletingId(id);
+    try {
+      await apiDelete(`/private/notifications/${id}`);
+      setItems((current) => current.filter((item) => item.id !== id));
+      setTotal((count) => Math.max(0, count - 1));
+      if (wasUnread) {
+        setUnreadCount((count) => Math.max(0, count - 1));
+        window.dispatchEvent(new Event(REALTIME_NOTIFICATION_EVENT));
+      }
+      toast.success('Notification removed');
+    } catch {
+      toast.error('Failed to remove notification');
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
   return (
     <div className="w-full space-y-3">
       <Toaster position="top-right" />
@@ -327,6 +371,46 @@ export default function NotificationsPage() {
           </button>
         ))}
       </div>
+
+      {filter !== 'deliveries' && digest && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border border-slate-200 bg-white px-3 py-2 text-[11px]">
+          <div className="flex flex-wrap items-center gap-3 text-slate-600">
+            <span className="font-bold text-slate-900 uppercase tracking-wider text-[10px]">
+              {digestPeriod === 'daily' ? '24h Digest' : '7d Digest'}
+            </span>
+            <span>
+              <strong>{digest.total_notifications}</strong> total
+            </span>
+            <span>
+              <strong>{digest.unread_count}</strong> unread
+            </span>
+            {Object.entries(digest.by_type || {})
+              .sort((a, b) => b[1] - a[1])
+              .slice(0, 3)
+              .map(([type, count]) => (
+                <span key={type} className="border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px]">
+                  {humanize(type)}: {count}
+                </span>
+              ))}
+          </div>
+          <div className="flex gap-1">
+            {(['daily', 'weekly'] as const).map((period) => (
+              <button
+                key={period}
+                type="button"
+                onClick={() => setDigestPeriod(period)}
+                className={`border px-2 py-0.5 text-[10px] font-bold uppercase ${
+                  digestPeriod === period
+                    ? 'border-slate-900 bg-slate-900 text-white'
+                    : 'border-slate-200 bg-white text-slate-500 hover:text-slate-900'
+                }`}
+              >
+                {period}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {loading ? (
         <div className="space-y-2">
@@ -529,6 +613,18 @@ export default function NotificationsPage() {
                     <ChevronRight className="mt-1 h-3.5 w-3.5 shrink-0 text-slate-300 transition-colors group-hover:text-slate-700" />
                   )}
                 </button>
+                <div className="flex justify-end border-t border-slate-100 px-3 py-1">
+                  <button
+                    type="button"
+                    disabled={deletingId === notification.id}
+                    onClick={() => void deleteNotification(notification.id, !notification.is_read)}
+                    className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-400 hover:text-rose-600 disabled:opacity-40"
+                    aria-label="Delete notification"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    {deletingId === notification.id ? 'Removing…' : 'Dismiss'}
+                  </button>
+                </div>
               </li>
             );
           })}

@@ -11,6 +11,8 @@ import { Input } from '@/components/ui/input';
 import { Pagination } from '@/components/ui/pagination';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Tabs } from '@/components/ui/tabs';
+import { DeletionRequestsPanel } from '@/components/admin/deletion-requests-panel';
 import { Toaster, toast } from 'sonner';
 import { useAuthStore } from '@/stores/auth-store';
 import { PLATFORM_ROLE_LABELS, canManageUserStatus } from '@/lib/admin-access';
@@ -71,6 +73,7 @@ export default function AdminUsersPage() {
   const [status, setStatus] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
   const [exporting, setExporting] = useState(false);
+  const [activeView, setActiveView] = useState<'users' | 'deletions'>('users');
   const canChangeStatus = canManageUserStatus(currentUser?.role);
 
   const load = useCallback(async () => {
@@ -201,16 +204,19 @@ export default function AdminUsersPage() {
       <Toaster position="top-right" />
       <AdminPageHeader
         title="Users"
-        description="Review platform users and account status. Each company manages its own members’ workspace roles."
+        description="Review platform users, account status, and the 30d/180d deletion & recovery queue."
         action={<div className="flex flex-wrap gap-2">
           <Button
-            variant={status === 'deleted' ? 'primary' : 'outline'}
+            variant={status === 'deleted' && activeView === 'users' ? 'primary' : 'outline'}
             size="sm"
-            onClick={() => setStatus((cur) => (cur === 'deleted' ? '' : 'deleted'))}
+            onClick={() => {
+              setActiveView('users');
+              setStatus((cur) => (cur === 'deleted' ? '' : 'deleted'));
+            }}
             leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
             className="!rounded-none"
           >
-            {status === 'deleted' ? 'Showing Recovery Queue' : '180d Recovery Queue'}
+            {status === 'deleted' && activeView === 'users' ? 'Showing Recovery Queue' : '180d Recovery Queue'}
           </Button>
           <Button variant="outline" size="sm" onClick={() => void exportUsers()} disabled={exporting} leftIcon={<Download className="h-3.5 w-3.5" />} className="!rounded-none">
             {exporting ? 'Exporting…' : 'Export CSV'}
@@ -220,6 +226,20 @@ export default function AdminUsersPage() {
           </Button>
         </div>}
       />
+
+      <Tabs
+        tabs={[
+          { id: 'users', label: 'All Users' },
+          { id: 'deletions', label: 'Deletion & Recovery Requests' },
+        ]}
+        activeTab={activeView}
+        onChange={(id) => setActiveView(id === 'deletions' ? 'deletions' : 'users')}
+      />
+
+      {activeView === 'deletions' ? (
+        <DeletionRequestsPanel canManage={canChangeStatus} />
+      ) : (
+        <>
 
       <div className="grid gap-2 border border-slate-200 bg-white p-3 md:grid-cols-[1fr_180px_170px_auto]">
         <Input
@@ -375,6 +395,8 @@ export default function AdminUsersPage() {
             </p>
             <Pagination currentPage={page} totalPages={totalPages} onPageChange={setPage} />
           </div>
+        </>
+      )}
         </>
       )}
     </div>

@@ -86,6 +86,12 @@ export class AccountDeletionRequest {
   @Column({ nullable: true })
   restored_at: Date | null;
 
+  @Column({ nullable: true })
+  grace_reminder_sent_at: Date | null;
+
+  @Column({ nullable: true })
+  purge_reminder_sent_at: Date | null;
+
   @Column({ nullable: true, length: 64 })
   restored_by_user_id: string | null;
 

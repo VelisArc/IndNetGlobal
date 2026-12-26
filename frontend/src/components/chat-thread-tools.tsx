@@ -39,8 +39,9 @@ export function ChatThreadTools({ conversationId, initialTab, messages, files, p
   }, [conversationId, tab, pinRevision]);
   useEffect(() => {
     let live = true;
+    if (tab !== 'search') return;
     setResults([]); setError(''); setLoading(false);
-    if (tab !== 'search' || !query.trim()) return;
+    if (!query.trim()) return;
     const timer = window.setTimeout(() => {
       setLoading(true);
       apiGet<SearchRow[]>('/private/chat/search/messages', { q: query.trim(), conversationId })

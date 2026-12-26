@@ -44,6 +44,7 @@ import { useAuthStore } from '@/stores/auth-store';
 import { EntityKindBadge } from '@/components/entity-kind-badge';
 import { ChatThreadTools } from '@/components/chat-thread-tools';
 import { ChatMessageActions } from '@/components/chat-message-actions';
+import '@/components/chat-workspace.css';
 import {
   displayEntityName,
   organizationKind,

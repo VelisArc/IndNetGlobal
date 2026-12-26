@@ -50,7 +50,7 @@ const sections = [
   },
   {
     title: 'API Terms',
-    content: 'Access to platform APIs is governed by additional terms. API use is subject to rate limits, authentication requirements, acceptable use policies, and versioning. API keys are confidential and must not be shared. IndNetGlobal may deprecate API versions with 90 days notice. Reverse engineering, decompiling, or circumventing API security controls is prohibited.',
+    content: 'Access to platform APIs is governed by role-derived scopes, rate limits, authentication rules, and versioning. Send one credential per request (Authorization: Bearer or x-api-key, never both). Workspace and platform API keys are stored hashed, checked against the owner’s current role on every request, and may be rotated with optional overlap up to 3,600 seconds. API key management and document legal holds require an interactive bearer session. Downloaded .pem key files encode the bearer credential in Base64 and are not encrypted; treat them as secrets. IndNetGlobal may deprecate API versions with 90 days notice. Reverse engineering or circumventing API security controls is prohibited.',
   },
   {
     title: 'Beta Features',
@@ -70,7 +70,7 @@ const sections = [
   },
   {
     title: 'Subscriptions and Payments',
-    content: 'Paid plans, billing cycles, applicable taxes (GST, VAT), auto-renewals, payment methods, and plan limits are described at purchase or in the applicable order form. Subscription payment is due in advance. Late payments may result in service suspension. Subscription fees are non-refundable except as expressly stated in the Refund Policy. Subscription payments are processed by Razorpay under its own terms; IndNetGlobal does not store full payment instrument details. Marketplace product payments follow the direct-settlement section above.',
+    content: 'Paid plans, billing cycles, applicable taxes (GST, VAT), auto-renewals, payment methods, and plan limits are described at purchase or in the applicable order form. Subscription payment is due in advance. Late payments may result in service suspension. Subscription fees are non-refundable except as expressly stated in the Refund Policy. Subscription payments are processed by Razorpay (and PayU where configured) under their own terms; IndNetGlobal does not store full payment instrument details. Marketplace product payments follow the direct-settlement section above.',
   },
   {
     title: 'Suspension and Termination',
@@ -137,7 +137,7 @@ export default function TermsPage() {
           </div>
           <h1 className="mb-3 text-4xl font-bold text-white tracking-tight lg:text-5xl">Terms of Service</h1>
           <p className="text-base text-white/80 max-w-2xl mx-auto leading-relaxed">
-            Last updated: October 31, 2026. Review IndNetGlobal terms for account access, public supplier listings, private procurement data, marketplace payments, shipping, subscriptions, API use, security responsibilities, and platform use.
+            Last updated: December 26, 2026. Review IndNetGlobal terms for account access, public supplier listings, private procurement data, marketplace payments, shipping, subscriptions, API use, security responsibilities, and platform use.
           </p>
         </div>
       </section>

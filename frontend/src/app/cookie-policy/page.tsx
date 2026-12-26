@@ -48,7 +48,7 @@ const sections = [
   {
     title: 'Third-Party Services',
     content:
-      'The Razorpay checkout script and its cookies load only when you start a subscription purchase. Map views request tiles from OpenStreetMap without setting IndNetGlobal tracking cookies. Infrastructure providers may process network metadata under their own policies. Product purchases do not load a payment-gateway checkout: cash-on-delivery and seller-direct online payments happen outside the platform.',
+      'Subscription checkout scripts (Razorpay, and PayU where configured) load only when you start a subscription purchase. Map views request tiles from OpenStreetMap without setting IndNetGlobal tracking cookies. Edge routing and security infrastructure (Cloudflare) may set strictly necessary network/security cookies. Product purchases do not load a payment-gateway checkout: cash-on-delivery and seller-direct online payments happen outside the platform.',
   },
   {
     title: 'Cookie Duration',
@@ -75,7 +75,7 @@ const sections = [
 const cookieTypes = [
   { name: 'Essential / Strictly Necessary', purpose: 'Authentication, session management, CSRF protection, security checks', duration: 'Session to 24 hours', example: 'session_id, csrf_token, auth_token' },
   { name: 'Preference / Functionality', purpose: 'Theme, language, pagination, recent activity, notification settings, form drafts', duration: 'Up to 12 months', example: 'theme, locale, indnet_account_kind, draft' },
-  { name: 'Third-Party / Payment', purpose: 'Razorpay subscription checkout session only (not used for product purchases)', duration: 'Session to 30 days', example: 'razorpay_session, checkout_id' },
+  { name: 'Third-Party / Payment', purpose: 'Razorpay / PayU subscription checkout session only (not used for product purchases)', duration: 'Session to 30 days', example: 'razorpay_session, checkout_id' },
 ];
 
 export default function CookiePolicyPage() {
@@ -89,7 +89,7 @@ export default function CookiePolicyPage() {
           </div>
           <h1 className="mb-3 text-4xl font-bold text-white tracking-tight lg:text-5xl">Cookie Policy</h1>
           <p className="text-base text-white/80 max-w-2xl mx-auto leading-relaxed">
-            Last updated: October 31, 2026. This policy explains how IndNetGlobal uses cookies and browser storage for authentication, preferences and subscription checkout.
+            Last updated: December 26, 2026. This policy explains how IndNetGlobal uses cookies and browser storage for authentication, preferences and subscription checkout.
           </p>
         </div>
       </section>

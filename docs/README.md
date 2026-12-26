@@ -33,6 +33,16 @@ Start here for the current, production-accurate documentation.
 | [feedback-triage.md](feedback-triage.md) | feedback ownership, triage history and support replies |
 | [workspace-storage.md](workspace-storage.md) | storage allowance accounting and concurrent uploads |
 | [document-version-uploads.md](document-version-uploads.md) | document revision uploads, downloads and restores |
+| [document-legal-holds.md](document-legal-holds.md) | session-only legal holds and release evidence |
+| [owner-panel-api-access.md](owner-panel-api-access.md) | owner capability register, key policy and smoke checks |
+| [procurement-analytics.md](procurement-analytics.md) | currency-scoped dashboard metrics and report snapshots |
+| [spend-analysis.md](spend-analysis.md) | multi-dimensional spend cube and CSV exports |
+| [workspace-webhooks.md](workspace-webhooks.md) | opt-in tenant-scoped workspace webhook delivery |
+| [gateway-refund-ledger.md](gateway-refund-ledger.md) | platform payment-gateway refund ledger and review queue |
+| [inbound-receiving.md](inbound-receiving.md) | inbound plans, receipts and lot tracking |
+| [stock-control.md](stock-control.md) | stocktaking counts, replenishment and balance diagnostics |
+| [production-release.md](production-release.md) | release gates, blue/green deploy and rollback |
+| [expansion-progress.md](expansion-progress.md) | completed platform expansion stages |
 
 ## Historical planning documents
 

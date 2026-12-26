@@ -19,22 +19,22 @@ export const metadata: Metadata = {
 };
 
 const controls = [
-  { icon: KeyRound, title: 'Account Protection', text: 'JWT authentication, refresh token handling, password policy checks, session revocation, device records, and optional two-factor authentication support secure user access.' },
-  { icon: LockKeyhole, title: 'Organization Isolation', text: 'Private procurement records are scoped by organization membership and authorization checks so sensitive BOM, inquiry, quote, approval, and document data stays controlled.' },
-  { icon: Activity, title: 'Rate Limiting and Abuse Controls', text: 'API throttling, validation pipes, request body limits, CORS allowlists, and structured exception handling reduce abuse and noisy failure modes.' },
-  { icon: ServerCog, title: 'Secure Web Defaults', text: 'Security headers, content-type protection, frame blocking, referrer limits, permissions policy, upload cache rules, and production secret validation are enabled by default.' },
-  { icon: FileCheck2, title: 'Audit and Traceability', text: 'Operational events, login history, suspicious activity signals, approvals, documents, and account actions are designed to leave traceable records for business review.' },
-  { icon: ShieldCheck, title: 'Responsible Data Handling', text: 'The platform separates public marketplace information from private workspace data and avoids publishing sensitive business records without user intent.' },
+  { icon: KeyRound, title: 'Account & API Key Protection', text: 'JWT sessions, refresh rotation, optional 2FA, session revocation, and SHA-256 hashed API keys (384-bit entropy) with role re-verification on every request and optional rotation overlap up to 1 hour.' },
+  { icon: LockKeyhole, title: 'Organization & Scope Isolation', text: 'Private procurement records are scoped by organization membership and company eligibility. Platform administration and payment-gateway operations are strictly separated from workspace API keys.' },
+  { icon: Activity, title: 'Rate Limiting and Abuse Controls', text: 'API throttling, strict validation pipes, request body limits, CORS allowlists, signed carrier/billing webhooks, and private, no-store cache headers protect every authenticated surface.' },
+  { icon: ServerCog, title: 'Session-Only Sensitive Controls', text: 'Credential management (/private/api-keys, /private/admin/api-keys) and document legal holds (/private/document-holds) require an interactive bearer session rather than an integration key.' },
+  { icon: FileCheck2, title: 'Audit Checkpoints & Traceability', text: 'Operational events, login history, key lifecycle changes, dispute revisions, document versions, and checksum audit checkpoints create verifiable operational records.' },
+  { icon: ShieldCheck, title: 'Responsible Disclosure', text: 'Report suspected vulnerabilities privately to security@indnet.in with reproduction steps and any X-Request-Id header. Only release version 2.0.x receives active security fixes.' },
 ];
 
 const checklist = [
   'Production JWT secrets must be configured through environment variables.',
   'OAuth sign-in is enabled for Google, GitHub and Microsoft with verified provider credentials.',
-  'Payment providers are shown only when live configuration exists; Razorpay checkout is limited to subscription billing.',
+  'Payment providers are shown only when live configuration exists; Razorpay (and PayU where configured) checkout is limited to subscription billing.',
   'Marketplace product payments are cash-on-delivery or paid directly to the seller; the platform never holds product funds.',
-  'Public pages expose marketing-safe company fields only; KYC documents, drafts and bank details stay private.',
-  'Workspace pages are excluded from public search indexing.',
-  'Private API access requires authenticated and authorized users.',
+  'Public pages expose marketing-safe company fields only; KYC documents, legal holds, drafts and bank details stay private.',
+  'Workspace webhooks are opt-in, tenant-scoped, and stop delivering when disabled or consent is revoked.',
+  'Workspace pages are excluded from public search indexing and private API access requires authenticated, authorized credentials.',
 ];
 
 export default function SecurityPage() {
@@ -47,7 +47,7 @@ export default function SecurityPage() {
             <ShieldCheck className="h-6 w-6 text-white" />
           </div>
           <h1 className="mb-3 text-4xl font-bold text-white">Security</h1>
-          <p className="text-base text-white/80">Private procurement data, protected by layered controls.</p>
+          <p className="text-base text-white/80">Last updated: December 26, 2026 · Private procurement data, protected by layered v2.0.0 controls.</p>
         </div>
       </section>
 

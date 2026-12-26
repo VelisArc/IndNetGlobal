@@ -42,7 +42,7 @@ const sections = [
   {
     title: 'Refund Timeline',
     content:
-      'Approved subscription refunds are processed within 10-14 business days through Razorpay to the original payment method. Bank processing times may vary depending on your financial institution. Product refunds settled directly by a seller follow the seller’s own timeline.',
+      'Approved subscription refunds are processed within 10-14 business days through the original billing gateway (Razorpay, or PayU where configured) and tracked in the reconciled refund ledger to the original payment method. Bank processing times may vary depending on your financial institution. Product refunds settled directly by a seller follow the seller’s own timeline.',
   },
   {
     title: 'Exceptions',
@@ -62,7 +62,7 @@ export default function RefundPage() {
           </div>
           <h1 className="mb-3 text-4xl font-bold text-white tracking-tight lg:text-5xl">Refund Policy</h1>
           <p className="text-base text-white/80 max-w-2xl mx-auto leading-relaxed">
-            Last updated: October 31, 2026. This policy explains subscription refunds processed through Razorpay and product refunds settled directly between buyer and seller.
+            Last updated: December 26, 2026. This policy explains subscription refunds processed through Razorpay (and PayU where configured) and product refunds settled directly between buyer and seller.
           </p>
         </div>
       </section>

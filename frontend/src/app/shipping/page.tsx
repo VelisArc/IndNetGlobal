@@ -42,7 +42,7 @@ const sections = [
   {
     title: 'Delivery Coordination',
     content:
-      'Once an order is confirmed, the seller is responsible for fulfilling it according to the agreed delivery schedule. Tracking and delivery updates are communicated through the platform or directly by the seller or logistics partner.',
+      'Once an order is confirmed, the seller is responsible for fulfilling it according to the agreed delivery schedule. Tracking updates, signed carrier webhook events, shipment incident notes, and delivery milestones are recorded in the workspace or communicated directly by the seller or logistics partner.',
   },
   {
     title: 'International Shipments',
@@ -72,7 +72,7 @@ export default function ShippingPage() {
           </div>
           <h1 className="mb-3 text-4xl font-bold text-white tracking-tight lg:text-5xl">Shipping Policy</h1>
           <p className="text-base text-white/80 max-w-2xl mx-auto leading-relaxed">
-            Last updated: October 31, 2026. This policy explains self-shipping and third-party logistics quotes for marketplace orders.
+            Last updated: December 26, 2026. This policy explains self-shipping, carrier tracking updates, and third-party logistics quotes for marketplace orders.
           </p>
         </div>
       </section>

@@ -63,12 +63,12 @@ const sections = [
   {
     title: 'Third-Party Processors',
     content:
-      'We engage trusted third-party service providers who process data on our behalf. These include cloud infrastructure and content delivery (Oracle Cloud and Cloudflare), email delivery (Resend), subscription billing (Razorpay), map tiles (OpenStreetMap), and error monitoring tools. Product purchases are not processed by the platform gateway: cash-on-delivery is settled on delivery, and online product payments are made directly by the buyer to the seller using the UPI id or payment link the seller publishes. Razorpay is used for subscription plan billing only. Each processor is contractually bound to process data only for agreed purposes, maintain security, and comply with applicable data protection laws.',
+      'We engage trusted third-party service providers who process data on our behalf. These include cloud infrastructure and content delivery (Oracle Cloud and Cloudflare), email delivery (Resend), subscription billing (Razorpay, and PayU where configured), map tiles (OpenStreetMap), and error monitoring tools. Product purchases are not processed by the platform gateway: cash-on-delivery is settled on delivery, and online product payments are made directly by the buyer to the seller using the UPI id or payment link the seller publishes. Platform payment gateways are used for subscription plan billing only. Each processor is contractually bound to process data only for agreed purposes, maintain security, and comply with applicable data protection laws.',
   },
   {
     title: 'Data Retention',
     content:
-      'Records are retained while accounts or workspaces remain active, or longer where contracts, tax, audit, dispute, security, or legal requirements apply. Marketplace orders, direct-payment confirmations, refunds, and shipping quotes are retained with transaction records. Account data is retained for 90 days after account closure for recovery purposes, then anonymized or deleted within 180 days. Transaction and audit records may be retained for 7 years to comply with Indian tax and statutory requirements.',
+      'Records are retained while accounts or workspaces remain active, or longer where contracts, tax, audit, dispute, legal holds, security, or legal requirements apply. Documents under an active legal hold cannot be purged until released from an interactive authorized session. Marketplace orders, direct-payment confirmations, refunds, and shipping quotes are retained with transaction records. Opt-in tenant-scoped workspace webhooks deliver events only to destinations configured by authorized workspace administrators and stop when disabled or revoked. Account data is retained for 90 days after account closure for recovery purposes, then anonymized or deleted within 180 days unless covered by a legal hold or statutory retention. Transaction and audit records (including audit checksum checkpoints) may be retained for 7 years to comply with Indian tax and statutory requirements.',
   },
   {
     title: 'Data Breach Notification',
@@ -117,7 +117,7 @@ export default function PrivacyPage() {
           </div>
           <h1 className="mb-3 text-4xl font-bold text-white tracking-tight lg:text-5xl">Privacy Policy</h1>
           <p className="text-base text-white/80 max-w-2xl mx-auto leading-relaxed">
-            Last updated: October 31, 2026. This policy explains how IndNetGlobal handles personal data across public marketplace discovery and private company workspaces, in compliance with GDPR, CCPA, and India DPDP Act, 2023.
+            Last updated: December 26, 2026. This policy explains how IndNetGlobal handles personal data across public marketplace discovery and private company workspaces, in compliance with GDPR, CCPA, and India DPDP Act, 2023.
           </p>
         </div>
       </section>

@@ -331,6 +331,7 @@ export class AnalyticsService {
     const start = this.getRangeStart(range);
     const isPostgres =
       this.poRepo.metadata.connection.options.type === 'postgres';
+    const castText = isPostgres ? '::text' : '';
     const monthFormatter = isPostgres
       ? `to_char(created_at, 'YYYY-MM')`
       : `strftime('%Y-%m', created_at)`;
@@ -366,16 +367,16 @@ export class AnalyticsService {
       this.runRawQuery(
         `SELECT status, COUNT(*) as count 
          FROM inquiries 
-         WHERE buyer_org_id = $1 AND created_at >= $2 
+         WHERE buyer_org_id${castText} = $1${castText} AND created_at >= $2 
          GROUP BY status`,
         [orgId, startStr],
       ),
       this.runRawQuery(
         `SELECT q.status, COUNT(*) as count, COALESCE(SUM(q.total_amount), 0) as total 
          FROM procurement_quotes q 
-         LEFT JOIN inquiries i ON q.inquiry_id = i.id::text
-         LEFT JOIN procurement_quote_requests qr ON q.quote_request_id = qr.id::text
-         WHERE (q.organization_id = $1::text OR i.buyer_org_id::text = $1::text OR qr.organization_id = $1::text) AND q.created_at >= $2 AND q.currency = $3
+         LEFT JOIN inquiries i ON q.inquiry_id${castText} = i.id${castText}
+         LEFT JOIN procurement_quote_requests qr ON q.quote_request_id${castText} = qr.id${castText}
+         WHERE (q.organization_id${castText} = $1${castText} OR i.buyer_org_id${castText} = $1${castText} OR qr.organization_id${castText} = $1${castText}) AND q.created_at >= $2 AND q.currency = $3
          GROUP BY q.status`,
         [orgId, startStr, currency],
       ),
@@ -407,7 +408,7 @@ export class AnalyticsService {
       ),
       isPostgres
         ? this.runRawQuery(
-            `SELECT COALESCE(AVG(EXTRACT(DAY FROM (COALESCE(actual_delivery_date, expected_delivery_date, delivery_date) - created_at))), 0) as avg_lead_time 
+            `SELECT COALESCE(AVG(EXTRACT(DAY FROM (COALESCE(actual_delivery_date, expected_delivery_date, delivery_date)::timestamp - created_at::timestamp))), 0) as avg_lead_time 
              FROM procurement_purchase_orders 
              WHERE organization_id = $1 AND created_at >= $2 AND currency = $3
                AND COALESCE(actual_delivery_date, expected_delivery_date, delivery_date) IS NOT NULL`,
@@ -426,10 +427,10 @@ export class AnalyticsService {
            COALESCE(SUM(CASE WHEN q.total_amount > po.total_amount THEN q.total_amount - po.total_amount ELSE 0 END), 0) as savings,
            COALESCE(SUM(po.total_amount), 0) as spend
          FROM procurement_purchase_orders po
-         LEFT JOIN procurement_quotes q ON po.quote_id = q.id::text AND q.currency = po.currency
-           AND (q.organization_id = po.organization_id
-             OR EXISTS (SELECT 1 FROM inquiries qi WHERE qi.id${isPostgres ? '::text' : ''} = q.inquiry_id AND qi.buyer_org_id${isPostgres ? '::text' : ''} = po.organization_id${isPostgres ? '::text' : ''})
-             OR EXISTS (SELECT 1 FROM procurement_quote_requests qr WHERE qr.id${isPostgres ? '::text' : ''} = q.quote_request_id AND qr.organization_id = po.organization_id))
+         LEFT JOIN procurement_quotes q ON po.quote_id${castText} = q.id${castText} AND q.currency = po.currency
+           AND (q.organization_id${castText} = po.organization_id${castText}
+             OR EXISTS (SELECT 1 FROM inquiries qi WHERE qi.id${castText} = q.inquiry_id${castText} AND qi.buyer_org_id${castText} = po.organization_id${castText})
+             OR EXISTS (SELECT 1 FROM procurement_quote_requests qr WHERE qr.id${castText} = q.quote_request_id${castText} AND qr.organization_id${castText} = po.organization_id${castText}))
          WHERE po.organization_id = $1 AND po.created_at >= $2 AND po.currency = $3
          GROUP BY month
          ORDER BY month ASC`,

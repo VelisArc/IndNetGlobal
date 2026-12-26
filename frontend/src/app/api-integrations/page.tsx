@@ -79,7 +79,10 @@ export default function ApiIntegrationsPage() {
           <div className="mb-6 content-card rounded-2xl bg-white p-6 shadow-sm">
             <h2 className="text-lg font-bold text-slate-900">Service discovery</h2>
             <p className="mt-2 text-sm leading-relaxed text-slate-600">
-              Base URL: <code className="rounded bg-slate-100 px-1.5 py-0.5">https://indnet.in/api/v1</code>. This guide is public and does not contain API keys or grant access to private data.
+              Last updated: December 26, 2026 · API v2.0.0. Primary base URL:{' '}
+              <code className="rounded bg-slate-100 px-1.5 py-0.5">https://api.indnet.in/api/v1</code> (alternate:{' '}
+              <code className="rounded bg-slate-100 px-1.5 py-0.5">https://api.indnetglobal.com/api/v1</code>, same-origin proxy:{' '}
+              <code className="rounded bg-slate-100 px-1.5 py-0.5">https://indnet.in/api/v1</code>). Key management and legal holds require an interactive bearer session; integration keys support optional rotation overlap up to 3,600 seconds.
             </p>
             <div className="mt-4 flex flex-wrap gap-3">
               <Link href="/api/docs" className="inline-flex items-center gap-2 bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800">Browse API reference <ArrowRight className="h-4 w-4" /></Link>
@@ -109,8 +112,8 @@ export default function ApiIntegrationsPage() {
           <div className="mt-6 content-card rounded-2xl border border-slate-200 bg-slate-50 p-6">
             <h2 className="text-base font-bold text-slate-900">Example: public catalog request</h2>
             <p className="mt-2 text-sm text-slate-600">Public catalog discovery does not require a workspace key.</p>
-            <pre className="mt-4 overflow-x-auto rounded-lg bg-slate-950 p-4 text-xs leading-6 text-slate-100"><code>curl https://indnet.in/api/v1/public/catalog/categories</code></pre>
-            <p className="mt-3 text-xs leading-relaxed text-slate-500">For private API routes, provision a scoped workspace key and send it in the <code>x-api-key</code> header. Consult the OpenAPI reference for supported operations and required inputs.</p>
+            <pre className="mt-4 overflow-x-auto rounded-lg bg-slate-950 p-4 text-xs leading-6 text-slate-100"><code>curl https://api.indnet.in/api/v1/public/catalog/categories</code></pre>
+            <p className="mt-3 text-xs leading-relaxed text-slate-500">For private API routes, provision a scoped workspace key (or platform key for admin routes) and send it in the <code>x-api-key</code> header. Downloaded <code>.pem</code> files contain Base64-encoded bearer tokens (not encryption). Consult the OpenAPI reference for supported operations and scopes.</p>
           </div>
         </div>
       </main>

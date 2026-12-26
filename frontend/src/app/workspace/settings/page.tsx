@@ -23,6 +23,7 @@ import {
 import { Toaster, toast } from 'sonner';
 import { NotificationDevices } from '@/components/notification-devices';
 import { NotificationQueuePanel } from '@/components/notification-queue-panel';
+import { WorkspaceWebhookConfig, WorkspaceWebhookStatus } from '@/components/workspace-webhook-config';
 import { NotificationTemplatesPanel } from '@/components/notification-templates-panel';
 import { AccountPrivacyControls } from '@/components/account-privacy-controls';
 import {
@@ -148,7 +149,7 @@ function SettingsContent() {
   const [freightIndex, setFreightIndex] = useState('diesel');
   const [riskWeight, setRiskWeight] = useState('balanced');
   const [webhookAlerts, setWebhookAlerts] = useState(false);
-  const [webhookStatus, setWebhookStatus] = useState<{ configured: boolean; canManage: boolean } | null>(null);
+  const [webhookStatus, setWebhookStatus] = useState<WorkspaceWebhookStatus | null>(null);
   const [mapTheme, setMapTheme] = useState('standard');
   const [defaultZoom, setDefaultZoom] = useState('balanced');
   const [markerClustering, setMarkerClustering] = useState(true);
@@ -249,7 +250,7 @@ function SettingsContent() {
 
   useEffect(() => {
     void loadConfig();
-    void apiGet<{ configured: boolean; canManage: boolean }>('/private/settings/webhook-status')
+    void apiGet<WorkspaceWebhookStatus>('/private/settings/webhook-status')
       .then(setWebhookStatus)
       .catch(() => setWebhookStatus(null));
 
@@ -1120,7 +1121,7 @@ function SettingsContent() {
                     </span>
                     <span className="block text-[11px] text-text-muted mt-0.5">
                       {!webhookStatus?.configured
-                        ? 'An operator must configure a webhook for this workspace.'
+                        ? 'Configure a webhook endpoint to enable delivery.'
                         : !webhookStatus.canManage
                           ? 'A workspace administrator can manage delivery.'
                           : 'Send event types only to the configured channel.'}
@@ -1134,6 +1135,7 @@ function SettingsContent() {
                     className="rounded border-border text-primary-600 focus:ring-primary-500 w-4 h-4 accent-blue-600 shrink-0"
                   />
                 </label>
+                <WorkspaceWebhookConfig status={webhookStatus} onChange={setWebhookStatus} />
               </div>
             </Card>
 

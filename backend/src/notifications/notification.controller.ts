@@ -16,6 +16,7 @@ import {
 } from '@nestjs/common';
 import { NotificationService } from './services/notification.service';
 import { NotificationDeliveryWorker } from './services/notification-delivery-worker.service';
+import { DeliveryJobStatus } from './entities/notification-delivery-job.entity';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { OrgScopeGuard } from '../guards/org-scope.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -39,9 +40,17 @@ export class NotificationController {
   @Get('delivery-queue')
   @UseGuards(OrgScopeGuard, RolesGuard)
   @Roles(Role.ORG_ADMIN, Role.WORKSPACE_OWNER)
-  async getDeliveryQueue(@Req() req: any, @Query('page') page?: string, @Query('limit') limit?: string) {
+  async getDeliveryQueue(@Req() req: any, @Query('page') page?: string, @Query('limit') limit?: string,
+    @Query('status') status?: string, @Query('channel') channel?: string) {
+    if (status && !['pending', 'processing', 'sent', 'skipped', 'failed'].includes(status))
+      throw new BadRequestException('Invalid delivery status');
+    if (channel && !['email', 'webhook'].includes(channel))
+      throw new BadRequestException('Invalid delivery channel');
     const paging = parsePagination({ page, limit }, { defaultLimit: 20, maxLimit: 100 });
-    return this.deliveryWorker.listForWorkspace(req.user.organization_id, paging.page, paging.limit);
+    return this.deliveryWorker.listForWorkspace(req.user.organization_id, paging.page, paging.limit, {
+      ...(status ? { status: status as DeliveryJobStatus } : {}),
+      ...(channel ? { channel: channel as 'email' | 'webhook' } : {}),
+    });
   }
 
   @Post('delivery-queue/:id/retry')

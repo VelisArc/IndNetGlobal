@@ -91,6 +91,7 @@ export type InboundReturn = {
   supplier_name: string;
   return_type: InboundReturnType;
   returned_quantity: number | string;
+  recovered_quantity: number | string;
   reopen_commitment: boolean;
   reason_category: ReturnReasonCategory;
   reason_notes: string;

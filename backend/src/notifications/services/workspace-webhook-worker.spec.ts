@@ -15,11 +15,14 @@ describe('workspace webhook delivery worker', () => {
     jest.restoreAllMocks();
   });
 
-  function worker(consent: boolean) {
+  function worker(consent: boolean, anotherAdminConsents = false) {
     const update = jest.fn().mockResolvedValue(undefined);
     const recordWebhookDelivery = jest.fn().mockResolvedValue(undefined);
     const instance = new NotificationDeliveryWorker({ update } as any,
-      { findOne: async () => ({ id: 'admin', role: 'org_admin', preferences: { webhookConsent: consent } }) } as any,
+      { find: async () => [
+        { id: 'admin', role: 'org_admin', preferences: { webhookConsent: consent } },
+        { id: 'other', role: 'workspace_owner', preferences: { webhookConsent: anotherAdminConsents } },
+      ] } as any,
       { recordWebhookDelivery } as any, {} as any, {} as any);
     return { instance: instance as any, update, recordWebhookDelivery };
   }
@@ -41,5 +44,11 @@ describe('workspace webhook delivery worker', () => {
     expect(recordWebhookDelivery).toHaveBeenCalledWith(job, 'sent');
     expect(await instance.deliver(job, new Date())).toBe('retried');
     expect(update).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ status: 'pending' }));
+  });
+
+  it('uses current workspace consent when the original administrator opts out', async () => {
+    const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValueOnce({ ok: true } as Response);
+    expect(await worker(false, true).instance.deliver(job, new Date())).toBe('sent');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

@@ -130,6 +130,7 @@ export class DocumentService {
       doc.is_active = false;
       doc.status = 'deleted';
       await manager.getRepository(Document).save(doc);
+      await manager.getRepository(DocumentSignatureRequest).update({ document_id: docId, status: 'pending' }, { status: 'cancelled' });
       if (actorId) await this.auditService.log({
         organization_id: orgId, actor_user_id: actorId, action: 'document.delete',
         resource_type: 'document', resource_id: docId,
@@ -1046,34 +1047,110 @@ export class DocumentService {
         min: 1,
         max: 365,
       }) ?? 7;
-    const token = crypto.randomBytes(32).toString('hex');
-    const expiresAt = new Date(Date.now() + expiresInDays * 86400000);
     if (!orgId) throw new BadRequestException('Organization is required');
-    const { doc, saved } = await this.docRepo.manager.transaction(async (manager) => {
-      const query = manager.getRepository(Document).createQueryBuilder('d')
-        .where('d.id = :docId AND d.organization_id = :orgId', { docId, orgId });
-      if (manager.connection.options.type === 'postgres') query.setLock('pessimistic_write');
-      const doc = await query.getOne();
-      if (!doc || !doc.is_active) throw new NotFoundException('Document not found');
-      const repo = manager.getRepository(DocumentSignatureRequest);
-      const saved = await repo.save(repo.create({
-        document_id: docId, signer_email: signerEmail, signer_name: signerName,
-        token, status: 'pending', expires_at: expiresAt,
-        signing_url: `${process.env.FRONTEND_URL || 'http://localhost:3000'}/sign/${token}`,
-      }));
-      return { doc, saved };
+    return this.docRepo.manager.transaction(async manager => {
+      const doc = await this.lockSigningDocument(manager, docId, orgId);
+      await this.signableDocumentFile(manager, doc);
+      const saved = await this.createSigningRequest(manager, doc.id, signerEmail, signerName, expiresInDays);
+      if (actorId) await this.auditService.log({
+        organization_id: orgId, actor_user_id: actorId, action: 'document.signature_request',
+        resource_type: 'document', resource_id: docId, metadata: { request_id: saved.id, document_version: doc.version || 1 },
+      }, manager);
+      return saved;
     });
-    if (actorId) {
+  }
+
+  private async lockSigningDocument(manager: import('typeorm').EntityManager, docId: string, orgId: string) {
+    if (!orgId) throw new BadRequestException('Organization is required');
+    const doc = await manager.getRepository(Document).findOne({
+      where: { id: docId, organization_id: orgId },
+      ...(manager.connection.options.type === 'postgres' ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+    });
+    if (!doc || !doc.is_active) throw new NotFoundException('Document not found');
+    return doc;
+  }
+
+  private createSigningRequest(manager: import('typeorm').EntityManager, docId: string,
+    email: string, name: string, days: number) {
+    const token = crypto.randomBytes(32).toString('hex');
+    const repo = manager.getRepository(DocumentSignatureRequest);
+    return repo.save(repo.create({
+      document_id: docId, signer_email: email, signer_name: name, token, status: 'pending',
+      expires_at: new Date(Date.now() + days * 86400000),
+      signing_url: (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '') + '/sign/' + token,
+    }));
+  }
+
+  async listSignatureRequests(docId: string, orgId: string, page = 1) {
+    if (!orgId) throw new BadRequestException('Organization is required');
+    await this.requireDocument(docId, orgId);
+    const limit = 25;
+    const [rows, total] = await this.signatureRepo.findAndCount({
+      where: { document_id: docId },
+      select: ['id', 'signer_name', 'signer_email', 'status', 'expires_at', 'signed_at', 'created_at'],
+      order: { created_at: 'DESC', id: 'DESC' }, skip: (page - 1) * limit, take: limit,
+    });
+    const now = Date.now();
+    return { items: rows.map(row => ({
+      id: row.id, signer_name: row.signer_name, signer_email: row.signer_email,
+      status: row.status === 'pending' && row.expires_at && new Date(row.expires_at).getTime() < now ? 'expired' : row.status,
+      expires_at: row.expires_at, signed_at: row.signed_at, created_at: row.created_at,
+    })), total, page, total_pages: Math.max(1, Math.ceil(total / limit)) };
+  }
+
+  async manageSignatureRequest(docId: string, requestId: string, orgId: string, actorId: string,
+    action: 'cancel' | 'reissue') {
+    if (!actorId) throw new BadRequestException('An authenticated actor is required');
+    return this.docRepo.manager.transaction(async manager => {
+      const doc = await this.lockSigningDocument(manager, docId, orgId);
+      if (action === 'reissue') await this.signableDocumentFile(manager, doc);
+      const repo = manager.getRepository(DocumentSignatureRequest);
+      const request = await repo.findOne({ where: { id: requestId, document_id: docId } });
+      if (!request) throw new NotFoundException('Signature request not found');
+      if (!['pending', 'expired'].includes(request.status)) {
+        throw new ConflictException('Only pending or expired signing requests can be managed');
+      }
+      // The conditional update also protects against a signer submitting concurrently.
+      const result = await repo.update({ id: request.id, status: request.status }, { status: 'cancelled' });
+      if (result.affected !== 1) throw new ConflictException('Signature request changed; refresh and retry');
+      const replacement = action === 'reissue'
+        ? await this.createSigningRequest(manager, docId, request.signer_email, request.signer_name, 7) : null;
       await this.auditService.log({
-        organization_id: doc.organization_id,
-        actor_user_id: actorId,
-        action: 'document.signature_request',
-        resource_type: 'document',
-        resource_id: docId,
-        metadata: { signer_email: signerEmail },
+        organization_id: orgId, actor_user_id: actorId,
+        action: action === 'cancel' ? 'document.signature_cancel' : 'document.signature_reissue',
+        resource_type: 'document', resource_id: docId,
+        metadata: { request_id: request.id, replacement_id: replacement?.id || null },
+      }, manager);
+      return replacement || { id: request.id, status: 'cancelled' };
+    });
+  }
+
+  private async signableDocumentFile(manager: import('typeorm').EntityManager, doc: Document) {
+    if (doc.status === 'quarantined' || !/^\/uploads\/documents\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(doc.url))
+      throw new NotFoundException('Signing document is unavailable');
+    const duplicate = await manager.getRepository(Document).findOne({ where: { url: doc.url, id: Not(doc.id) }, select: ['id'] });
+    const duplicateVersion = await manager.getRepository(DocumentVersion).findOne({ where: { url: doc.url, document_id: Not(doc.id) }, select: ['id'] });
+    if (duplicate || duplicateVersion) throw new NotFoundException('Signing document is unavailable');
+    return { url: doc.url, name: doc.name };
+  }
+
+  async getSigningDownload(token: string) {
+    if (!/^[0-9a-f]{64}$/i.test(token)) throw new NotFoundException('Signature request not found');
+    return this.docRepo.manager.transaction(async manager => {
+      const repo = manager.getRepository(DocumentSignatureRequest);
+      const seed = await repo.findOne({ where: { token } });
+      if (!seed) throw new NotFoundException('Signature request not found');
+      const doc = await manager.getRepository(Document).findOne({
+        where: { id: seed.document_id },
+        ...(manager.connection.options.type === 'postgres' ? { lock: { mode: 'pessimistic_read' as const } } : {}),
       });
-    }
-    return saved;
+      const request = await repo.findOne({ where: { id: seed.id, token } });
+      if (!doc?.is_active || doc.status === 'quarantined' || !request || request.status !== 'pending' ||
+          (request.expires_at && new Date(request.expires_at).getTime() < Date.now())) {
+        throw new NotFoundException('Signing document is unavailable');
+      }
+      return this.signableDocumentFile(manager, doc);
+    });
   }
 
   async getSignatureRequest(token: string): Promise<{
@@ -1116,37 +1193,39 @@ export class DocumentService {
     };
   }
 
-  async signDocument(
-    token: string,
-    data: { signature_data: string; ip_address: string; user_agent: string },
-  ): Promise<any> {
-    const request = await this.signatureRepo.findOne({ where: { token } });
-    if (!request) throw new NotFoundException('Signature request not found');
-    if (request.status !== 'pending') {
-      throw new BadRequestException(
-        `Signature request is already ${request.status}`,
-      );
-    }
-    if (request.expires_at && request.expires_at < new Date()) {
-      await this.signatureRepo.update({ id: request.id, status: 'pending' }, { status: 'expired' });
-      throw new BadRequestException('Signature request has expired');
-    }
-    const signedAt = new Date();
-    const signatureHash = crypto
-      .createHash('sha256')
-      .update(data.signature_data)
-      .digest('hex');
-    const result = await this.signatureRepo.createQueryBuilder()
-      .update(DocumentSignatureRequest)
-      .set({ status: 'signed', signed_at: signedAt, signature_hash: signatureHash,
-        ip_address: data.ip_address, user_agent: data.user_agent })
-      .where('id = :id AND status = :status', { id: request.id, status: 'pending' })
-      .andWhere('(expires_at IS NULL OR expires_at >= :now)', { now: signedAt })
-      .execute();
-    if (result.affected !== 1) {
-      throw new BadRequestException('Signature request has expired or is no longer pending');
-    }
-    return { ...request, status: 'signed', signed_at: signedAt, signature_hash: signatureHash,
-      ip_address: data.ip_address, user_agent: data.user_agent };
+  async signDocument(token: string, data: { signature_data: string; ip_address: string; user_agent: string }) {
+    if (!/^[0-9a-f]{64}$/i.test(token)) throw new NotFoundException('Signature request not found');
+    if (typeof data.signature_data !== 'string' || data.signature_data.trim().length < 2 || data.signature_data.length > 5000)
+      throw new BadRequestException('A valid signature is required');
+    return this.docRepo.manager.transaction(async manager => {
+      const requests = manager.getRepository(DocumentSignatureRequest);
+      const seed = await requests.findOne({ where: { token } });
+      if (!seed) throw new NotFoundException('Signature request not found');
+      const doc = await manager.getRepository(Document).findOne({
+        where: { id: seed.document_id },
+        ...(manager.connection.options.type === 'postgres' ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+      });
+      const request = await requests.findOne({ where: { id: seed.id, token } });
+      if (!doc?.is_active || doc.status === 'quarantined' || !request || request.status !== 'pending')
+        throw new ConflictException('Signature request is no longer available');
+      await this.signableDocumentFile(manager, doc);
+      const signedAt = new Date();
+      if (request.expires_at && new Date(request.expires_at).getTime() < signedAt.getTime())
+        throw new ConflictException('Signature request has expired');
+      // Signing must enforce the same private-file ownership checks as downloading.
+      await this.signableDocumentFile(manager, doc);
+      const signatureHash = crypto.createHash('sha256').update(data.signature_data).digest('hex');
+      const result = await requests.update({ id: request.id, status: 'pending' }, {
+        status: 'signed', signed_at: signedAt, signature_hash: signatureHash,
+        ip_address: String(data.ip_address || '').slice(0, 200), user_agent: String(data.user_agent || '').slice(0, 500),
+      });
+      if (result.affected !== 1) throw new ConflictException('Signature request changed');
+      await this.auditService.log({
+        organization_id: doc.organization_id, action: 'document.signature_signed',
+        resource_type: 'document', resource_id: doc.id,
+        metadata: { request_id: request.id, document_version: doc.version || 1, signature_hash: signatureHash },
+      }, manager);
+      return { id: request.id, status: 'signed', signed_at: signedAt };
+    });
   }
 }

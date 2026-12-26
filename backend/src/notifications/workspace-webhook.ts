@@ -7,6 +7,13 @@ export function workspaceWebhook(orgId: string, config = process.env.WORKSPACE_W
     const entries = JSON.parse(config);
     const value = Object.prototype.hasOwnProperty.call(entries, orgId) ? entries[orgId] : null;
     if (typeof value !== 'string') return null;
+    return validateWorkspaceWebhook(value);
+  } catch { return null; }
+}
+
+export function validateWorkspaceWebhook(value: string): URL | null {
+  try {
+    if (typeof value !== 'string' || value.length > 2048) return null;
     const url = new URL(value);
     const slack = url.hostname === 'hooks.slack.com' && url.pathname.startsWith('/services/');
     const teams = (url.hostname.endsWith('.webhook.office.com') || url.hostname.endsWith('.logic.azure.com')) && url.pathname.length > 1;

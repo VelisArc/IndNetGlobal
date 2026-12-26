@@ -67,6 +67,10 @@ const { Approval } = require('../dist/procurement/entities/approval.entity');
     assert.equal(auditCalls.length, 1);
     const page = await worker.listForWorkspace(org.id, 1, 20);
     assert.equal(page.total, 3);
+    assert.equal(Object.values(page.summary).reduce((a, b) => a + b, 0), 3);
+    const filtered = await worker.listForWorkspace(org.id, 1, 20, { status: 'pending', channel: 'email' });
+    assert.equal(filtered.total, 1);
+    assert.equal(filtered.items[0].retryable, false);
     assert.equal('body' in page.items[0], false);
     assert.equal('recipient_fingerprint' in page.items[0], false);
     const before = await repo(Notification).count();
@@ -124,10 +128,21 @@ const { Approval } = require('../dist/procurement/entities/approval.entity');
         { type: 'quote_received', title: 'Private title', body: 'Private content' }, { userId: admin.id }));
       assert.equal(next.queued, 1);
       const pendingWebhook = await jobs.findOneByOrFail({ recipient_org_id: org.id, channel: 'webhook', status: 'pending' });
+      const secondAdmin = await repo(User).save({ email: 'webhook-owner@example.test', password_hash: 'unused',
+        first_name: 'Webhook', last_name: 'Owner', organization_id: org.id, role: 'workspace_owner',
+        status: 'active', preferences: { webhookConsent: true } });
       await repo(User).update(admin.id, { preferences: { webhookConsent: false } });
-      const revoked = await webhookWorker.claim(pendingWebhook.id, new Date(Date.now() + 2000));
+      const stillEnabled = await webhookWorker.claim(pendingWebhook.id, new Date(Date.now() + 2000));
+      assert.equal(await webhookWorker.deliver(stillEnabled, new Date()), 'sent');
+      assert.equal(requests.length, 2);
+      const final = await db.transaction(manager => notifications.stageWorkspaceNotification(manager, org.id,
+        { type: 'quote_received', title: 'Private title', body: 'Private content' }, { userId: admin.id }));
+      assert.equal(final.queued, 1);
+      const finalJob = await jobs.findOneByOrFail({ recipient_org_id: org.id, channel: 'webhook', status: 'pending' });
+      await repo(User).update(secondAdmin.id, { preferences: { webhookConsent: false } });
+      const revoked = await webhookWorker.claim(finalJob.id, new Date(Date.now() + 2000));
       assert.equal(await webhookWorker.deliver(revoked, new Date()), 'skipped');
-      assert.equal(requests.length, 1);
+      assert.equal(requests.length, 2);
       assert.equal(await jobs.countBy({ recipient_org_id: other.id, channel: 'webhook' }), 0);
     } finally {
       global.fetch = oldFetch;

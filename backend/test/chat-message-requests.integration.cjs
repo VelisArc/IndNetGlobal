@@ -4,6 +4,7 @@ const { randomUUID } = require('node:crypto');
 const { openIsolatedDatabase } = require('./support/isolated-database.cjs');
 const { ChatService } = require('../dist/chat/chat.service');
 const { ChatDraftService } = require('../dist/chat/chat-draft.service');
+const { ChatUploadOwnership20261229110000 } = require('../dist/migrations/20261229110000-ChatUploadOwnership');
 const { Conversation, Message, ConversationParticipant, ChatNotification, ChatReport } = require('../dist/chat/entities');
 const { User } = require('../dist/iam/entities/user.entity');
 const { Organization } = require('../dist/iam/entities/organization.entity');
@@ -11,7 +12,9 @@ const { OrganizationConnection } = require('../dist/iam/entities/organization-co
 const { Inquiry } = require('../dist/subscription/entities/subscription.entity');
 
 (async () => {
-  const { db, close } = await openIsolatedDatabase({ prefix: 'chat_requests' });
+  const { db, close } = await openIsolatedDatabase({
+    prefix: 'chat_requests', migrations: [ChatUploadOwnership20261229110000],
+  });
   try {
     const repo = entity => db.getRepository(entity);
     const org = await repo(Organization).save({ name: 'Chat workspace', type: 'Buyer', is_active: true });
@@ -130,6 +133,30 @@ const { Inquiry } = require('../dist/subscription/entities/subscription.entity')
     await assert.rejects(service.markMessagesAsRead(conversation.id, recipient.id, ids[2]), /Conversation not found/);
     assert.equal((await service.getUnreadCount(recipient.id)).total, 0);
     assert.ok(!(await service.getReadReceipts(ids[1], sender.id)).some(r => r.user_id === recipient.id));
+    const upload = await service.registerUpload(sender.id, {
+      file_url: '/uploads/chat/' + randomUUID() + '.pdf', file_name: 'review.pdf',
+      file_size: 42, mime_type: 'application/pdf',
+    });
+    const foreign = await service.registerUpload(outsider.id, {
+      file_url: '/uploads/chat/' + randomUUID() + '.pdf', file_name: 'private.pdf',
+      file_size: 80, mime_type: 'application/pdf',
+    });
+    await assert.rejects(service.sendMessage({ ...request, clientRequestId: randomUUID(),
+      attachments: [foreign] }), /Chat upload not found/);
+    const attached = await service.sendMessage({ ...request, clientRequestId: randomUUID(),
+      attachments: [{ ...upload, file_name: 'spoofed.exe', file_size: 999 }] });
+    assert.equal(attached.attachments[0].file_name, 'review.pdf');
+    assert.equal(attached.attachments[0].file_size, 42);
+    await assert.rejects(service.addAttachment(first.id, foreign, sender.id), /Chat upload not found/);
+    if (db.options.type === 'better-sqlite3') {
+      await repo(ConversationParticipant).update({ conversation_id: conversation.id, user_id: recipient.id }, { is_active: true });
+      const before = await repo(Message).countBy({ conversation_id: conversation.id });
+      await db.query("CREATE TRIGGER fail_chat_notice BEFORE INSERT ON chat_notifications BEGIN SELECT RAISE(ABORT, 'notice failure'); END");
+      try {
+        await assert.rejects(service.sendMessage({ ...request, clientRequestId: randomUUID() }), /notice failure/);
+        assert.equal(await repo(Message).countBy({ conversation_id: conversation.id }), before);
+      } finally { await db.query('DROP TRIGGER fail_chat_notice'); }
+    }
     console.log('Chat message request integration passed');
   } finally { await close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

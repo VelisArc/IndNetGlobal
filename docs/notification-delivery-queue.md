@@ -1,5 +1,9 @@
 # Workspace notification delivery
 
+The workspace history index is also defined in
+`NotificationWorkspaceHistoryIndex20261228210000`. Its standard PostgreSQL
+index build can block writes. Schedule it according to table size and capacity.
+
 Workspace broadcasts apply each active member's in-app and email preferences.
 Email is off until explicitly enabled. The settings page offers per-type
 controls for sourcing requests, quotes, approvals, purchase orders and inquiries.
@@ -16,7 +20,14 @@ The worker polls every 30 seconds, claims jobs with five-minute leases and
 retries failed attempts up to five times with increasing delays. Jobs older than
 23 hours are skipped. Workspace owners and administrators can inspect the queue
 in Settings and retry failed jobs within that window. Retries are audited.
-The process-local job health view reports worker status. Set
+The queue supports status and channel filters and displays workspace-wide status
+counts. The API marks failed jobs as retryable only while they remain in the
+23-hour window. Counts cover both channels regardless of the selected filter.
+
+GET /api/v1/private/notifications/delivery-queue accepts `page`, `limit`,
+`status` (pending, processing, sent, skipped, failed) and `channel` (email,
+webhook). Responses exclude message bodies and recipient fingerprints.
+Platform job health reports shared completed outcomes and local running status. Set
 `NOTIFICATION_DELIVERIES_ENABLED=false` to stop processing while retaining
 queued jobs. Configure Resend or SMTP before enabling email alerts.
 

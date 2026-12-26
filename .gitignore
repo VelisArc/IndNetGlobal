@@ -62,6 +62,8 @@ coverage/
 .cache/
 
 # Local audit / build artifacts
+# Repository snapshots duplicate backend/src and frontend/src.
+/source/
 .backup_*/
 /uploads/
 /.audit/

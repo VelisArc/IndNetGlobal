@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { apiGet, apiPost } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth-store';
@@ -17,7 +17,11 @@ type QueueItem = {
   available_at: string;
   created_at: string;
   last_error: string | null;
+  retryable: boolean;
 };
+
+type QueueStatus = QueueItem['status'];
+const statuses: QueueStatus[] = ['pending', 'processing', 'sent', 'skipped', 'failed'];
 
 export function NotificationQueuePanel() {
   const role = useAuthStore((state) => state.user?.role);
@@ -25,25 +29,32 @@ export function NotificationQueuePanel() {
   const [items, setItems] = useState<QueueItem[]>([]);
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
+  const [status, setStatus] = useState<QueueStatus | ''>('');
+  const [channel, setChannel] = useState<'email' | 'webhook' | ''>('');
+  const [summary, setSummary] = useState<Partial<Record<QueueStatus, number>>>({});
   const [loading, setLoading] = useState(false);
   const [retrying, setRetrying] = useState<string | null>(null);
+  const requestSequence = useRef(0);
 
   const load = useCallback(async () => {
     if (!allowed) return;
+    const sequence = ++requestSequence.current;
     setLoading(true);
     try {
-      const data = await apiGet<{ items: QueueItem[]; total_pages: number }>(
+      const data = await apiGet<{ items: QueueItem[]; total_pages: number; summary: Record<QueueStatus, number> }>(
         '/private/notifications/delivery-queue',
-        { page, limit: 20 },
+        { page, limit: 20, ...(status ? { status } : {}), ...(channel ? { channel } : {}) },
       );
+      if (sequence !== requestSequence.current) return;
       setItems(data.items || []);
       setPages(data.total_pages || 1);
+      setSummary(data.summary || {});
     } catch {
-      toast.error('Could not load the delivery queue');
+      if (sequence === requestSequence.current) toast.error('Could not load the delivery queue');
     } finally {
-      setLoading(false);
+      if (sequence === requestSequence.current) setLoading(false);
     }
-  }, [allowed, page]);
+  }, [allowed, page, status, channel]);
 
   useEffect(() => {
     void load();
@@ -69,12 +80,30 @@ export function NotificationQueuePanel() {
       <div className="flex items-start justify-between gap-3">
         <div>
           <h3 className="text-sm font-semibold text-text">Workspace delivery queue</h3>
-          <p className="text-xs text-text-muted">Review email delivery status and retry failed jobs.</p>
+          <p className="text-xs text-text-muted">Review email and webhook deliveries and retry eligible failures.</p>
         </div>
         <Button type="button" size="sm" variant="outline" onClick={() => void load()} disabled={loading}>
           Refresh
         </Button>
       </div>
+      <div className="flex flex-wrap gap-2" aria-label="Delivery status summary">
+        {statuses.map((value) => (
+          <button key={value} type="button" aria-pressed={status === value}
+            className="rounded border border-border px-2 py-1 text-xs capitalize text-text"
+            onClick={() => { setStatus(status === value ? '' : value); setPage(1); }}>
+            {value} {summary[value] ?? 0}
+          </button>
+        ))}
+      </div>
+      <label className="flex items-center gap-2 text-xs text-text-muted">
+        Channel
+        <select className="rounded border border-border bg-surface px-2 py-1 text-text" value={channel}
+          onChange={(event) => { setChannel(event.target.value as typeof channel); setPage(1); }}>
+          <option value="">All channels</option>
+          <option value="email">Email</option>
+          <option value="webhook">Webhook</option>
+        </select>
+      </label>
       {loading && !items.length ? (
         <p className="text-xs text-text-muted">Loading deliveries…</p>
       ) : !items.length ? (
@@ -86,11 +115,12 @@ export function NotificationQueuePanel() {
               <div className="min-w-0">
                 <p className="truncate text-xs font-semibold text-text">{item.subject}</p>
                 <p className="text-[11px] text-text-muted">
-                  {item.status} · {item.attempts} attempt{item.attempts === 1 ? '' : 's'} ·{' '}
+                  {item.channel} · {item.status} · {item.attempts} attempt{item.attempts === 1 ? '' : 's'} ·{' '}
                   {new Date(item.created_at).toLocaleString()}
                 </p>
+                {item.last_error && <p className="text-[11px] text-text-muted">{item.last_error.replace(/_/g, ' ')}</p>}
               </div>
-              {item.status === 'failed' && (
+              {item.retryable && (
                 <Button
                   type="button"
                   size="sm"

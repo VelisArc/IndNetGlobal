@@ -494,6 +494,26 @@ export class DocumentController {
   // E-Signature
   // ============================================================
 
+  @Get(':id/signature/requests')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async listSignatureRequests(@Param('id', ParseUUIDPipe) id: string, @Query('page') page: string, @Req() req: any) {
+    return this.docService.listSignatureRequests(id, req.user.organization_id, parseBoundedInt(page, 1, 1, 1000000));
+  }
+
+  @Post(':id/signature/requests/:requestId/cancel')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async cancelSignature(@Param('id', ParseUUIDPipe) id: string,
+    @Param('requestId', ParseUUIDPipe) requestId: string, @Req() req: any) {
+    return this.docService.manageSignatureRequest(id, requestId, req.user.organization_id, req.user.id, 'cancel');
+  }
+
+  @Post(':id/signature/requests/:requestId/reissue')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async reissueSignature(@Param('id', ParseUUIDPipe) id: string,
+    @Param('requestId', ParseUUIDPipe) requestId: string, @Req() req: any) {
+    return this.docService.manageSignatureRequest(id, requestId, req.user.organization_id, req.user.id, 'reissue');
+  }
+
   @Post(':id/signature/request')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async requestSignature(

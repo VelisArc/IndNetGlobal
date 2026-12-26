@@ -341,7 +341,7 @@ export class ChatController {
       },
     }),
   )
-  async uploadAttachment(@UploadedFile() file: any) {
+  async uploadAttachment(@UploadedFile() file: any, @Req() req: any) {
     if (!file) {
       throw new BadRequestException('No file uploaded');
     }
@@ -350,17 +350,16 @@ export class ChatController {
         allowedExtensions: DOCUMENT_EXTENSIONS,
         maxBytes: CHAT_UPLOAD_MAX_BYTES,
       });
+      return await this.chatService.registerUpload(req.user.id, {
+        file_name: decodeUploadFilename(file.originalname).slice(0, 255) || 'attachment',
+        file_url: `/uploads/chat/${file.filename}`,
+        file_size: file.size,
+        mime_type: file.mimetype,
+      });
     } catch (error) {
       await removeFileQuietly(file.path);
       throw error;
     }
-    return {
-      file_name:
-        decodeUploadFilename(file.originalname).slice(0, 255) || 'attachment',
-      file_url: `/uploads/chat/${file.filename}`,
-      file_size: file.size,
-      mime_type: file.mimetype,
-    };
   }
 
   @Post('messages/:id/attachments')

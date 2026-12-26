@@ -10,27 +10,61 @@ import { JobHealthService } from '../observability/job-health.service';
 export class SavedSearchAlertsService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(SavedSearchAlertsService.name);
   private timer?: NodeJS.Timeout;
-  private running = false;
+  private inFlight?: Promise<{ notified: number; failures: number }>;
+  private stopping = false;
   constructor(private readonly db: DataSource, private readonly search: GlobalSearchService,
     private readonly health: JobHealthService) {}
 
   onModuleInit() {
     if (process.env.SAVED_SEARCH_ALERTS_ENABLED === 'false') return;
-    this.timer = setInterval(() => void this.run(), 300_000);
+    this.timer = setInterval(() => {
+      void this.run().catch(() => this.logger.warn('Saved search alert sweep failed'));
+    }, 300_000);
     this.timer.unref?.();
   }
-  onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
+  async onModuleDestroy() {
+    this.stopping = true;
+    if (this.timer) clearInterval(this.timer);
+    await this.inFlight?.catch(() => undefined);
+  }
 
-  async run() {
-    if (this.running) return { notified: 0, failures: 0 };
-    this.running = true;
+  private current(row: WorkspaceSavedSearch, candidate: WorkspaceSavedSearch) {
+    return row.alert_generation === candidate.alert_generation &&
+      (row.last_attempt_at?.getTime() ?? null) === (candidate.last_attempt_at?.getTime() ?? null) &&
+      (row.last_checked_at?.getTime() ?? null) === (candidate.last_checked_at?.getTime() ?? null);
+  }
+
+  private async recordFailure(candidate: WorkspaceSavedSearch) {
+    try {
+      await this.db.transaction(async manager => {
+        const repo = manager.getRepository(WorkspaceSavedSearch);
+        const row = await repo.findOne({ where: { id: candidate.id, alert_enabled: true },
+          ...(this.db.options.type === 'postgres' ? { lock: { mode: 'pessimistic_write' as const }, onLocked: 'skip_locked' as const } : {}) });
+        if (!row || !this.current(row, candidate)) return;
+        row.last_attempt_at = new Date();
+        row.consecutive_failures = Math.min(row.consecutive_failures + 1, 1000000);
+        await repo.save(row);
+      });
+    } catch { this.logger.warn(`Could not record saved search failure ${candidate.id}`); }
+  }
+
+  run(): Promise<{ notified: number; failures: number }> {
+    if (this.stopping || this.inFlight) return Promise.resolve({ notified: 0, failures: 0 });
+    const sweep = this.executeSweep();
+    this.inFlight = sweep;
+    void sweep.finally(() => { if (this.inFlight === sweep) this.inFlight = undefined; }).catch(() => undefined);
+    return sweep;
+  }
+
+  private async executeSweep() {
     const finish = this.health.begin('saved_search_alerts');
     let notified = 0, failures = 0;
     try {
       const candidates = await this.db.getRepository(WorkspaceSavedSearch).createQueryBuilder('s')
         .where('s.alert_enabled = :enabled', { enabled: true })
-        .orderBy('s.last_checked_at', 'ASC', 'NULLS FIRST').addOrderBy('s.id', 'ASC').take(50).getMany();
+        .orderBy('COALESCE(s.last_attempt_at, s.last_checked_at)', 'ASC', 'NULLS FIRST').addOrderBy('s.id', 'ASC').take(50).getMany();
       for (const candidate of candidates) {
+        if (this.stopping) break;
         let keys: string[] | undefined;
         try {
           const results = await this.search.globalSearch(candidate.organization_id, candidate.query, candidate.types, 100,
@@ -38,14 +72,16 @@ export class SavedSearchAlertsService implements OnModuleInit, OnModuleDestroy {
           keys = results.map(result => `${result.type}:${result.id}`);
         } catch (error) {
           failures++;
-          this.logger.warn(`Saved search ${candidate.id} failed: ${error instanceof Error ? error.message : 'unknown error'}`);
+          this.logger.warn(`Saved search ${candidate.id} failed`);
+          await this.recordFailure(candidate);
+          continue;
         }
         try {
           const sent = await this.db.transaction(async manager => {
             const repo = manager.getRepository(WorkspaceSavedSearch);
             const row = await repo.findOne({ where: { id: candidate.id, alert_enabled: true },
               ...(this.db.options.type === 'postgres' ? { lock: { mode: 'pessimistic_write' as const }, onLocked: 'skip_locked' as const } : {}) });
-            if (!row || (row.last_checked_at?.getTime() ?? null) !== (candidate.last_checked_at?.getTime() ?? null)) return false;
+            if (!row || !this.current(row, candidate)) return false;
             const member = await manager.getRepository(User).findOne({ where: { id: row.user_id,
               organization_id: row.organization_id, status: 'active' },
               ...(this.db.options.type === 'postgres' ? { lock: { mode: 'pessimistic_read' as const } } : {}) });
@@ -53,8 +89,9 @@ export class SavedSearchAlertsService implements OnModuleInit, OnModuleDestroy {
             const previous = row.last_result_keys && new Set(row.last_result_keys);
             const added = keys && previous ? keys.filter(key => !previous.has(key)).length : 0;
             if (keys) row.last_result_keys = keys;
-            // Rotate failed attempts too, while preserving the last successful baseline.
             row.last_checked_at = new Date();
+            row.last_attempt_at = row.last_checked_at;
+            row.consecutive_failures = 0;
             await repo.save(row);
             if (!added) return false;
             await manager.getRepository(Notification).save({ user_id: row.user_id, type: 'saved_search_alert', priority: 'normal',
@@ -66,13 +103,14 @@ export class SavedSearchAlertsService implements OnModuleInit, OnModuleDestroy {
           if (sent) notified++;
         } catch (error) {
           failures++;
-          this.logger.warn(`Could not update saved search ${candidate.id}: ${error instanceof Error ? error.message : 'unknown error'}`);
+          this.logger.warn(`Could not update saved search ${candidate.id}`);
+          await this.recordFailure(candidate);
         }
       }
     } catch (error) {
       failures++;
       this.logger.warn('Saved search alerts failed: ' + (error instanceof Error ? error.message : 'unknown error'));
-    } finally { this.running = false; await finish(failures > 0); }
+    } finally { await finish(failures > 0); }
     return { notified, failures };
   }
 }

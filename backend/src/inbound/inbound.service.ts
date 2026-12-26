@@ -984,7 +984,7 @@ export class InboundService {
         .getRepository(InboundReturn)
         .createQueryBuilder('ret')
         .select('ret.receipt_id', 'receipt_id')
-        .addSelect('COALESCE(SUM(ret.returned_quantity), 0)', 'returned')
+        .addSelect('COALESCE(SUM(ret.returned_quantity - ret.recovered_quantity), 0)', 'returned')
         .where(
           'ret.organization_id = :org AND ret.receipt_id IN (:...ids) AND ret.status IN (:...statuses)',
           {

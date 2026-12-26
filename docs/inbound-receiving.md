@@ -158,3 +158,24 @@ Recovery is limited to dispatched or acknowledged supplier returns. Linked
 credit notes, expired or missing lots, closed purchase orders, cancelled plans,
 and replacement quantities already consumed require reconciliation first.
 Partial physical recoveries are not supported by this operation.
+
+### Partial supplier-return recovery
+
+Dispatched or acknowledged supplier returns can be recovered in multiple
+physical batches. Enter the quantity actually received, confirm usable goods
+and absence of supplier credit, and record a reason. PO-linked quantities must
+be whole units. Each batch restores stock and the original lot, and adjusts
+open commitments and PO lines in the same transaction. Replacement receipts,
+expired lots, closed POs and linked credit notes still require reconciliation.
+
+The client sends a UUID and quantity for each batch. Retrying the same request
+returns the existing result; reusing its UUID with different details conflicts.
+The return timeline records each movement. Outstanding return quantity and
+three-way matching use the original quantity less recovered batches. An
+estimated pending credit is reduced proportionally, and a fully recovered
+return waives the pending claim.
+
+Apply PartialReturnRecovery20261229210000 before deploying the application.
+The migration backfills prior full recoveries and protects net receipt
+quantities. Its rollback refuses to discard new recovery history. Legacy
+full-recovery requests remain supported until a partial recovery exists.

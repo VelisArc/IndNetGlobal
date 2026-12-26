@@ -104,12 +104,11 @@ export async function generateMetadata(): Promise<Metadata> {
   manifest: '/manifest.json',
   icons: {
     icon: [
-      { url: '/icon.png', sizes: 'any' },
       { url: '/icon-192.png', sizes: '192x192' },
       { url: '/icon-512.png', sizes: '512x512' },
     ],
     apple: [
-      { url: '/icon.png', sizes: '180x180' },
+      { url: '/icon-192.png', sizes: '192x192' },
     ],
   },
   other: {

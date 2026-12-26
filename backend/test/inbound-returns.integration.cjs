@@ -9,6 +9,7 @@ const {
   InboundReturnsAndDunning20261225180000,
 } = require('../dist/migrations/20261225180000-InboundReturnsAndDunning');
 const { ReturnRecovery20261227090000 } = require('../dist/migrations/20261227090000-ReturnRecovery');
+const { PartialReturnRecovery20261229210000 } = require('../dist/migrations/20261229210000-PartialReturnRecovery');
 const { ReceiptLotAllocations20261227100000 } = require('../dist/migrations/20261227100000-ReceiptLotAllocations');
 const { ReceiptLotEvidenceSafety20261227130000 } = require('../dist/migrations/20261227130000-ReceiptLotEvidenceSafety');
 const { ReceiptLotAllocation } = require('../dist/inbound/entities/receipt-lot-allocation.entity');
@@ -62,6 +63,7 @@ const {
       ReturnRecovery20261227090000,
       ReceiptLotAllocations20261227100000,
       ReceiptLotEvidenceSafety20261227130000,
+      PartialReturnRecovery20261229210000,
     ],
   });
   new InventoryConsistencySubscriber(db);
@@ -357,11 +359,29 @@ const {
     };
     await assert.rejects(returns.recover(outsider, recovery.id, confirmation), /not found/i);
     await assert.rejects(returns.recover(actor, recovery.id, { ...confirmation, no_credit_confirmed: false }));
-    recovery = await returns.recover(actor, recovery.id, confirmation);
+    const partial = { ...confirmation, client_request_id: randomUUID(), quantity: 1 };
+    recovery = await returns.recover(actor, recovery.id, partial);
+    assert.equal(recovery.status, 'dispatched');
+    assert.equal(Number(recovery.recovered_quantity), 1);
+    assert.equal(recovery.stock_reversed, true);
+    assert.equal(Number((await itemRepo.findOneBy({ id: item.id })).quantity_on_hand),
+      Number(beforeRecovery.quantity_on_hand) - 1);
+    assert.equal((await procurement.performThreeWayMatch(org.id, po.id)).lines[0].returned, 4);
+    if (db.options.type === 'postgres') {
+      await assert.rejects(db.query('UPDATE inbound_return_recoveries SET reason = $1 WHERE return_id = $2', ['changed', recovery.id]));
+      await assert.rejects(db.query('DELETE FROM inbound_return_recoveries WHERE return_id = $1', [recovery.id]));
+    }
+    await returns.recover(actor, recovery.id, partial);
+    await assert.rejects(returns.recover(actor, recovery.id, { ...partial, quantity: 2 }));
+    await assert.rejects(returns.recover(actor, recovery.id, { ...partial, client_request_id: randomUUID(), quantity: 2, version: recovery.version }));
+    const finalRecovery = { ...confirmation, version: recovery.version, client_request_id: randomUUID(), quantity: 1 };
+    recovery = await returns.recover(actor, recovery.id, finalRecovery);
     assert.equal(recovery.status, 'recovered');
     assert.equal(recovery.credit_status, 'waived');
     assert.equal(recovery.stock_reversed, false);
-    await returns.recover(actor, recovery.id, confirmation);
+    assert.equal(Number(recovery.recovered_quantity), 2);
+    await returns.recover(actor, recovery.id, finalRecovery);
+
     bal = await itemRepo.findOneBy({ id: item.id });
     assert.equal(Number(bal.quantity_on_hand), 9);
     assert.equal(Number(bal.quantity_reserved), 2);

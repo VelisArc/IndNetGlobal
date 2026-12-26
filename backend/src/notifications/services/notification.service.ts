@@ -4,6 +4,7 @@ import {
   BadRequestException,
   NotFoundException,
   ForbiddenException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository } from 'typeorm';
@@ -16,6 +17,7 @@ import { RealtimeGateway } from '../../realtime/realtime.gateway';
 import { NotificationDeliveryJob } from '../entities/notification-delivery-job.entity';
 import { workspaceNotificationChannels } from '../notification-channel-policy';
 import { webhookAdminEnabled, webhookFingerprint, workspaceWebhook } from '../workspace-webhook';
+import { WorkspaceWebhookConfigService } from './workspace-webhook-config.service';
 
 export interface SendOptions {
   to: string | string[];
@@ -75,6 +77,7 @@ export class NotificationService {
     @InjectRepository(NotificationDeliveryLog)
     private readonly deliveryLogRepo: Repository<NotificationDeliveryLog>,
     private readonly realtime: RealtimeGateway,
+    @Optional() private readonly webhookConfig?: WorkspaceWebhookConfigService,
   ) {}
 
   /**
@@ -1252,7 +1255,7 @@ export class NotificationService {
       if (page.length < 250) break;
     }
     // One privacy-preserving summary per event, even when several admins opt in.
-    const webhook = workspaceWebhook(orgId);
+    const webhook = this.webhookConfig ? await this.webhookConfig.resolve(orgId, manager) : workspaceWebhook(orgId);
     if (webhook) {
       const admins = await users.createQueryBuilder('u')
         .select(['u.id', 'u.role', 'u.preferences'])

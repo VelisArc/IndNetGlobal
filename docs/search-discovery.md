@@ -45,6 +45,11 @@ its previous baseline for the next attempt. Disable processing with
 monitoring. Apply `SavedSearchAlerts20261227200000` before deployment. Alerts
 are opt-in and do not send email.
 
+Failed checks retain the last successful baseline and rotate behind other work.
+The discovery page displays consecutive failures and can prioritize a retry for
+the next sweep. Apply `SavedSearchAlertRecovery20261229220000` before deployment.
+Changing alert consent or requesting a retry invalidates in-flight checks.
+
 ## Verification
 
 After building the backend, run `node test/search.integration.cjs` from

@@ -47,6 +47,11 @@ export class SearchController {
     return this.savedSearches.setAlert(req.user.organization_id, req.user.id, id, body?.alert_enabled);
   }
 
+  @Post('private/search/saved/:id/retry')
+  retryAlert(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
+    return this.savedSearches.retryAlert(req.user.organization_id, req.user.id, id);
+  }
+
   @Delete('private/search/saved/:id')
   async deleteSaved(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
     return this.savedSearches.remove(req.user.organization_id, req.user.id, id);

@@ -30,6 +30,11 @@ describe('DocumentService', () => {
       save: jest.fn(async (doc) => doc),
       find: jest.fn(async () => []),
       findOne: jest.fn(async () => null),
+      delete: jest.fn(async () => undefined),
+      update: jest.fn(async () => undefined),
+      createQueryBuilder: jest.fn(() => ({
+        where: () => ({ getOne: () => docRepo.findOne() }),
+      })),
     };
     const manager = {
       connection: { options: { type: 'sqlite' } },
@@ -130,11 +135,12 @@ describe('DocumentService', () => {
     const infected = {
       id: 'doc-bad',
       organization_id: 'org-1',
+      is_active: true,
       name: 'eicar_test_file.txt',
       url: 'https://test.com/bad',
       status: 'active',
     };
-    docRepo.findOne.mockResolvedValueOnce(infected);
+    docRepo.findOne.mockResolvedValue(infected);
 
     const result = await service.scanForVirus('doc-bad', 'org-1');
 

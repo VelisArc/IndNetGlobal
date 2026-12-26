@@ -76,14 +76,21 @@ export class AuditController {
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async getResourceAuditTrail(
     @Req() req: any,
+    @Res({ passthrough: true }) res: Response,
     @Param('type') resourceType: string,
     @Param('id', ParseUUIDPipe) resourceId: string,
   ) {
-    return this.auditService.findByResource(
-      req.user.organization_id,
-      resourceType,
-      resourceId,
-    );
+    const result = await this.auditService.resourceHistory(req.user.organization_id, resourceType, resourceId, 1000);
+    res.setHeader('Deprecation', 'true');
+    if (result.next_cursor) res.setHeader('X-Audit-Next-Cursor', result.next_cursor);
+    return result.items;
+  }
+
+  @Get('resource/:type/:id/history')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  resourceHistory(@Req() req: any, @Param('type') type: string, @Param('id') id: string, @Query() query: any) {
+    return this.auditService.resourceHistory(req.user.organization_id, type, id,
+      parseBoundedInt(query.limit, 50, 1, 200), query.cursor);
   }
 
   @Get('export')

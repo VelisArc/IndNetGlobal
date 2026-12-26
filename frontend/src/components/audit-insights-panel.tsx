@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, History, RefreshCw, Search, ShieldAlert } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiErrorMessage, apiGet } from '@/lib/api';
@@ -40,6 +40,12 @@ interface AuditLogRow {
   created_at: string;
 }
 
+interface ResourceHistoryPage {
+  items: AuditLogRow[];
+  next_cursor: string | null;
+  as_of: string;
+}
+
 export function AuditInsightsPanel() {
   const role = useAuthStore((state) => state.user?.role);
   const canViewSummary = ['org_admin', 'procurement_manager', 'workspace_owner', 'owner', 'super_admin'].includes(role || '');
@@ -53,6 +59,10 @@ export function AuditInsightsPanel() {
   const [resourceType, setResourceType] = useState('user');
   const [resourceId, setResourceId] = useState('');
   const [resourceTrail, setResourceTrail] = useState<AuditLogRow[] | null>(null);
+  const [resourceQuery, setResourceQuery] = useState<{ type: string; id: string } | null>(null);
+  const [resourceCursor, setResourceCursor] = useState<string | null>(null);
+  const [resourceLoading, setResourceLoading] = useState(false);
+  const resourceRequest = useRef(0);
   const [loading, setLoading] = useState(false);
 
   const loadSummary = useCallback(async () => {
@@ -100,25 +110,35 @@ export function AuditInsightsPanel() {
     if (mode === 'logins') void loadLogins();
   }, [mode, loadAnomalies, loadLogins]);
 
-  const lookupResource = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const id = resourceId.trim();
-    if (!id) {
-      toast.error('Enter a valid resource UUID');
-      return;
-    }
-    setLoading(true);
+  const loadResourcePage = async (query: { type: string; id: string }, cursor?: string) => {
+    const request = ++resourceRequest.current;
+    setResourceLoading(true);
     try {
-      const rows = await apiGet<AuditLogRow[]>(
-        `/private/audit/resource/${encodeURIComponent(resourceType.trim())}/${encodeURIComponent(id)}`,
+      const page = await apiGet<ResourceHistoryPage>(
+        `/private/audit/resource/${encodeURIComponent(query.type)}/${encodeURIComponent(query.id)}/history`,
+        { limit: 50, ...(cursor ? { cursor } : {}) },
       );
-      setResourceTrail(Array.isArray(rows) ? rows : []);
+      if (request !== resourceRequest.current) return;
+      setResourceTrail(previous => cursor ? [...(previous || []), ...page.items] : page.items);
+      setResourceCursor(page.next_cursor);
+      setResourceQuery(query);
     } catch (error) {
-      setResourceTrail([]);
+      if (request !== resourceRequest.current) return;
+      if (!cursor) { setResourceTrail(null); setResourceCursor(null); setResourceQuery(null); }
       toast.error(apiErrorMessage(error, 'Could not load resource audit trail'));
     } finally {
-      setLoading(false);
+      if (request === resourceRequest.current) setResourceLoading(false);
     }
+  };
+
+  const lookupResource = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const query = { type: resourceType.trim(), id: resourceId.trim() };
+    if (!query.type || !query.id) {
+      toast.error('Enter a resource type and ID');
+      return;
+    }
+    await loadResourcePage(query);
   };
 
   if (!canViewSummary) return null;
@@ -374,16 +394,16 @@ export function AuditInsightsPanel() {
               <input
                 value={resourceId}
                 onChange={(e) => setResourceId(e.target.value)}
-                placeholder="Resource UUID…"
+                placeholder="Resource ID…"
                 className="flex-1 min-w-[240px] rounded-md border border-border bg-white px-3 py-1.5 text-xs font-mono text-text"
               />
-              <Button type="submit" size="sm" variant="outline" isLoading={loading} leftIcon={<Search className="h-3.5 w-3.5" />}>
+              <Button type="submit" size="sm" variant="outline" isLoading={resourceLoading} leftIcon={<Search className="h-3.5 w-3.5" />}>
                 Inspect Trail
               </Button>
             </form>
             {resourceTrail && (
               resourceTrail.length === 0 ? (
-                <p className="text-xs text-text-muted">No audit events found for this resource UUID.</p>
+                <p className="text-xs text-text-muted">No audit events found for this resource.</p>
               ) : (
                 <div className="divide-y divide-border rounded-md border border-border">
                   {resourceTrail.map((row) => (
@@ -398,6 +418,12 @@ export function AuditInsightsPanel() {
                   ))}
                 </div>
               )
+            )}
+            {resourceCursor && resourceQuery && (
+              <Button variant="outline" size="sm" disabled={resourceLoading}
+                onClick={() => void loadResourcePage(resourceQuery, resourceCursor)}>
+                Load older events
+              </Button>
             )}
           </div>
         )}

@@ -681,6 +681,13 @@
  {
   "file": "backend\\src\\audit\\audit.controller.ts",
   "method": "GET",
+  "path": "/api/v1/private/audit/resource/:type/:id/history",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+ },
+ {
+  "file": "backend\\src\\audit\\audit.controller.ts",
+  "method": "GET",
   "path": "/api/v1/private/audit/export",
   "pub": false,
   "roles": "Role.ORG_ADMIN"

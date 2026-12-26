@@ -1,5 +1,19 @@
 # Audit evidence and checkpoints
 
+## Resource history
+
+Workspace administrators and procurement managers can read a resource trail
+with `GET /api/v1/private/audit/resource/:type/:id/history`. Resource IDs may
+be non-UUID strings. The response contains `items`, `as_of` and
+`next_cursor`. Pass the cursor on the next request with the same resource
+type and ID. The default page size is 50 and the maximum is 200. Pages are
+ordered by timestamp and ID and exclude events newer than the initial cutoff.
+The cursor is bound to the workspace and resource.
+
+The legacy UUID endpoint still returns an array, up to 1,000 events. When
+more events exist it supplies `X-Audit-Next-Cursor`, which can be passed
+to the history endpoint. It also returns `Deprecation: true`.
+
 The administrator anomaly endpoint scans the entire selected window, from 1 to
 2,160 hours, within the requesting workspace. Unusual hours are 00:00 through
 05:59 UTC. Frequency and failed-login clusters are aggregated in the database.

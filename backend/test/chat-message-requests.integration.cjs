@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { openIsolatedDatabase } = require('./support/isolated-database.cjs');
 const { ChatService } = require('../dist/chat/chat.service');
+const { ChatDraftService } = require('../dist/chat/chat-draft.service');
 const { Conversation, Message, ConversationParticipant, ChatNotification, ChatReport } = require('../dist/chat/entities');
 const { User } = require('../dist/iam/entities/user.entity');
 const { Organization } = require('../dist/iam/entities/organization.entity');
@@ -30,6 +31,18 @@ const { Inquiry } = require('../dist/subscription/entities/subscription.entity')
     const realtime = { emitNotification() {}, emitNewMessage: (_id, message) => events.push(message.id) };
     const service = new ChatService(realtime, repo(Conversation), repo(Message), repo(ConversationParticipant),
       repo(ChatNotification), repo(ChatReport), repo(User), repo(OrganizationConnection), repo(Inquiry), {}, {});
+    const drafts = new ChatDraftService(db);
+    await assert.rejects(drafts.get(conversation.id, outsider.id), /membership/);
+    const draft = await drafts.save(conversation.id, sender.id, 'Private draft', 0);
+    assert.equal((await drafts.get(conversation.id, sender.id)).request_id, draft.request_id);
+    assert.equal(await drafts.get(conversation.id, recipient.id), null);
+    await assert.rejects(drafts.save(conversation.id, sender.id, 'Stale', 0), e => e.status === 409);
+    const revised = await drafts.save(conversation.id, sender.id, 'Updated draft', draft.revision, draft.id);
+    await assert.rejects(drafts.remove(conversation.id, sender.id, draft.revision, draft.id), e => e.status === 409);
+    await drafts.remove(conversation.id, sender.id, revised.revision, revised.id);
+    const replacementDraft = await drafts.save(conversation.id, sender.id, 'New draft', 0);
+    await assert.rejects(drafts.remove(conversation.id, sender.id, 1, draft.id), e => e.status === 409);
+    await drafts.remove(conversation.id, sender.id, replacementDraft.revision, replacementDraft.id);
     const direct = db.options.type === 'postgres'
       ? await Promise.all([service.getOrCreateDM(sender.id, recipient.id), service.getOrCreateDM(recipient.id, sender.id)])
       : [await service.getOrCreateDM(sender.id, recipient.id), await service.getOrCreateDM(recipient.id, sender.id)];

@@ -3,6 +3,9 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { ChatController } from './chat.controller';
 import { ChatService } from './chat.service';
 import { ChatAccessGuard } from './chat-access.guard';
+import { ChatDraftService } from './chat-draft.service';
+import { ChatDraftController } from './chat-draft.controller';
+import { ChatMessageDraft } from './entities/chat-draft.entity';
 import {
   Conversation,
   Message,
@@ -24,13 +27,14 @@ import { Inquiry } from '../subscription/entities/subscription.entity';
       ConversationParticipant,
       ChatNotification,
       ChatReport,
+      ChatMessageDraft,
       User,
       OrganizationConnection,
       Inquiry,
     ]),
   ],
-  controllers: [ChatController],
-  providers: [ChatService, ChatAccessGuard],
+  controllers: [ChatController, ChatDraftController],
+  providers: [ChatService, ChatAccessGuard, ChatDraftService],
   exports: [ChatService],
 })
 export class ChatModule {}

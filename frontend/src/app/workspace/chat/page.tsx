@@ -26,6 +26,7 @@ import api, {
   apiDelete,
   apiGet,
   apiPost,
+  apiPut,
   apiUpload,
   apiErrorMessage,
   resolveAssetUrl,
@@ -363,6 +364,48 @@ export default function ChatPage() {
   const selectedIdRef = useRef<string | undefined>(undefined);
   selectedIdRef.current = selected?.id;
   const pendingTextIds = useRef(new Map<string, string>());
+  const [savedDraft, setSavedDraft] = useState<{ id: string; conversation_id: string; content: string; request_id: string; revision: number } | null>(null);
+  const [draftReady, setDraftReady] = useState(false);
+  const [draftBusy, setDraftBusy] = useState(false);
+  const [draftReload, setDraftReload] = useState(0);
+  useEffect(() => {
+    const id = selected?.id;
+    let live = true;
+    setSavedDraft(null); setDraftReady(false);
+    if (id) apiGet<any>(`/private/chat/conversations/${id}/draft`)
+      .then(draft => { if (live) { setSavedDraft(draft); setDraftReady(true); } })
+      .catch(() => { if (live) setDraftReady(false); });
+    return () => { live = false; };
+  }, [selected?.id, draftReload]);
+
+  const saveChatDraft = async () => {
+    if (!selected?.id || !messageText.trim() || !draftReady || draftBusy) return;
+    const id = selected.id, content = messageText.trim();
+    if (savedDraft && savedDraft.conversation_id !== id) return;
+    const key = JSON.stringify([id, content]);
+    const requestId = pendingTextIds.current.get(key) ||
+      (savedDraft?.content === content ? savedDraft.request_id : newChatRequestId());
+    setDraftBusy(true);
+    try {
+      const draft = await apiPut<any>(`/private/chat/conversations/${id}/draft`, {
+        content, revision: savedDraft?.revision || 0, draft_id: savedDraft?.id, request_id: requestId,
+      });
+      if (selectedIdRef.current === id) setSavedDraft(draft);
+      toast.success('Draft saved privately.');
+    } catch (err) { toast.error(apiErrorMessage(err, 'Could not save draft. Reload to check for changes.')); }
+    finally { setDraftBusy(false); }
+  };
+
+  const discardChatDraft = async () => {
+    if (!selected?.id || !savedDraft || draftBusy || !window.confirm('Discard this saved draft?')) return;
+    const id = selected.id, draft = savedDraft;
+    setDraftBusy(true);
+    try {
+      await apiDelete(`/private/chat/conversations/${id}/draft?revision=${draft.revision}&draft_id=${draft.id}`);
+      if (selectedIdRef.current === id) setSavedDraft(null);
+    } catch (err) { toast.error(apiErrorMessage(err, 'Could not discard draft. Reload to check for changes.')); }
+    finally { setDraftBusy(false); }
+  };
   const failedDrafts = useRef(new Map<string, string>());
   useEffect(() => {
     const id = selected?.id;
@@ -952,7 +995,8 @@ export default function ChatPage() {
     const content = messageText.trim();
     const conversationId = selected.id;
     const key = JSON.stringify([conversationId, content]);
-    let requestId = pendingTextIds.current.get(key);
+    const sendingDraft = savedDraft && savedDraft.conversation_id === conversationId && savedDraft.content === content ? savedDraft : null;
+    let requestId = sendingDraft?.request_id || pendingTextIds.current.get(key);
     if (!requestId) {
       if (pendingTextIds.current.size >= 50) pendingTextIds.current.delete(pendingTextIds.current.keys().next().value!);
       requestId = newChatRequestId();
@@ -967,6 +1011,11 @@ export default function ChatPage() {
         client_request_id: requestId,
       });
       pendingTextIds.current.delete(key);
+      if (sendingDraft) {
+        void apiDelete(`/private/chat/conversations/${conversationId}/draft?revision=${sendingDraft.revision}&draft_id=${sendingDraft.id}`)
+          .then(() => { if (selectedIdRef.current === conversationId) setSavedDraft(current => current?.id === sendingDraft.id && current.revision === sendingDraft.revision ? null : current); })
+          .catch(() => { if (selectedIdRef.current === conversationId) setDraftReload(value => value + 1); });
+      }
       failedDrafts.current.delete(conversationId);
       if (selectedIdRef.current === conversationId) appendMessage(newMsg);
 
@@ -1679,6 +1728,16 @@ export default function ChatPage() {
               onSubmit={handleSendMessage}
               className="shrink-0 border-t border-slate-200 bg-white px-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] pt-2.5 sm:px-3 sm:py-3 lg:px-4"
             >
+              <div className="mb-2 flex flex-wrap items-center gap-3 text-xs text-slate-600">
+                <button type="button" disabled={!draftReady || draftBusy || !messageText.trim()} className="underline disabled:opacity-40" onClick={() => void saveChatDraft()}>Save draft</button>
+                {savedDraft && <>
+                  <button type="button" className="underline" onClick={() => {
+                    if (!messageText || window.confirm('Replace the current text with the saved draft?')) setMessageText(savedDraft.content);
+                  }}>Restore saved draft</button>
+                  <button type="button" disabled={draftBusy} className="underline" onClick={() => void discardChatDraft()}>Discard saved draft</button>
+                </>}
+                <button type="button" className="underline" onClick={() => setDraftReload(value => value + 1)}>Reload draft</button>
+              </div>
               {pendingAttachment && <div className="mb-2 flex flex-wrap items-center gap-2 border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
                 <span className="min-w-0 flex-1">Unconfirmed attachment · {pendingAttachment.file.file_name}
                   {pendingAttachment.conversationId !== selected.id ? ' · another conversation' : ''}</span>

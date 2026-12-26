@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { apiErrorMessage, apiGet, apiPut } from '@/lib/api';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
@@ -14,15 +14,15 @@ export function ProductPriceTiers({ productId, name, onClose }: { productId: str
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const url = `/public/catalog/admin/products/${productId}/price-tiers`;
-  const load = async () => {
+  const load = useCallback(async () => {
     setBusy(true); setError('');
     try {
       const data = await apiGet<Response>(url);
       setTiers(data.tiers); setRevision(data.revision);
     } catch (err) { setError(apiErrorMessage(err, 'Unable to load price tiers.')); }
     finally { setBusy(false); }
-  };
-  useEffect(() => { void load(); }, [productId]);
+  }, [url]);
+  useEffect(() => { void load(); }, [load]);
   const change = (index: number, field: keyof Tier, value: string | boolean) =>
     setTiers(rows => rows.map((row, i) => i === index ? { ...row, [field]: value } : row));
   const save = async () => {

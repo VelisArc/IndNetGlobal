@@ -3,16 +3,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
-  Check,
-  CheckCircle,
-  Eye,
   MessageSquare,
   RefreshCw,
-  Search,
   ShieldAlert,
   ShieldCheck,
   UserX,
-  X,
 } from 'lucide-react';
 import { apiGet, apiPatch } from '@/lib/api';
 import { Button } from '@/components/ui/button';
@@ -27,7 +22,6 @@ import {
   AdminTableShell,
   StatCard,
   StatusPill,
-  ToneChip,
   errorMessage,
   formatDate,
 } from '@/components/admin/admin-ui';

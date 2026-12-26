@@ -169,7 +169,7 @@ export default function InquiriesPage() {
           setSelectedInquiry(updated);
         }
       }
-    } catch (err) {
+    } catch {
       toast.error('Failed to load inquiries');
     } finally {
       setLoading(false);

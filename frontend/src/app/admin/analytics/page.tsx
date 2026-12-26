@@ -2,16 +2,12 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  BarChart3,
   Building2,
   DollarSign,
   FileCheck2,
-  FileSpreadsheet,
   Package,
   RefreshCw,
   TrendingUp,
-  Truck,
-  Users,
 } from 'lucide-react';
 import { apiGet } from '@/lib/api';
 import { Button } from '@/components/ui/button';

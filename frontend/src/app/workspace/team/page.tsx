@@ -5,7 +5,6 @@ import {
   Activity,
   AlertTriangle,
   Clock,
-  Download,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -15,9 +14,7 @@ import {
 import { apiGet, apiPut, apiErrorMessage } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth-store';
 import { Modal } from '@/components/ui/modal';
-import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Pagination } from '@/components/ui/pagination';

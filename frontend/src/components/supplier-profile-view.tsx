@@ -5,8 +5,8 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { 
   Award, Clock, Globe, MessageSquare, Package, Send, Shield, Star,
-  Mail, Phone, MapPin, Factory, ShieldCheck, FileCheck, CheckCircle2, AlertCircle,
-  Download, User, Info, Building2, Landmark, HelpCircle, Briefcase
+  Mail, Phone, MapPin, Factory, ShieldCheck, FileCheck, CheckCircle2,
+  Download, User, Info, Building2, Landmark, Briefcase
 } from 'lucide-react';
 import { apiErrorMessage, apiGet, apiPost } from '@/lib/api';
 import { submitInquiry } from '@/lib/submit-inquiry';
@@ -23,7 +23,6 @@ import { EntityKindBadge } from '@/components/entity-kind-badge';
 import { PublicHeader } from '@/components/public-header';
 import { PublicFooter } from '@/components/public-footer';
 import { Toaster, toast } from 'sonner';
-import type { CompanyProfile } from '@/lib/types';
 import { formatDecimal, getFullImageUrl } from '@/lib/utils';
 
 export function SupplierProfileView({ organizationId }: { organizationId: string }) {

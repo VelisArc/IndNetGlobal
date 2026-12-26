@@ -2,17 +2,16 @@
 
 import React, { useMemo, useState, useEffect, useCallback } from 'react';
 import {
-  Building2, Compass, Crosshair, Factory, Globe2, Loader2, MapPin,
-  Navigation, Route, Ruler, Search, Locate, ArrowRight, Radio, Satellite,
-  ChevronDown, ChevronUp, X, Check, Send
+  Compass, Crosshair, Globe2, Loader2, MapPin,
+  Navigation, Route, Search, Locate, Radio,
+  ChevronDown, ChevronUp
 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { OpenLayersMap, haversineKm } from '@/components/openlayers-map';
+import { OpenLayersMap } from '@/components/openlayers-map';
 import type { OpenLayersLocation, MarkerKind } from '@/components/openlayers-map';
-import { apiGet, apiPut, apiPost } from '@/lib/api';
+import { apiGet, apiPut } from '@/lib/api';
 import { Toaster, toast } from 'sonner';
 import { useAuthStore } from '@/stores/auth-store';
 import { getAvatarGradient } from '@/lib/utils';

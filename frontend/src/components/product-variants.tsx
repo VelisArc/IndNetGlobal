@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { apiErrorMessage, apiGet, apiPut } from '@/lib/api';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
@@ -15,15 +15,15 @@ export function ProductVariants({ productId, name, onClose, focusVariantId }: { 
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const url = `/public/catalog/admin/products/${productId}/variants`;
-  const load = async () => {
+  const load = useCallback(async () => {
     setBusy(true); setError('');
     try {
       const result = await apiGet<Response>(url);
       setRows(result.variants); setRevision(result.revision);
     } catch (err) { setError(apiErrorMessage(err, 'Unable to load variants.')); }
     finally { setBusy(false); }
-  };
-  useEffect(() => { void load(); }, [productId]);
+  }, [url]);
+  useEffect(() => { void load(); }, [load]);
   const change = (index: number, patch: Partial<Variant>) =>
     setRows(current => current.map((row, i) => i === index ? { ...row, ...patch } : row));
   const save = async () => {

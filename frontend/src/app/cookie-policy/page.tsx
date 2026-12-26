@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Cookie, Shield, Settings, ExternalLink } from 'lucide-react';
+import { Cookie, Settings, ExternalLink } from 'lucide-react';
 import Link from 'next/link';
 import { PublicFooter } from '@/components/public-footer';
 import { PublicHeader } from '@/components/public-header';

@@ -132,8 +132,9 @@ export function AccountKindProvider({ children }: { children: React.ReactNode })
     }
     // A cached answer renders immediately and revalidates in the background.
     setIsLoading(cached === null);
+    const reqRef = requestVersion;
     void load();
-    return () => { requestVersion.current++; };
+    return () => { reqRef.current++; };
   }, [orgId, load]);
 
   // Registration and cross-tab auth changes ask for a fresh answer.

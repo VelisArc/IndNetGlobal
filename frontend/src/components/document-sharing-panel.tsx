@@ -29,17 +29,18 @@ export function DocumentSharingManager({ selected, onClose }: { selected: Select
     const response = await api.get<Member[]>('/private/document-sharing/members', { params: { q } });
     setMembers(response.data);
   }
+  const selectedId = selected?.id;
   useEffect(() => {
     setAccess([]); setMembers([]); setRecipient(''); setSearch(''); setPermission('view');
-    if (!selected) return;
+    if (!selectedId) return;
     let active = true;
     Promise.all([
-      api.get<Access[]>('/private/document-sharing/' + selected.id + '/access'),
+      api.get<Access[]>('/private/document-sharing/' + selectedId + '/access'),
       api.get<Member[]>('/private/document-sharing/members'),
     ]).then(([a, m]) => { if (active) { setAccess(a.data); setMembers(m.data); } })
       .catch(error => { if (active) toast.error(apiErrorMessage(error, 'Unable to load sharing')); });
     return () => { active = false; };
-  }, [selected?.id]);
+  }, [selectedId]);
 
   async function action(work: () => Promise<unknown>, message: string) {
     if (!selected || busy) return;

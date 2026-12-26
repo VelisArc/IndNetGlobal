@@ -122,8 +122,9 @@ export default function ShipmentsPage() {
   };
 
   useEffect(() => {
+    const reqRef = requestVersion;
     void fetchAll();
-    return () => { requestVersion.current++; };
+    return () => { reqRef.current++; };
     // Search is applied only on submission.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, search]);

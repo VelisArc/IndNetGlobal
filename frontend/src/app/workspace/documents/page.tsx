@@ -435,6 +435,12 @@ export default function DocumentsPage() {
 
       <DocumentSignatureManager selected={signatureDocument} onClose={() => setSignatureDocument(null)} />
       <DocumentSharingManager selected={sharingDocument} onClose={() => setSharingDocument(null)} />
+      <DocumentVersionManager
+        selected={versionDocument}
+        canManage={canManageVersions}
+        onClose={() => setVersionDocument(null)}
+        onChange={() => void fetchDocs()}
+      />
 
       {/* OCR Preview Modal */}
       <Modal isOpen={showOcr} onClose={() => setShowOcr(false)} title="OCR Extracted Text" size="lg">

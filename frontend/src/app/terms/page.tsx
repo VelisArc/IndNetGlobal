@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Scale, FileText, Gavel, Shield, AlertTriangle, Ban } from 'lucide-react';
+import { Scale, FileText, Gavel } from 'lucide-react';
 import Link from 'next/link';
 import { PublicFooter } from '@/components/public-footer';
 import { PublicHeader } from '@/components/public-header';

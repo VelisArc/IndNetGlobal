@@ -20,10 +20,7 @@ import {
   Copy,
   Check,
   Tag,
-  Building,
   Sparkles,
-  Info,
-  Star
 } from 'lucide-react';
 import { apiDelete, apiErrorMessage, apiGet, apiPost, apiPut, apiUpload } from '@/lib/api';
 import { logger } from '@/lib/logger';

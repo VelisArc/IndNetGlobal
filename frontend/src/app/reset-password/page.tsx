@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, Suspense } from 'react';
-import { useSearchParams, useRouter } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Lock, Eye, EyeOff, CheckCircle, ArrowLeft, Mail } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -12,7 +12,6 @@ import { Toaster, toast } from 'sonner';
 
 function ResetPasswordInner() {
   const searchParams = useSearchParams();
-  const router = useRouter();
   const email = searchParams.get('email') || '';
   const token = searchParams.get('token') || '';
   const [password, setPassword] = useState('');

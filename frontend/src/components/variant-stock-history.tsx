@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { apiErrorMessage, apiGet, apiPost } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 
@@ -26,15 +26,15 @@ export function VariantStockHistory({ productId, variantId, initialOpen = false 
     } catch (err) { setError(apiErrorMessage(err, 'Unable to reconcile stock.')); }
     finally { setBusy(false); }
   };
-  const load = async (before?: number) => {
+  const load = useCallback(async (before?: number) => {
     setBusy(true); setError('');
     try {
       const result = await apiGet<History>(`/public/catalog/admin/products/${productId}/variants/${variantId}/stock-history${before ? `?before=${before}` : ''}`);
       setHistory(current => before && current ? { ...result, items: [...current.items, ...result.items] } : result);
     } catch (err) { setError(apiErrorMessage(err, 'Unable to load stock history.')); }
     finally { setBusy(false); }
-  };
-  useEffect(() => { if (initialOpen) void load(); }, [initialOpen, productId, variantId]);
+  }, [productId, variantId]);
+  useEffect(() => { if (initialOpen) void load(); }, [initialOpen, load]);
   return <div className="col-span-2 space-y-2">
     <Button variant="outline" disabled={busy} onClick={() => { setOpen(!open); if (!open) void load(); }}>
       {open ? 'Hide stock history' : 'Stock history'}

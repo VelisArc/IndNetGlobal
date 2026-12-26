@@ -1,4 +1,4 @@
-import { Award, Building2, CheckCircle, Factory, Handshake, Search, Shield, Users } from 'lucide-react';
+import { Award, Factory, Handshake, Search, Shield, Users } from 'lucide-react';
 import type { Metadata } from 'next';
 import { SolutionPage } from '@/components/solution-page';
 

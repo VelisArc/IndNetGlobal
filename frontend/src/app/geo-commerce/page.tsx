@@ -1,4 +1,4 @@
-import { Building2, Compass, Factory, LandPlot, Map, MapPin, Route, Users } from 'lucide-react';
+import { Compass, Factory, LandPlot, Map, Route, Users } from 'lucide-react';
 import type { Metadata } from 'next';
 import { SolutionPage } from '@/components/solution-page';
 import { PublicGeoDirectory } from '@/components/geo-listing-directory';

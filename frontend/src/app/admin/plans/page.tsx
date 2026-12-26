@@ -2,31 +2,19 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  Activity,
   Check,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   Clock,
   CreditCard,
-  HardDrive,
-  Infinity as InfinityIcon,
   Layers,
-  MessageSquare,
-  Package,
   Pencil,
   Plus,
   RefreshCw,
-  ShieldCheck,
-  Sparkles,
   Trash2,
   TriangleAlert,
-  Users,
   Zap,
 } from 'lucide-react';
 import { apiGet, apiPost, apiPut } from '@/lib/api';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Modal } from '@/components/ui/modal';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -637,9 +625,6 @@ export default function AdminPlansPage() {
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {plans.map((plan) => {
             const isBase = BASE_PLANS.includes(plan.id);
-            const isFree = plan.id === 'free';
-            const isPremium = plan.id === 'premium';
-            const isEnterprise = plan.id === 'enterprise';
             const isExpanded = !!expandedFeatures[plan.id];
             const features = plan.features || [];
             const displayFeatures = isExpanded ? features : features.slice(0, 5);

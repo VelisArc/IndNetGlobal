@@ -5,15 +5,11 @@ import axios from 'axios';
 import {
   Check,
   Flag,
-  Layers,
   Power,
   RefreshCw,
   RotateCcw,
   Search,
   ShieldAlert,
-  Sparkles,
-  ToggleLeft,
-  ToggleRight,
 } from 'lucide-react';
 import { apiGet, apiPatch, apiPost } from '@/lib/api';
 import { Button } from '@/components/ui/button';

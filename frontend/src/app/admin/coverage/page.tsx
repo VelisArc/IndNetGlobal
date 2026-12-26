@@ -38,7 +38,7 @@ export default function AdminCoveragePage() {
     finally { setLoading(false); }
   }, []);
   useEffect(() => { void load(); }, [load]);
-  const pages = data?.pages || [];
+  const pages = useMemo(() => data?.pages || [], [data?.pages]);
   const routes = pages.flatMap(page => page.routes);
   const missing = routes.filter(route => !route.registered).length;
   const unscoped = routes.filter(route => route.registered && (!route.roles?.length || !route.role_guard)).length;

@@ -145,7 +145,6 @@ export function ShipmentIncidents({
   useEffect(() => {
     if (shipment && initialIncidentId) void openIncident(initialIncidentId);
     // The parent supplies the requested incident only when opening a deep link.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shipment, initialIncidentId]);
 
   async function openIncident(id: string) {

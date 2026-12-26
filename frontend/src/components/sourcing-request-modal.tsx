@@ -15,7 +15,7 @@ import {
   Users,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { apiGet, apiPost } from '@/lib/api';
+import { apiGet } from '@/lib/api';
 import { submitInquiry } from '@/lib/submit-inquiry';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
@@ -152,17 +152,15 @@ export function SourcingRequestModal({
   const productSearchSeq = useRef(0);
   const registrySearchSeq = useRef(0);
 
-  const addresses: any[] = Array.isArray(profile?.addresses) ? profile.addresses : [];
-  const deliveryOptions = useMemo(
-    () =>
-      addresses.map((address) => ({
-        id: address.id,
-        label: `${address.is_primary ? 'Primary / HQ' : address.address_type || 'Branch'} — ${address.city || address.country || 'Location'}`,
-        details: formatAddress(address),
-        raw: address,
-      })),
-    [addresses],
-  );
+  const deliveryOptions = useMemo(() => {
+    const addresses: any[] = Array.isArray(profile?.addresses) ? profile.addresses : [];
+    return addresses.map((address) => ({
+      id: address.id,
+      label: `${address.is_primary ? 'Primary / HQ' : address.address_type || 'Branch'} — ${address.city || address.country || 'Location'}`,
+      details: formatAddress(address),
+      raw: address,
+    }));
+  }, [profile?.addresses]);
 
   const reset = () => {
     setMode(initialMode);

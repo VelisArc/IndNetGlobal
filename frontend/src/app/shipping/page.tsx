@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Globe, Package, Shield, Truck } from 'lucide-react';
+import { Globe, Package, Truck } from 'lucide-react';
 import { PublicFooter } from '@/components/public-footer';
 import { PublicHeader } from '@/components/public-header';
 

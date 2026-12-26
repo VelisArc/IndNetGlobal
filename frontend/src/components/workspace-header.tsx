@@ -121,9 +121,10 @@ export function WorkspaceHeader({ variant = 'workspace' }: { variant?: 'workspac
     setNotifications([]);
     setUnreadCount(0);
     setNotificationsFailed(false);
+    const reqRef = notificationRequest;
     loadNotifications();
     const id = window.setInterval(loadNotifications, 60000);
-    return () => { window.clearInterval(id); notificationRequest.current++; };
+    return () => { window.clearInterval(id); reqRef.current++; };
   }, [loadNotifications]);
 
   // Realtime: open the gateway socket while logged in and refresh the badge

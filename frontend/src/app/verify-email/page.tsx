@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, Suspense } from 'react';
-import { useSearchParams, useRouter } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { CheckCircle, XCircle, Mail } from 'lucide-react';
 import { AuthLayout } from '@/components/auth-layout';
@@ -12,7 +12,6 @@ type Status = 'loading' | 'success' | 'error' | 'no-token';
 
 function VerifyEmailInner() {
   const searchParams = useSearchParams();
-  const router = useRouter();
   const token = searchParams.get('token');
   const [status, setStatus] = useState<Status>(token ? 'loading' : 'no-token');
   const [message, setMessage] = useState('');

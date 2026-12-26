@@ -6,22 +6,10 @@ import {
   Activity,
   AlertTriangle,
   ArrowRight,
-  CheckCircle2,
-  Clock,
   Clock3,
-  Cpu,
-  Database,
-  ExternalLink,
-  HardDrive,
-  Layers,
   Radio,
   RefreshCw,
   Server,
-  ShieldAlert,
-  ShieldCheck,
-  Terminal,
-  XCircle,
-  Zap,
 } from 'lucide-react';
 import { apiGet } from '@/lib/api';
 import { Button } from '@/components/ui/button';
@@ -30,7 +18,6 @@ import {
   AdminPageHeader,
   AdminTableHead,
   AdminTableShell,
-  StatusPill,
 } from '@/components/admin/admin-ui';
 import { Toaster, toast } from 'sonner';
 

@@ -10,7 +10,6 @@ import { Pagination } from '@/components/ui/pagination';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Toaster, toast } from 'sonner';
-import { getFullImageUrl } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth-store';
 import { canManageCustomerTeams } from '@/lib/admin-access';
 import { AdminPageHeader, AdminTableHead, AdminTableShell, StatusPill } from '@/components/admin/admin-ui';

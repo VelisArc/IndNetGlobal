@@ -21,6 +21,11 @@ const { BlueprintItem } = require('../dist/procurement/entities/blueprint-item.e
     service.audit = async () => {};
     const item = await service.addBomItem(org, bp.id, { component_name: 'Steel', quantity: 2, target_cost: 12.34 });
     const otherItem = await service.addBomItem(other, foreign.id, { component_name: 'Other', quantity: 1 });
+    await assert.rejects(service.createBlueprint(org, { id: foreign.id, name: 'Injected' }), BadRequestException);
+    await assert.rejects(service.updateBlueprint(org, foreign.id, { name: 'Injected' }), NotFoundException);
+    await assert.rejects(service.updateBlueprint(org, bp.id, { estimated_cost: -1 }), BadRequestException);
+    const updatedBlueprint = await service.updateBlueprint(org, bp.id, { estimated_cost: 24.68 });
+    assert.equal(Number(updatedBlueprint.estimated_cost), 24.68);
     const edited = await service.updateBomItem(org, item.id, { quantity: 3, target_cost: 15.25 });
     assert.equal(edited.id, item.id);
     assert.equal(edited.quantity, 3);
@@ -28,6 +33,7 @@ const { BlueprintItem } = require('../dist/procurement/entities/blueprint-item.e
     await assert.rejects(service.updateBomItem(org, otherItem.id, { quantity: 9 }), NotFoundException);
     await assert.rejects(service.addBomItem(org, bp.id, { id: otherItem.id, component_name: 'Injected', quantity: 1 }), BadRequestException);
     assert.equal((await service.getBomItem(other, otherItem.id)).quantity, 1);
+    assert.equal((await blueprints.findOneBy({ id: foreign.id })).name, 'Other assembly');
     console.log('PASS BOM item editing: persistence, precision and tenant isolation');
   } finally { await close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

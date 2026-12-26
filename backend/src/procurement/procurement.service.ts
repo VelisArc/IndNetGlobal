@@ -259,15 +259,11 @@ export class ProcurementService {
     dto: CreateBlueprintDto,
     actorId?: string,
   ): Promise<Blueprint> {
-    requireFields(dto, ['name']);
-    const name = requireString(dto.name, 'name', { min: 1, max: 300 });
-    requireNumber(dto.estimated_cost, 'estimated_cost', { min: 0 });
-    optionalDate(dto.target_completion_date, 'target_completion_date');
+    const fields = await this.normalizeBlueprintFields(orgId, dto, true);
     const blueprint = this.blueprintRepo.create({
-      ...dto,
-      name,
+      ...fields,
       organization_id: orgId,
-      status: dto.status || 'draft',
+      status: fields.status || 'draft',
     } as any);
     const saved = (await this.blueprintRepo.save(
       blueprint,
@@ -279,9 +275,54 @@ export class ProcurementService {
       'blueprint.create',
       'blueprint',
       saved.id,
-      dto,
+      { fields: Object.keys(fields) },
     );
     return saved;
+  }
+
+  private async normalizeBlueprintFields(orgId: string, dto: Partial<CreateBlueprintDto>, creating = false) {
+    if (!dto || typeof dto !== 'object' || Array.isArray(dto)) throw new BadRequestException('Invalid blueprint');
+    const allowed = ['name', 'description', 'status', 'product_id', 'target_completion_date', 'estimated_cost',
+      'tags', 'assembly_workflow', 'qc_checkpoints', 'packaging_info', 'organization_id'];
+    if (Object.keys(dto).some(key => !allowed.includes(key))) throw new BadRequestException('Unsupported blueprint fields');
+    if (creating && !dto.name) throw new BadRequestException('name is required');
+    const fields: Record<string, unknown> = {};
+    if ('name' in dto) fields.name = requireString(dto.name, 'name', { required: true, min: 1, max: 300 });
+    if ('description' in dto) fields.description = dto.description == null ? null : requireString(dto.description, 'description', { max: 10000 });
+    if ('status' in dto) fields.status = requireString(dto.status, 'status', { required: true, min: 1, max: 20 });
+    if ('estimated_cost' in dto) {
+      const cost = dto.estimated_cost == null ? null : requireNumber(dto.estimated_cost, 'estimated_cost', { required: true, min: 0, max: 9999999999999.99 });
+      if (cost !== null && Math.abs(cost * 100 - Math.round(cost * 100)) > 0.0001) throw new BadRequestException('estimated_cost must have at most two decimal places');
+      fields.estimated_cost = cost;
+    }
+    if ('target_completion_date' in dto) {
+      optionalDate(dto.target_completion_date, 'target_completion_date');
+      fields.target_completion_date = dto.target_completion_date || null;
+    }
+    if ('product_id' in dto) {
+      if (dto.product_id) {
+        requireUuid(dto.product_id, 'product_id');
+        const product = await this.dataSource.getRepository(Product).findOne({ where: [
+          { id: dto.product_id, organization_id: orgId }, { id: dto.product_id, visibility: 'public' },
+        ] });
+        if (!product) throw new NotFoundException('Product not found');
+      }
+      fields.product_id = dto.product_id || null;
+    }
+    if ('tags' in dto) {
+      if (!Array.isArray(dto.tags) || dto.tags.length > 50) throw new BadRequestException('tags must be an array of at most 50 strings');
+      fields.tags = dto.tags.map(tag => requireString(tag, 'tag', { required: true, min: 1, max: 100 }));
+    }
+    for (const key of ['assembly_workflow', 'qc_checkpoints', 'packaging_info'] as const) {
+      if (!(key in dto)) continue;
+      const value = dto[key];
+      if (value !== null && (typeof value !== 'object' || (key === 'packaging_info' ? Array.isArray(value) : !Array.isArray(value)))) {
+        throw new BadRequestException(`Invalid ${key}`);
+      }
+      if (JSON.stringify(value)?.length > 65536) throw new BadRequestException(`${key} is too large`);
+      fields[key] = value;
+    }
+    return fields;
   }
 
   async listBlueprints(
@@ -319,27 +360,12 @@ export class ProcurementService {
     dto: Partial<CreateBlueprintDto>,
     actorId?: string,
   ): Promise<Blueprint> {
-    const bp = await this.getBlueprint(orgId, id);
-    const allowed: Array<keyof Blueprint> = [
-      'name',
-      'description',
-      'status',
-      'product_id',
-      'target_completion_date',
-      'estimated_cost',
-      'tags',
-      'assembly_workflow',
-      'qc_checkpoints',
-      'packaging_info',
-    ];
-    for (const key of allowed) {
-      if (dto[key] !== undefined) (bp as any)[key] = dto[key];
-    }
-    bp.updated_at = new Date();
-    const saved = await this.blueprintRepo.save(bp);
-
+    await this.assertOwnership(orgId, id);
+    const fields = await this.normalizeBlueprintFields(orgId, dto);
+    if (!Object.keys(fields).length) throw new BadRequestException('Provide blueprint fields to update');
+    await this.blueprintRepo.update({ id, organization_id: orgId }, { ...fields, updated_at: new Date() } as any);
     await this.audit(orgId, actorId, 'blueprint.update', 'blueprint', id);
-    return saved;
+    return this.getBlueprint(orgId, id);
   }
 
   async deleteBlueprint(

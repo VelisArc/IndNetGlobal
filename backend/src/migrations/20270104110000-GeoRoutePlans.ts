@@ -1,6 +1,6 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class GeoRoutePlans20270104100000 implements MigrationInterface {
+export class GeoRoutePlans20270104110000 implements MigrationInterface {
   async up(runner: QueryRunner) {
     if (runner.connection.options.type !== 'postgres') return;
     await runner.query(`CREATE TABLE IF NOT EXISTS geo_route_plans (

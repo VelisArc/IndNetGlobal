@@ -4,7 +4,7 @@ const { randomUUID } = require('node:crypto');
 const { openIsolatedDatabase } = require('./support/isolated-database.cjs');
 const { GeoEntity, GeoListing, GeoRoutePlan, GeoRoutePlanEvent } = require('../dist/geo/entities');
 const { GeoRoutePlanService, optimizeRoute, routeDistance } = require('../dist/geo/geo-route-plan.service');
-const { GeoRoutePlans20270104100000 } = require('../dist/migrations/20270104100000-GeoRoutePlans');
+const { GeoRoutePlans20270104110000 } = require('../dist/migrations/20270104110000-GeoRoutePlans');
 
 (async () => {
   const { db, close } = await openIsolatedDatabase({ prefix: 'geo_routes' });
@@ -14,8 +14,8 @@ const { GeoRoutePlans20270104100000 } = require('../dist/migrations/202701041000
       try {
         await runner.query('DROP TABLE geo_route_plan_events');
         await runner.query('DROP TABLE geo_route_plans');
-        await new GeoRoutePlans20270104100000().up(runner);
-        await new GeoRoutePlans20270104100000().up(runner);
+        await new GeoRoutePlans20270104110000().up(runner);
+        await new GeoRoutePlans20270104110000().up(runner);
       } finally { await runner.release(); }
     }
     const org = randomUUID(), other = randomUUID(), actor = randomUUID();
@@ -63,7 +63,7 @@ const { GeoRoutePlans20270104100000 } = require('../dist/migrations/202701041000
     assert.equal(await db.getRepository(GeoRoutePlanEvent).count(), 3);
     if (db.options.type === 'postgres') {
       const runner = db.createQueryRunner();
-      try { await assert.rejects(new GeoRoutePlans20270104100000().down(runner), /preserve/i); }
+      try { await assert.rejects(new GeoRoutePlans20270104110000().down(runner), /preserve/i); }
       finally { await runner.release(); }
     }
     console.log('Geo route plan integration passed');

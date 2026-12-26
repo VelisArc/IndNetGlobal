@@ -38,7 +38,7 @@ Preview, create and update accept `origin` with numeric `lat` and `lng`,
 `name`. Create requires `client_request_id`, a UUID. Update and archive require
 `version`. A stale version returns a conflict and the client must reload.
 
-Apply `GeoRoutePlans20270104100000` before deploying the API. The migration is
+Apply `GeoRoutePlans20270104110000` before deploying the API. The migration is
 additive and refuses rollback while saved plans exist. The integration test
 covers workspace isolation, invalid stops, route ordering, idempotency, version
 conflicts and archival on SQLite and PostgreSQL in CI.

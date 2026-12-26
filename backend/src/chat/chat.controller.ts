@@ -63,8 +63,8 @@ export class ChatController {
   // ============================================================
 
   @Get('conversations')
-  async getConversations(@Req() req: any, @Query('type') type?: string) {
-    return this.chatService.getUserConversations(req.user.id, type);
+  async getConversations(@Req() req: any, @Query('type') type?: string, @Query('archived') archived?: string) {
+    return this.chatService.getUserConversations(req.user.id, type, archived === 'true');
   }
 
   @Get('conversations/:id')
@@ -561,6 +561,11 @@ export class ChatController {
     @Req() req: any,
   ) {
     return this.chatService.pinConversation(id, req.user.id);
+  }
+
+  @Delete('conversations/:id/pin')
+  async unpinConversation(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
+    return this.chatService.unpinConversation(id, req.user.id);
   }
 
   @Post('conversations/:id/mute')

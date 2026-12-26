@@ -149,6 +149,21 @@ export class PaymentGatewayController {
       requireString(orderId, 'orderId', { max: 100, required: true }));
   }
 
+  @Get('refund-reviews')
+  @Roles(...PLATFORM_REFUND_ROLES)
+  listRefundReviews(@Query('status') status: string | undefined, @Query('page') page: string | undefined,
+    @Query('limit') limit: string | undefined, @Req() req: any) {
+    this.assertPlatformKey(req);
+    return this.gatewayService.listRefundReviews(status ?? 'open', Number(page ?? 1), Number(limit ?? 50));
+  }
+
+  @Post('refund-reviews/:id/review')
+  @Roles(...PLATFORM_REFUND_ROLES)
+  reviewRefundEvent(@Param('id', ParseUUIDPipe) id: string, @Body() body: { evidence: string }, @Req() req: any) {
+    this.assertPlatformKey(req);
+    return this.gatewayService.reviewRefundEvent(id, req.user.id, req.user.organization_id, body?.evidence);
+  }
+
   @Post('orders/:orderId/refunds/:refundId/reconcile')
   @Roles(...PLATFORM_REFUND_ROLES)
   reconcileRefund(@Param('orderId') orderId: string, @Param('refundId', ParseUUIDPipe) refundId: string,

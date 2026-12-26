@@ -6,7 +6,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { MoreThan, Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import * as nodemailer from 'nodemailer';
 import { createHash, randomUUID } from 'crypto';
 import { Notification } from '../entities/notification.entity';
@@ -42,6 +42,23 @@ type DeliveryEntry = {
   error?: string | null;
   metadata?: Record<string, any> | null;
 };
+
+export interface WorkspaceNotification {
+  type: string;
+  title: string;
+  body: string;
+  priority?: string;
+  metadata?: Record<string, any>;
+}
+
+export interface StagedNotifications {
+  organizationId: string;
+  rows: Notification[];
+  queued: number;
+  title: string;
+  type: string;
+  deliveries: DeliveryEntry[];
+}
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -1177,71 +1194,86 @@ export class NotificationService {
   // Real-time notification broadcaster
   // ============================================================
 
-  async broadcast(
+  /** Persist delivery work with the business transaction. Publish sockets only after commit. */
+  async stageWorkspaceNotification(
+    manager: EntityManager,
     orgId: string,
-    notification: {
-      type: string;
-      title: string;
-      body: string;
-      priority?: string;
-      metadata?: any;
-    },
-  ): Promise<{ sent: number; queued: number }> {
+    notification: WorkspaceNotification,
+    audience: { userId?: string; roles?: string[]; excludeUserId?: string } = {},
+  ): Promise<StagedNotifications> {
     if (!orgId || !/^[a-z][a-z0-9_]{0,99}$/.test(notification.type || '') ||
         !notification.title || !notification.body) {
       throw new BadRequestException('A workspace, notification type, title and body are required');
     }
     const eventId = randomUUID();
-    const title = String(notification.title).replace(/[\r\n]+/g, ' ').slice(0, 300);
-    const body = String(notification.body).slice(0, 10000);
-    const queuedEntries: DeliveryEntry[] = [];
-    const saved = await this.notificationRepo.manager.transaction(async (manager) => {
-      const notifications = manager.getRepository(Notification);
-      const jobs = manager.getRepository(NotificationDeliveryJob);
-      const users = manager.getRepository(User);
-      const savedRows: Notification[] = [];
-      let after: string | undefined;
-      while (true) {
-        const page = await users.find({
-          where: { organization_id: orgId, status: 'active', ...(after ? { id: MoreThan(after) } : {}) },
-          select: ['id', 'email', 'email_verified', 'preferences'],
-          order: { id: 'ASC' }, take: 250,
-        });
-        if (!page.length) break;
-        const inApp: Notification[] = [];
-        const emailJobs: NotificationDeliveryJob[] = [];
-        for (const user of page) {
-          const channels = workspaceNotificationChannels(user.preferences, notification.type);
-          if (channels.inApp) inApp.push(notifications.create({
-            user_id: user.id, type: notification.type, title, body,
-            priority: notification.priority || 'normal', action_data: notification.metadata,
+    const title = notification.title.replace(/[\r\n]+/g, ' ').slice(0, 300);
+    const body = notification.body.slice(0, 10000);
+    const notifications = manager.getRepository(Notification);
+    const jobs = manager.getRepository(NotificationDeliveryJob);
+    const users = manager.getRepository(User);
+    const staged: StagedNotifications = { organizationId: orgId, rows: [], queued: 0, title, type: notification.type, deliveries: [] };
+    if (audience.roles && !audience.roles.length) return staged;
+    let after: string | undefined;
+    while (true) {
+      const query = users.createQueryBuilder('u')
+        .select(['u.id', 'u.email', 'u.email_verified', 'u.preferences'])
+        .where('u.organization_id = :orgId AND u.status = :status', { orgId, status: 'active' })
+        .orderBy('u.id', 'ASC').take(250);
+      if (audience.userId) query.andWhere('u.id = :userId', { userId: audience.userId });
+      if (audience.excludeUserId) query.andWhere('u.id <> :excluded', { excluded: audience.excludeUserId });
+      if (audience.roles) query.andWhere('u.role IN (:...roles)', { roles: audience.roles });
+      if (after) query.andWhere('u.id > :after', { after });
+      const page = await query.getMany();
+      if (!page.length) break;
+      const inApp: Notification[] = [];
+      const emailJobs: NotificationDeliveryJob[] = [];
+      for (const user of page) {
+        const channels = workspaceNotificationChannels(user.preferences, notification.type);
+        if (channels.inApp) inApp.push(notifications.create({
+          user_id: user.id, type: notification.type, title, body,
+          priority: notification.priority || 'normal', action_data: notification.metadata,
+        }));
+        if (channels.email && user.email_verified && user.email) {
+          emailJobs.push(jobs.create({
+            event_id: eventId, recipient_user_id: user.id, recipient_org_id: orgId,
+            recipient_fingerprint: createHash('sha256').update(user.email.trim().toLowerCase()).digest('hex'),
+            channel: 'email', status: 'pending', notification_type: notification.type,
+            subject: title, body, attempts: 0, available_at: new Date(),
           }));
-          if (channels.email && user.email_verified && user.email) {
-            emailJobs.push(jobs.create({
-              event_id: eventId, recipient_user_id: user.id, recipient_org_id: orgId,
-              recipient_fingerprint: createHash('sha256').update(user.email.trim().toLowerCase()).digest('hex'),
-              channel: 'email', status: 'pending', notification_type: notification.type,
-              subject: title, body, attempts: 0, available_at: new Date(),
-            }));
-            queuedEntries.push({ channel: 'email', status: 'queued', recipient_user_id: user.id,
-              recipient_org_id: orgId, notification_type: notification.type, subject: title, provider: 'queue' });
-          }
+          staged.deliveries.push({ channel: 'email', status: 'queued', recipient_user_id: user.id,
+            recipient_org_id: orgId, notification_type: notification.type, subject: title, provider: 'queue' });
         }
-        if (inApp.length) savedRows.push(...await notifications.save(inApp, { chunk: 100 }));
-        if (emailJobs.length) await jobs.save(emailJobs, { chunk: 100 });
-        after = page[page.length - 1].id;
-        if (page.length < 250) break;
       }
-      return savedRows;
-    });
-    saved.forEach((row) => this.emitToRecipient(row));
-    await this.recordDeliveries([
-      ...saved.map((row): DeliveryEntry => ({ channel: 'in_app', status: 'sent',
-        recipient_user_id: row.user_id, recipient_org_id: orgId,
-        notification_type: row.type, subject: row.title, provider: 'in_app' })),
-      ...queuedEntries,
-    ]);
-    return { sent: saved.length, queued: queuedEntries.length };
+      if (inApp.length) staged.rows.push(...await notifications.save(inApp, { chunk: 100 }));
+      if (emailJobs.length) await jobs.save(emailJobs, { chunk: 100 });
+      staged.queued += emailJobs.length;
+      after = page[page.length - 1].id;
+      if (page.length < 250) break;
+    }
+    return staged;
+  }
+
+  /** Best-effort socket delivery and delivery history after the transaction succeeds. */
+  async publishStaged(staged: StagedNotifications[]): Promise<void> {
+    for (const batch of staged) {
+      batch.rows.forEach(row => this.emitToRecipient(row));
+      await this.recordDeliveries([
+        ...batch.rows.map((row): DeliveryEntry => ({ channel: 'in_app', status: 'sent',
+          recipient_user_id: row.user_id, recipient_org_id: batch.organizationId,
+          notification_type: row.type, subject: row.title, provider: 'in_app' })),
+        ...batch.deliveries,
+      ]);
+    }
+  }
+
+  async broadcast(
+    orgId: string,
+    notification: WorkspaceNotification,
+  ): Promise<{ sent: number; queued: number }> {
+    const staged = await this.notificationRepo.manager.transaction(manager =>
+      this.stageWorkspaceNotification(manager, orgId, notification));
+    await this.publishStaged([staged]);
+    return { sent: staged.rows.length, queued: staged.queued };
   }
 
   // ============================================================

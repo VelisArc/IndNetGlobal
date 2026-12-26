@@ -40,6 +40,7 @@ export type MarketplacePaymentStatus =
 @Index(['seller_org_id', 'created_at'])
 @Index(['buyer_user_id'])
 @Index(['status'])
+@Index('UQ_marketplace_order_request', ['buyer_org_id', 'client_request_id'], { unique: true })
 export class MarketplaceOrder {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -49,6 +50,12 @@ export class MarketplaceOrder {
 
   @Column()
   buyer_org_id: string;
+
+  @Column({ length: 36, nullable: true })
+  client_request_id: string | null;
+
+  @Column({ length: 64, nullable: true, select: false })
+  request_fingerprint: string | null;
 
   @Column()
   buyer_user_id: string;

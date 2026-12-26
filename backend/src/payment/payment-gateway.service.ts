@@ -4,6 +4,7 @@ import {
   BadRequestException,
   NotFoundException,
   ServiceUnavailableException,
+  ConflictException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, Repository } from 'typeorm';
@@ -13,6 +14,7 @@ import { AuditService } from '../audit/audit.service';
 import { GatewayOrderEntity } from './entities';
 import { GatewayRefund } from './entities/gateway-refund.entity';
 import { GatewayRefundLedger } from './gateway-refund-ledger';
+import { GatewayRefundReviewStore, VerifiedRefundEvent } from './gateway-refund-review-store';
 import { resolvePayUCallbackUrl } from '../utils/frontend-url.util';
 
 export interface PaymentProvider {
@@ -65,6 +67,7 @@ export class PaymentGatewayService {
   private readonly providers: Map<string, PaymentProvider> = new Map();
   private razorpayClient?: Razorpay;
   private readonly refundLedger: GatewayRefundLedger;
+  private readonly refundReviews: GatewayRefundReviewStore;
 
   constructor(
     @InjectRepository(GatewayOrderEntity)
@@ -72,6 +75,7 @@ export class PaymentGatewayService {
     private readonly auditService: AuditService,
   ) {
     this.refundLedger = new GatewayRefundLedger(this.gatewayOrderRepo.manager);
+    this.refundReviews = new GatewayRefundReviewStore(this.gatewayOrderRepo.manager);
     if (process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET) {
       this.razorpayClient = new Razorpay({
         key_id: process.env.RAZORPAY_KEY_ID,
@@ -934,11 +938,33 @@ export class PaymentGatewayService {
     const localId = typeof refund.notes?.refund_id === 'string' &&
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(refund.notes.refund_id)
       ? refund.notes.refund_id : undefined;
-    return this.refundLedger.settleRazorpay({ orderId: payment.order_id, paymentId: refund.payment_id,
-      refundId: refund.id, localId, amount: refund.amount, currency: refund.currency, status },
-      (manager, org, id) => this.auditService.log({ organization_id: org, action: 'payment.gateway.refund_settled',
-        resource_type: 'gateway_refund', resource_id: id,
-        metadata: { provider: 'razorpay', provider_refund_id: refund.id, status } }, manager));
+    const event: VerifiedRefundEvent = { orderId: payment.order_id, paymentId: refund.payment_id,
+      refundId: refund.id, localId, amount: refund.amount, currency: refund.currency, status };
+    try {
+      const result = await this.refundLedger.settleRazorpay(event,
+        (manager, org, id) => this.auditService.log({ organization_id: org, action: 'payment.gateway.refund_settled',
+          resource_type: 'gateway_refund', resource_id: id,
+          metadata: { provider: 'razorpay', provider_refund_id: refund.id, status } }, manager));
+      if (!result.matched) await this.refundReviews.record(event, 'unmatched');
+      return result;
+    } catch (error) {
+      if (!(error instanceof ConflictException)) throw error;
+      await this.refundReviews.record(event, 'conflict');
+      return { matched: false, changed: false };
+    }
+  }
+
+  listRefundReviews(status: string, page: number, limit: number) {
+    return this.refundReviews.list(status, page, limit);
+  }
+
+  reviewRefundEvent(id: string, actor: string, actorOrg: string, evidence: string) {
+    if (!actorOrg) throw new BadRequestException('Reviewer workspace required');
+    return this.refundReviews.review(id, actor, evidence, manager => this.auditService.log({
+      organization_id: actorOrg, actor_user_id: actor, action: 'payment.gateway.refund_event_reviewed',
+      resource_type: 'gateway_refund_review', resource_id: id,
+      metadata: { evidence: evidence.trim() },
+    }, manager));
   }
 
   async reconcileGatewayRefund(org: string, orderId: string, refundId: string,

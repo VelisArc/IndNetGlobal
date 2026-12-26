@@ -296,6 +296,7 @@ export class ChatService {
   async getUserConversations(
     userId: string,
     type?: string,
+    archived = false,
   ): Promise<ConversationParticipant[]> {
     const where: any = { user_id: userId, is_active: true };
     if (type) where.conversation = { type };
@@ -308,7 +309,7 @@ export class ChatService {
     // Archived threads are hidden for this member only; pinned threads sort
     // first. Both flags live on the participant row.
     const visibleMemberships = memberships
-      .filter((membership) => !membership.is_archived)
+      .filter((membership) => Boolean(membership.is_archived) === archived)
       .sort((a, b) => {
         const pinned =
           Number(Boolean(b.is_pinned)) - Number(Boolean(a.is_pinned));
@@ -1337,6 +1338,12 @@ export class ChatService {
       await this.conversationRepo.update(id, { mute_until: muteUntil });
     }
     return { muted: durationMinutes > 0, mute_until: muteUntil };
+  }
+
+  async unpinConversation(id: string, userId: string): Promise<any> {
+    await this.assertParticipant(id, userId);
+    await this.participantRepo.update({ conversation_id: id, user_id: userId }, { is_pinned: false });
+    return this.getConversation(id, userId);
   }
 
   async leaveConversation(

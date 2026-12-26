@@ -65,9 +65,23 @@ const { GatewayRefundLedger20261227110000 } = require('../dist/migrations/202612
         currency: 'INR', status: 'processed', notes: { refund_id: web.gateway.refund_id } } },
       payment: { entity: { id: 'pay_order_webhook', order_id: 'order_webhook', captured: true } },
     } };
-    await assert.rejects(service.handleVerifiedRazorpayRefund({ ...notification, payload: {
+    const conflicting = { ...notification, payload: {
       ...notification.payload, refund: { entity: { ...notification.payload.refund.entity, amount: 2501 } },
-    } }));
+    } };
+    assert.equal((await service.handleVerifiedRazorpayRefund(conflicting)).matched, false);
+    await service.handleVerifiedRazorpayRefund(conflicting);
+    const unmatched = { ...notification, payload: { ...notification.payload,
+      payment: { entity: { ...notification.payload.payment.entity, order_id: 'order_unknown' } } } };
+    await service.handleVerifiedRazorpayRefund(unmatched);
+    const reviews = await service.listRefundReviews('open', 1, 50);
+    assert.equal(reviews.total, 2);
+    assert.deepEqual(reviews.items.map(r => r.reason).sort(), ['conflict', 'unmatched']);
+    const reviewId = reviews.items[0].id;
+    await assert.rejects(service.reviewRefundEvent(reviewId, 'finance', org, ' '));
+    await service.reviewRefundEvent(reviewId, 'finance', org, 'Provider statement investigated');
+    await assert.rejects(service.reviewRefundEvent(reviewId, 'finance', org, 'Second investigation'));
+    await service.handleVerifiedRazorpayRefund(conflicting);
+    assert.equal((await service.listRefundReviews('reviewed', 1, 50)).total, 1);
     assert.equal((await service.handleVerifiedRazorpayRefund(notification)).changed, true);
     assert.equal((await service.handleVerifiedRazorpayRefund(notification)).changed, false);
     assert.equal((await txns.findOneByOrFail({ id: web.refund.id })).status, 'completed');

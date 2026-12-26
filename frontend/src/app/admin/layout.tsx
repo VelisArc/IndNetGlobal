@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuthStore } from '@/stores/auth-store';
 import { apiGet } from '@/lib/api';
@@ -24,7 +24,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const { user, hasHydrated, isAuthenticated, isLoading, loadUser, updateUser } = useAuthStore();
   const [profile, setProfile] = useState<any>(null);
   const [ready, setReady] = useState(false);
-  const fetchedFor = useRef<string | null>(null);
 
   useEffect(() => {
     loadUser();
@@ -41,9 +40,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       router.replace('/login');
       return;
     }
-    if (!user?.id || fetchedFor.current === user.id) return;
-
-    fetchedFor.current = user.id;
+    if (!user?.id) return;
+    setReady(false);
     let alive = true;
     apiGet<any>('/private/iam/users/me')
       .then((me) => {
@@ -85,7 +83,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     }
   }, [hasHydrated, ready, effective, pathname, router]);
 
-  if (!hasHydrated || isLoading || (isAuthenticated && !ready)) {
+  if (!hasHydrated || isLoading || (isAuthenticated && (!ready || profile?.id !== user?.id))) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-white">
         <LoadingIndicator />
@@ -96,7 +94,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   if (
     !isAuthenticated ||
     !effective ||
-    !ADMIN_ROLE_PATHS[effective.role]
+    !ADMIN_ROLE_PATHS[effective.role] ||
+    !canAccessAdminPath(effective.role, pathname)
   ) {
     return null;
   }

@@ -8,6 +8,7 @@ import { downloadAdminCsv, fetchAdminPage } from '@/lib/admin-csv';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { GatewayRefundHistory } from '@/components/admin/gateway-refund-history';
+import { GatewayRefundReviews } from '@/components/admin/gateway-refund-reviews';
 import { Pagination } from '@/components/ui/pagination';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -75,6 +76,7 @@ export default function AdminPaymentsPage() {
   const [refundRequestId, setRefundRequestId] = useState('');
   const [hasRefundDraft, setHasRefundDraft] = useState(false);
   const [historyTarget, setHistoryTarget] = useState<AdminPayment | null>(null);
+  const [reviewsOpen, setReviewsOpen] = useState(false);
 
   const openRefund = (row: AdminPayment) => {
     let pending: { request_id: string; amount: string; reason: string } | null = null;
@@ -187,6 +189,7 @@ export default function AdminPaymentsPage() {
         title="Payments Monitoring"
         description={`${total.toLocaleString('en-IN')} transactions across the platform — every company drill-through links to its full dossier.`}
         action={<div className="flex gap-2">
+          {canRefund && <Button size="sm" variant="outline" className="!rounded-none" onClick={() => setReviewsOpen(true)}>Refund reviews</Button>}
           <Button size="sm" variant="outline" className="!rounded-none" onClick={() => void exportPayments()} disabled={exporting}>
             <Download className="mr-1 h-3.5 w-3.5" /> {exporting ? 'Exporting…' : 'Export CSV'}
           </Button>
@@ -398,6 +401,7 @@ export default function AdminPaymentsPage() {
       </Modal>
       <GatewayRefundHistory paymentId={historyTarget?.id || null} canReconcile={canRefund}
         onClose={() => setHistoryTarget(null)} onChanged={() => setRefreshKey(key => key + 1)} />
+      <GatewayRefundReviews open={reviewsOpen} onClose={() => setReviewsOpen(false)} />
     </div>
   );
 }

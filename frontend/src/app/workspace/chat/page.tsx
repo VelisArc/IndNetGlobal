@@ -21,6 +21,9 @@ import {
   FileText,
   Loader2,
   SmilePlus,
+  Pin,
+  Search as ThreadSearch,
+  FolderOpen,
 } from 'lucide-react';
 import api, {
   apiDelete,
@@ -39,6 +42,8 @@ import { Toaster, toast } from 'sonner';
 import { formatTime, formatDate } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth-store';
 import { EntityKindBadge } from '@/components/entity-kind-badge';
+import { ChatThreadTools } from '@/components/chat-thread-tools';
+import { ChatMessageActions } from '@/components/chat-message-actions';
 import {
   displayEntityName,
   organizationKind,
@@ -151,6 +156,7 @@ function ChatImage({
 }) {
   const [src, setSrc] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!messageId) return;
@@ -163,7 +169,9 @@ function ChatImage({
       )
       .then((response) => {
         if (cancelled) return;
-        objectUrl = URL.createObjectURL(new Blob([response.data]));
+        const blob = response.data instanceof Blob
+          ? response.data : new Blob([response.data], { type: response.headers['content-type'] || 'image/png' });
+        objectUrl = URL.createObjectURL(blob);
         setSrc(objectUrl);
       })
       .catch(() => {
@@ -173,12 +181,14 @@ function ChatImage({
       cancelled = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [messageId, index]);
+  }, [messageId, index, attempt]);
 
   if (!messageId || failed) {
     return (
-      <div className="flex h-24 w-40 items-center justify-center rounded-md border border-black/5 bg-black/5 text-[10px] opacity-60">
-        Image unavailable
+      <div className="flex min-w-40 flex-col gap-1 rounded-lg border border-slate-300 bg-slate-100 p-3 text-xs text-slate-700">
+        <span className="max-w-52 truncate">{label}</span>
+        <span>Image unavailable</span>
+        {messageId && <button type="button" className="self-start font-medium text-sky-700 underline" onClick={() => { setFailed(false); setAttempt(n => n + 1); }}>Retry preview</button>}
       </div>
     );
   }
@@ -246,8 +256,9 @@ function MessageAttachments({
       {list.map((attachment, index) => {
         const url = resolveAssetUrl(attachmentUrl(attachment));
         if (!url) return null;
-        const isImage = String(attachmentMime(attachment)).startsWith('image/');
         const label = attachmentName(attachment);
+        const isImage = String(attachmentMime(attachment)).startsWith('image/') ||
+          (!attachmentMime(attachment) && /\.(png|jpe?g|webp|gif)$/i.test(label));
 
         if (isImage) {
           return (
@@ -421,8 +432,39 @@ export default function ChatPage() {
 
   // Redesigned messenger UI state
   const [listTab, setListTab] = useState<'chats' | 'contacts'>('chats');
+  const [inboxFilter, setInboxFilter] = useState<'all' | 'unread' | 'pinned' | 'archived'>('all');
+  const archivedRef = useRef(false);
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
+  const [toolTab, setToolTab] = useState<'search' | 'pins' | 'files' | null>(null);
+  const [pinnedIds, setPinnedIds] = useState<string[]>([]);
+  const [pinRevision, setPinRevision] = useState(0);
+  const [historyPage, setHistoryPage] = useState(1);
+  const [hasOlder, setHasOlder] = useState(false);
+  const [historyBusy, setHistoryBusy] = useState(false);
+  const [jumpTarget, setJumpTarget] = useState<string | null>(null);
+  const historyBusyRef = useRef(false);
+  useEffect(() => {
+    const id = selected?.id;
+    let live = true;
+    setPinnedIds([]);
+    if (id) apiGet<{ message_id: string }[]>(`/private/chat/conversations/${id}/pinned-messages`)
+      .then(rows => { if (live) setPinnedIds(rows.map(row => row.message_id)); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [selected?.id, pinRevision]);
+  useEffect(() => {
+    setToolTab(null); setShowDetails(false); setHistoryPage(1); setHasOlder(false);
+    setJumpTarget(null); setHistoryBusy(false); historyBusyRef.current = false;
+  }, [selected?.id]);
+  useEffect(() => {
+    if (!jumpTarget) return;
+    const frame = requestAnimationFrame(() => {
+      document.getElementById('chat-message-' + jumpTarget)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setJumpTarget(null);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [jumpTarget, messages]);
   const [atBottom, setAtBottom] = useState(true);
   const readSent = useRef(new Map<string, string>());
   useEffect(() => {
@@ -507,6 +549,67 @@ export default function ChatPage() {
     messagesEndRef.current?.scrollIntoView({ behavior });
   };
 
+  const loadOlder = async () => {
+    if (!selected?.id || historyBusyRef.current || !hasOlder) return;
+    const id = selected.id, page = historyPage + 1;
+    historyBusyRef.current = true; setHistoryBusy(true);
+    try {
+      const rows = await apiGet<any[]>(`/private/chat/conversations/${id}/messages`, { page, limit: 50 });
+      if (selectedIdRef.current !== id) return;
+      const first = messages[0]?.id;
+      setAtBottom(false);
+      setMessages(current => {
+        const known = new Set(current.map(m => m.id));
+        return [...rows.filter(m => !known.has(m.id) && !isLegacyCiphertext(m.content)).reverse(), ...current];
+      });
+      setHistoryPage(page); setHasOlder(rows.length === 50);
+      if (first) requestAnimationFrame(() => requestAnimationFrame(() =>
+        document.getElementById('chat-message-' + first)?.scrollIntoView({ block: 'start' })));
+    } catch (e) { toast.error(apiErrorMessage(e, 'Could not load older messages')); }
+    finally { historyBusyRef.current = false; setHistoryBusy(false); }
+  };
+
+  const jumpToMessage = async (messageId: string) => {
+    if (!selected?.id || historyBusyRef.current) return;
+    const id = selected.id;
+    if (messages.some(m => m.id === messageId)) {
+      setAtBottom(false); setJumpTarget(messageId); return;
+    }
+    historyBusyRef.current = true; setHistoryBusy(true);
+    let page = historyPage;
+    const collected: any[] = [];
+    try {
+      let more = hasOlder;
+      while (more && page < 100) {
+        const rows = await apiGet<any[]>(`/private/chat/conversations/${id}/messages`, { page: ++page, limit: 50 });
+        if (selectedIdRef.current !== id) return;
+        collected.push(...rows); more = rows.length === 50;
+        if (rows.some(m => m.id === messageId)) break;
+      }
+      setAtBottom(false);
+      setMessages(current => {
+        const unique = new Map([...collected, ...current].filter(m => !isLegacyCiphertext(m.content)).map(m => [m.id, m]));
+        return [...unique.values()].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime() || a.id.localeCompare(b.id));
+      });
+      setHistoryPage(page); setHasOlder(more);
+      if (collected.some(m => m.id === messageId && !isLegacyCiphertext(m.content))) setJumpTarget(messageId);
+      else toast.info('Message is unavailable in the loaded history');
+    } catch (e) { toast.error(apiErrorMessage(e, 'Could not open message')); }
+    finally { historyBusyRef.current = false; setHistoryBusy(false); }
+  };
+
+  const downloadChatFile = async (messageId: string, index: number, name: string) => {
+    try {
+      const response = await api.get(`/private/chat/messages/${messageId}/attachments/${index}/download`, { responseType: 'blob' });
+      const url = URL.createObjectURL(response.data instanceof Blob ? response.data : new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url; link.download = name; document.body.appendChild(link); link.click(); link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) { toast.error(apiErrorMessage(e, 'Download failed')); }
+  };
+  const threadFiles = useMemo(() => messages.flatMap(m => m.is_deleted ? [] :
+    parseAttachments(m.attachments).map((file, index) => ({ messageId: m.id, index, name: attachmentName(file) }))), [messages]);
+
   // Resolve Full Name from user cache
   const getUserFullName = (userId: string) => {
     const u = userCache[userId];
@@ -537,9 +640,11 @@ export default function ChatPage() {
   // Load conversations and contacts
   const loadConversations = async (silent = false) => {
     if (!silent) setLoading(true);
+    const archived = archivedRef.current;
     try {
       // 1. Get participant list
-      const participantsList = await apiGet<any[]>('/private/chat/conversations');
+      const participantsList = await apiGet<any[]>('/private/chat/conversations', archived ? { archived: 'true' } : undefined);
+      if (archived !== archivedRef.current) return;
       const formattedConvs: any[] = [];
 
       // 2. The API returns sidebar details, latest message and safe participant
@@ -548,6 +653,10 @@ export default function ChatPage() {
         if (p.conversation) {
           try {
             const fullConv = p.conversation;
+            fullConv.unread_count = p.unread_count ?? fullConv.unread_count ?? 0;
+            fullConv.is_pinned = Boolean(p.is_pinned);
+            fullConv.is_muted = Boolean(p.is_muted);
+            fullConv.is_archived = Boolean(p.is_archived);
 
             if (fullConv.last_message) {
               const last = fullConv.last_message;
@@ -582,6 +691,10 @@ export default function ChatPage() {
       // 3. Get unread count
       const unreadData = await apiGet<any>('/private/chat/unread');
       setUnreadCount(unreadData?.total ?? unreadData?.unread_count ?? 0);
+      if (Array.isArray(unreadData?.conversations)) {
+        const counts = new Map<string, number>(unreadData.conversations.map((row: any) => [row.conversation_id, Number(row.unread_count) || 0]));
+        setConversations(current => current.map(c => ({ ...c, unread_count: counts.get(c.id) || 0 })));
+      }
 
     } catch (err) {
       logger.error('Failed to load SCM conversations', err);
@@ -591,6 +704,37 @@ export default function ChatPage() {
   };
 
   const loadConversationsSilent = () => loadConversations(true);
+  const changeInboxFilter = (filter: typeof inboxFilter) => {
+    const archived = filter === 'archived';
+    setInboxFilter(filter);
+    if (archived !== archivedRef.current) {
+      archivedRef.current = archived;
+      setSelected(null); setMobileChatOpen(false);
+      void loadConversations();
+    }
+  };
+  const updateConversationSetting = async (action: 'pin' | 'mute' | 'archive') => {
+    if (!selected?.id) return;
+    const id = selected.id;
+    try {
+      const base = `/private/chat/conversations/${id}`;
+      if (action === 'archive') {
+        await apiPost(base + (selected.is_archived ? '/unarchive' : '/archive'));
+        setSelected(null); setShowDetails(false); setMobileChatOpen(false);
+        void loadConversations(true);
+        toast.success(selected.is_archived ? 'Conversation restored' : 'Conversation archived');
+      } else {
+        const patch = action === 'pin' ? { is_pinned: !selected.is_pinned } : { is_muted: !selected.is_muted };
+        if (action === 'pin') {
+          if (selected.is_pinned) await apiDelete(base + '/pin');
+          else await apiPost(base + '/pin');
+        } else await apiPost(base + '/mute', { duration_minutes: selected.is_muted ? 0 : 60 });
+        setSelected((current: any) => current?.id === id ? { ...current, ...patch } : current);
+        setConversations(current => current.map(c => c.id === id ? { ...c, ...patch } : c));
+        toast.success(action === 'pin' ? (patch.is_pinned ? 'Conversation pinned' : 'Conversation unpinned') : (patch.is_muted ? 'Muted for one hour' : 'Notifications unmuted'));
+      }
+    } catch (e) { toast.error(apiErrorMessage(e, 'Could not update conversation')); }
+  };
 
   // Fetch SCM Sourcing contacts (accepted partner organizations and their employees)
   const fetchSourcingContacts = async () => {
@@ -654,6 +798,7 @@ export default function ChatPage() {
         .then(async (data) => {
           if (selectedIdRef.current !== selected.id) return;
           const rawMessages = Array.isArray(data) ? data.reverse() : [];
+          setHasOlder(rawMessages.length === 50);
           setMessages(rawMessages.filter((msg: any) => !isLegacyCiphertext(msg.content)));
 
 
@@ -664,7 +809,7 @@ export default function ChatPage() {
     } else {
       setMessages([]);
     }
-  }, [selected]);
+  }, [selected?.id]);
 
   // A freshly opened thread always starts at the latest message.
   useEffect(() => {
@@ -1102,6 +1247,8 @@ export default function ChatPage() {
   // Filter active chats by query
   const filteredConversations = useMemo(() => {
     return conversations.filter(c => {
+      if (inboxFilter === 'unread' && !Number(c.unread_count || 0)) return false;
+      if (inboxFilter === 'pinned' && !c.is_pinned) return false;
       const title = c.name || c.subject || '';
       const matchesName = title.toLowerCase().includes(searchQuery.toLowerCase());
 
@@ -1117,7 +1264,7 @@ export default function ChatPage() {
 
       return matchesName || matchesParticipant;
     });
-  }, [conversations, searchQuery, userCache, user]);
+  }, [conversations, searchQuery, userCache, user, inboxFilter]);
 
   // Filter connected partner organisations and their published contacts
   const filteredPartners = useMemo(() => {
@@ -1140,17 +1287,14 @@ export default function ChatPage() {
 
   // Resolve DM chat title
   const getConversationTitle = (conv: any) => {
-    if (conv.name) return conv.name;
-    if (conv.subject) return conv.subject;
-
     if (conv.type === 'direct' && conv.participants) {
       const otherParticipant = conv.participants.find((p: any) => p.user_id !== user?.id);
       if (otherParticipant) {
-        return getUserFullName(otherParticipant.user_id);
+        const name = getUserFullName(otherParticipant.user_id);
+        if (name !== 'Loading...') return name;
       }
     }
-
-    return `Direct Chat (${conv.id?.slice(0, 8)})`;
+    return conv.name || conv.subject || (conv.type === 'direct' ? 'Direct conversation' : 'Group conversation');
   };
 
   // Date Divider group computation
@@ -1170,12 +1314,12 @@ export default function ChatPage() {
   }, [messages]);
 
   return (
-    <div className="fixed inset-x-0 bottom-0 top-12 z-10 flex overflow-hidden bg-white md:static md:z-auto md:h-full md:min-h-0 [font-family:var(--font-inter),ui-sans-serif,system-ui,sans-serif] [&_svg]:[stroke-width:1.6]">
+    <div className="chat-workspace fixed inset-x-0 bottom-0 top-12 z-10 flex overflow-hidden bg-white md:static md:z-auto md:h-full md:min-h-0 [font-family:var(--font-inter),ui-sans-serif,system-ui,sans-serif] [&_svg]:[stroke-width:1.6]">
       <Toaster position="top-right" />
 
       {/* ================= CONVERSATION LIST ================= */}
       <aside
-        className={`${mobileChatOpen && selected ? 'hidden md:flex' : 'flex'} min-h-0 w-full md:w-[340px] shrink-0 flex-col border-r border-slate-200 bg-white`}
+        className={`chat-sidebar ${mobileChatOpen && selected ? 'hidden md:flex' : 'flex'} min-h-0 w-full md:w-[310px] shrink-0 flex-col border-r border-slate-200 bg-white`}
       >
         <div className="flex items-center justify-between gap-3 px-4 pb-3 pt-4">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -1184,14 +1328,16 @@ export default function ChatPage() {
             </div>
             <div className="min-w-0">
               <h1 className="truncate [font-family:var(--font-outfit)] text-[16px] font-medium tracking-tight text-slate-900">
-                SCM Messenger
+                Workspace Chat
               </h1>
               <p className="mt-0.5 flex items-center gap-1 truncate text-[10.5px] font-normal text-slate-400">
                 <ShieldCheck className="h-3 w-3 text-emerald-500" />
-                {user?.organization_name || 'Secure B2B workspace'}
+                {user?.organization_name || 'Sourcing workspace'}
               </p>
             </div>
           </div>
+          <button type="button" className="chat-icon-button" aria-label="Start a conversation" title="Browse sourcing contacts"
+            onClick={() => { setListTab('contacts'); setSearchQuery(''); }}><Plus className="h-4 w-4" /></button>
           {unreadCount > 0 && (
             <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1.5 text-[10px] font-medium text-white shadow-sm">
               {unreadCount > 99 ? '99+' : unreadCount}
@@ -1248,6 +1394,11 @@ export default function ChatPage() {
           ))}
         </div>
 
+        {listTab === 'chats' && <div className="chat-inbox-filters" aria-label="Filter conversations">
+          {(['all', 'unread', 'pinned', 'archived'] as const).map(filter => <button type="button" key={filter}
+            aria-pressed={inboxFilter === filter} onClick={() => changeInboxFilter(filter)}>{filter}</button>)}
+        </div>}
+
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-2">
           {listTab === 'chats' ? (
             loading ? (
@@ -1273,7 +1424,7 @@ export default function ChatPage() {
                 <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
                   {searchQuery
                     ? 'Try a different name or clear the search.'
-                    : 'Open Sourcing contacts and message a partner to start.'}
+                    : inboxFilter !== 'all' ? 'No conversations in this view.' : 'Open Sourcing contacts and message a partner to start.'}
                 </p>
               </div>
             ) : (
@@ -1286,7 +1437,7 @@ export default function ChatPage() {
                     <button
                       key={c.id}
                       onClick={() => selectConversation(c)}
-                      className={`group flex w-full items-center gap-3 rounded-md px-2.5 py-2.5 text-left transition-colors ${
+                      className={`chat-conversation-row group flex w-full items-center gap-3 rounded-md px-2.5 py-2.5 text-left transition-colors ${
                         isSelected
                           ? 'bg-slate-100/80'
                           : 'hover:bg-slate-50'
@@ -1440,7 +1591,7 @@ export default function ChatPage() {
 
       {/* ================= ACTIVE CONVERSATION ================= */}
       <section
-        className={`${mobileChatOpen && selected ? 'flex' : 'hidden md:flex'} relative min-h-0 min-w-0 flex-1 flex-col bg-white`}
+        className={`chat-thread ${mobileChatOpen && selected ? 'flex' : 'hidden md:flex'} relative min-h-0 min-w-0 flex-1 flex-col bg-white`}
       >
         {!selected ? (
           <div className="flex flex-1 items-center justify-center p-8">
@@ -1466,7 +1617,7 @@ export default function ChatPage() {
           </div>
         ) : (
           <>
-            <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-3 sm:h-16 sm:px-4">
+            <header className="chat-thread-header flex h-14 shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-3 sm:h-16 sm:px-4">
               <div className="flex min-w-0 items-center gap-3">
                 <button
                   type="button"
@@ -1477,7 +1628,7 @@ export default function ChatPage() {
                   <ChevronLeft className="h-5 w-5" />
                 </button>
                 <div
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-sm font-semibold text-slate-700`}
+                  className="chat-thread-avatar flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-semibold"
                 >
                   {selected.type === 'direct' ? (
                     (getConversationTitle(selected)[0] || '?').toUpperCase()
@@ -1499,7 +1650,7 @@ export default function ChatPage() {
                     ) : (
                       <span>{selected.type === 'direct' ? 'Direct message' : 'Group thread'}</span>
                     )}
-                    {selected.participants && (
+                    {selected.type !== 'direct' && selected.participants && (
                       <span className="flex items-center gap-1">
                         <Users className="h-3 w-3" /> {selected.participants.length} members
                       </span>
@@ -1509,9 +1660,15 @@ export default function ChatPage() {
               </div>
 
               <div className="flex shrink-0 items-center gap-1">
+                <button type="button" className="chat-icon-button" title="Search conversation" aria-label="Search conversation"
+                  onClick={() => { setShowDetails(false); setToolTab(t => t === 'search' ? null : 'search'); }}><ThreadSearch className="h-4 w-4" /></button>
+                <button type="button" className="chat-icon-button" title="Pinned messages" aria-label="Pinned messages"
+                  onClick={() => { setShowDetails(false); setToolTab(t => t === 'pins' ? null : 'pins'); }}><Pin className="h-4 w-4" /></button>
+                <button type="button" className="chat-icon-button" title="Shared files" aria-label="Shared files"
+                  onClick={() => { setShowDetails(false); setToolTab(t => t === 'files' ? null : 'files'); }}><FolderOpen className="h-4 w-4" /></button>
                 <button
                   type="button"
-                  onClick={() => setShowDetails((value) => !value)}
+                  onClick={() => { setToolTab(null); setShowDetails((value) => !value); }}
                   title="Conversation details"
                   className={`flex h-9 w-9 items-center justify-center rounded-md transition-colors ${
                     showDetails ? 'bg-slate-100 text-slate-700' : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700'
@@ -1536,7 +1693,7 @@ export default function ChatPage() {
                 const distance = element.scrollHeight - element.scrollTop - element.clientHeight;
                 setAtBottom(distance < 80);
               }}
-              className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[#fafafa] px-3 py-4 sm:px-4 lg:px-8 lg:py-5"
+              className="chat-timeline relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 sm:px-4 lg:px-8 lg:py-5"
             >
               {messages.length === 0 ? (
                 <div className="flex h-full items-center justify-center">
@@ -1551,7 +1708,10 @@ export default function ChatPage() {
                   </div>
                 </div>
               ) : (
-                Object.keys(messageGroups).map((dateStr) => (
+                <>
+                {hasOlder && <div className="mb-4 text-center"><button type="button" className="chat-history-button" disabled={historyBusy}
+                  onClick={() => void loadOlder()}>{historyBusy ? 'Loading...' : 'Load older messages'}</button></div>}
+                {Object.keys(messageGroups).map((dateStr) => (
                   <div key={dateStr} className="mb-6 last:mb-0">
                     <div className="mb-4 flex items-center gap-3">
                       <span className="h-px flex-1 bg-slate-200/60" />
@@ -1582,6 +1742,7 @@ export default function ChatPage() {
                       return (
                         <div
                           key={m.id}
+                          id={'chat-message-' + m.id}
                           className={`flex w-full items-end gap-2.5 ${isMine ? 'justify-end' : 'justify-start'} ${
                             grouped ? 'mt-1' : 'mt-4 first:mt-0'
                           }`}
@@ -1609,15 +1770,15 @@ export default function ChatPage() {
                                 hasAttachments ? 'p-2' : 'px-4 py-2.5'
                               } ${
                                 isMine
-                                  ? 'rounded-lg bg-primary-600 text-white'
-                                  : 'rounded-lg border border-slate-200 bg-white text-slate-700'
+                                  ? 'chat-bubble-mine'
+                                  : 'chat-bubble-other'
                               }`}
                             >
-                              <MessageAttachments
+                              {!m.is_deleted && <MessageAttachments
                                 attachments={m.attachments}
                                 mine={isMine}
                                 messageId={m.id}
-                              />
+                              />}
                               {m.content && (
                                 <p
                                   className={`whitespace-pre-wrap ${
@@ -1687,6 +1848,13 @@ export default function ChatPage() {
                               }`}
                             >
                               <span>{formatTime(m.created_at)}</span>
+                              {m.is_edited && !m.is_deleted && <span>Edited</span>}
+                              {pinnedIds.includes(m.id) && <Pin className="h-3 w-3 text-sky-700" aria-label="Pinned" />}
+                              {!m.is_deleted && <ChatMessageActions message={m} mine={isMine} conversationId={selected.id}
+                                pinned={pinnedIds.includes(m.id)} onUpdated={updated => {
+                                  if (selectedIdRef.current === selected.id) applyMessageUpdate(updated);
+                                }}
+                                onPinChanged={() => setPinRevision(n => n + 1)} getName={getUserFullName} />}
                               <button
                                 type="button"
                                 onClick={(event) => {
@@ -1707,7 +1875,8 @@ export default function ChatPage() {
                       );
                     })}
                   </div>
-                ))
+                ))}
+                </>
               )}
 
               <div ref={messagesEndRef} />
@@ -1726,17 +1895,23 @@ export default function ChatPage() {
 
             <form
               onSubmit={handleSendMessage}
-              className="shrink-0 border-t border-slate-200 bg-white px-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] pt-2.5 sm:px-3 sm:py-3 lg:px-4"
+              className="chat-composer shrink-0 border-t border-slate-200 bg-white px-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] pt-2.5 sm:px-3 sm:py-3 lg:px-4"
             >
-              <div className="mb-2 flex flex-wrap items-center gap-3 text-xs text-slate-600">
-                <button type="button" disabled={!draftReady || draftBusy || !messageText.trim()} className="underline disabled:opacity-40" onClick={() => void saveChatDraft()}>Save draft</button>
+              <div className="mb-2 flex items-center justify-between gap-2 text-xs text-slate-600">
+              <span className="chat-compose-label">Message</span>
+              <details className="chat-draft-options">
+                <summary>Draft options</summary>
+                <div className="chat-draft-menu">
+                <button type="button" disabled={!draftReady || draftBusy || !messageText.trim()} onClick={() => void saveChatDraft()}>Save draft</button>
                 {savedDraft && <>
-                  <button type="button" className="underline" onClick={() => {
+                  <button type="button" onClick={() => {
                     if (!messageText || window.confirm('Replace the current text with the saved draft?')) setMessageText(savedDraft.content);
                   }}>Restore saved draft</button>
-                  <button type="button" disabled={draftBusy} className="underline" onClick={() => void discardChatDraft()}>Discard saved draft</button>
+                  <button type="button" disabled={draftBusy} onClick={() => void discardChatDraft()}>Discard saved draft</button>
                 </>}
-                <button type="button" className="underline" onClick={() => setDraftReload(value => value + 1)}>Reload draft</button>
+                <button type="button" onClick={() => setDraftReload(value => value + 1)}>Reload draft</button>
+                </div>
+              </details>
               </div>
               {pendingAttachment && <div className="mb-2 flex flex-wrap items-center gap-2 border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
                 <span className="min-w-0 flex-1">Unconfirmed attachment · {pendingAttachment.file.file_name}
@@ -1747,7 +1922,7 @@ export default function ChatPage() {
                 }}>Retry</button>
                 <button type="button" disabled={uploading} className="font-semibold underline" onClick={() => setPendingAttachment(null)}>Dismiss</button>
               </div>}
-              <div className="flex items-end gap-2 rounded-lg border border-slate-200 bg-white p-1.5 pl-2 transition-colors focus-within:border-slate-400">
+              <div className="chat-compose-box flex items-end gap-2 rounded-xl border border-slate-200 bg-white p-2 transition-colors">
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -1757,7 +1932,7 @@ export default function ChatPage() {
                 />
                 <button
                   type="button"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="chat-icon-button"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={uploading || Boolean(pendingAttachment)}
                   aria-label="Attach a file"
@@ -1789,10 +1964,11 @@ export default function ChatPage() {
                 <button
                   type="submit"
                   disabled={!messageText.trim() || uploading}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary-600 text-white transition-colors hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="chat-primary-button"
                   aria-label="Send message"
                 >
                   <Send className="h-4 w-4" fill="currentColor" />
+                  <span className="hidden sm:inline">Send</span>
                 </button>
               </div>
               <div className="mt-1.5 flex items-center justify-between px-1">
@@ -1807,6 +1983,13 @@ export default function ChatPage() {
           </>
         )}
       </section>
+
+      {selected && toolTab && <>
+        <button type="button" aria-label="Close conversation tools" className="chat-tools-backdrop" onClick={() => setToolTab(null)} />
+        <ChatThreadTools key={selected.id} conversationId={selected.id} initialTab={toolTab} messages={messages}
+          files={threadFiles} pinRevision={pinRevision} onClose={() => setToolTab(null)}
+          onJump={id => void jumpToMessage(id)} onDownload={(id, index, name) => void downloadChatFile(id, index, name)} />
+      </>}
 
       {/* ================= DETAILS PANE ================= */}
       {selected && showDetails && (
@@ -1875,6 +2058,12 @@ export default function ChatPage() {
             </div>
 
             <div className="space-y-3 px-4 py-4">
+              <div className="chat-setting-actions">
+                <p className="mb-2 text-xs font-medium text-slate-500">Conversation settings</p>
+                <button type="button" onClick={() => void updateConversationSetting('pin')}><Pin className="h-4 w-4" />{selected.is_pinned ? 'Unpin conversation' : 'Pin conversation'}</button>
+                <button type="button" onClick={() => void updateConversationSetting('mute')}><ShieldCheck className="h-4 w-4" />{selected.is_muted ? 'Unmute notifications' : 'Mute for 1 hour'}</button>
+                <button type="button" onClick={() => void updateConversationSetting('archive')}><FolderOpen className="h-4 w-4" />{selected.is_archived ? 'Restore conversation' : 'Archive conversation'}</button>
+              </div>
               <div className="rounded-md border border-slate-200 p-3">
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="h-4 w-4 text-emerald-600" />

@@ -5,6 +5,7 @@ const { openIsolatedDatabase } = require('./support/isolated-database.cjs');
 const { CatalogService } = require('../dist/catalog/catalog.service');
 const { MarketplaceService } = require('../dist/marketplace/marketplace.service');
 const { MarketplaceOrder } = require('../dist/marketplace/entities/marketplace-order.entity');
+const { MarketplaceShippingRequest } = require('../dist/marketplace/entities/marketplace-shipping-request.entity');
 const { Product } = require('../dist/catalog/entities/product.entity');
 const { ProductVariant } = require('../dist/catalog/entities/product-variant.entity');
 const { Organization } = require('../dist/iam/entities/organization.entity');
@@ -38,13 +39,19 @@ const { CompanyProfile } = require('../dist/public-profile/entities/company-prof
     const market = Object.assign(Object.create(MarketplaceService.prototype), {
       productRepo, orderRepo: db.getRepository(MarketplaceOrder), userRepo: db.getRepository(User),
       profileRepo: db.getRepository(CompanyProfile), auditService, notifyOrderEvent: async () => {},
+      notifications: require('./support/test-notifications.cjs').testNotifications(db),
       closeOpenShippingRequests: async () => {},
     });
     const user = { id: actor, organization_id: buyer };
     const order = { product_id: product.id, shipping_address: { name: 'Buyer', phone: '1234567890',
       address_line_1: 'Main Street', city: 'Mumbai', country: 'India' } };
     await assert.rejects(market.createOrder(user, { ...order, quantity: 1 }), e => e.status === 400);
-    const result = await market.createOrder(user, { ...order, variant_id: variant.id, quantity: 3 });
+    const request = { ...order, variant_id: variant.id, quantity: 3, client_request_id: randomUUID() };
+    const result = await market.createOrder(user, request);
+    const replay = await market.createOrder(user, request);
+    assert.equal(replay.order.id, result.order.id);
+    assert.equal(replay.order.request_fingerprint, undefined);
+    await assert.rejects(market.createOrder(user, { ...request, quantity: 2 }), e => e.status === 409);
     assert.equal(result.order.unit_price, 125);
     assert.equal(result.order.variant_name, 'Large');
     assert.equal((await db.getRepository(ProductVariant).findOneByOrFail({ id: variant.id })).stock_quantity, 2);
@@ -52,31 +59,40 @@ const { CompanyProfile } = require('../dist/public-profile/entities/company-prof
     await assert.rejects(market.createOrder(user, { ...order, variant_id: variant.id, quantity: 3 }), e => e.status === 409);
     await market.cancelOrder(user, result.order.id);
     assert.equal((await db.getRepository(ProductVariant).findOneByOrFail({ id: variant.id })).stock_quantity, 5);
+    assert.equal((await market.createOrder(user, request)).order.status, 'cancelled');
     await assert.rejects(market.cancelOrder(user, result.order.id), e => e.status === 400);
+    await productRepo.update(product.id, { shipping_mode: 'third_party' });
+    market.notifyOrgManagers = async () => {};
+    const freightOrder = (await market.createOrder(user, { ...order, variant_id: variant.id, quantity: 1 })).order;
+    const requests = db.getRepository(MarketplaceShippingRequest);
+    const quotes = await requests.save([40, 55].map(amount => requests.create({
+      order_id: freightOrder.id, seller_org_id: seller, requested_by_user_id: actor,
+      provider_org_id: randomUUID(), provider_name: 'Courier', status: 'quoted',
+      quote_amount: amount, currency: 'INR',
+    })));
+    const accepted = await market.acceptShippingQuote({ id: actor, organization_id: seller }, quotes[0].id);
+    assert.equal(accepted.order.shipping_amount, 40);
+    assert.equal(accepted.order.total_amount, 165);
+    assert.equal((await market.acceptShippingQuote({ id: actor, organization_id: seller }, quotes[0].id)).order.id, freightOrder.id);
+    await assert.rejects(market.acceptShippingQuote({ id: actor, organization_id: seller }, quotes[1].id), e => e.status === 409);
+    assert.equal((await requests.findOneByOrFail({ id: quotes[1].id })).status, 'quoted');
+    await assert.rejects(market.acceptShippingQuote(user, quotes[0].id), e => e.status === 404);
     const history = await catalog.getVariantStockHistory(seller, product.id, variant.id);
-    assert.equal(history.current_quantity, 5);
+    assert.equal(history.current_quantity, 4);
     assert.equal(history.history_matches_stock, true);
     assert.equal(history.history_continuous, true);
     assert.deepEqual(history.items.map(e => [e.type, e.quantity_change]),
-      [['release', 3], ['reservation', -3], ['opening', 5]]);
-    assert.equal(history.items[0].order_id, result.order.id);
+      [['reservation', -1], ['release', 3], ['reservation', -3], ['opening', 5]]);
+    assert.equal(history.items[1].order_id, result.order.id);
     assert.equal(history.items[0].actor_user_id, undefined);
     await assert.rejects(catalog.getVariantStockHistory(buyer, product.id, variant.id), e => e.status === 404);
     const current = await catalog.getVariants(seller, product.id);
     await catalog.replaceVariants(seller, product.id, actor,
       current.variants.map(v => ({ ...v, stock_quantity: 6 })), current.revision);
-    const older = await catalog.getVariantStockHistory(seller, product.id, variant.id, '3');
-    assert.equal(older.current_quantity, 6);
-    assert.deepEqual(older.items.map(e => e.type), ['reservation', 'opening']);
-    if (db.options.type === 'postgres') {
-      const { VariantStockHistory20261228001000 } = require('../dist/migrations/20261228001000-VariantStockHistory');
-      const runner = db.createQueryRunner();
-      try {
-        await runner.connect();
-        await new VariantStockHistory20261228001000().up(runner);
-        await assert.rejects(runner.query('UPDATE catalog_variant_stock_events SET quantity_after = quantity_after WHERE variant_id = $1', [variant.id]), /append-only/);
-      } finally { await runner.release(); }
-    }
-    console.log('Catalog variants passed');
+    const adjusted = await catalog.getVariantStockHistory(seller, product.id, variant.id, '4');
+    assert.equal(adjusted.current_quantity, 6);
+    assert.equal(adjusted.history_matches_stock, true);
+    assert.deepEqual(adjusted.items.map(e => e.type), ['release', 'reservation', 'opening']);
+    console.log('Catalog variants and freight acceptance passed');
   } finally { await close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

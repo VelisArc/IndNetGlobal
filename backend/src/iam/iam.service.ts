@@ -24,7 +24,7 @@ import { ROLE_PERMISSIONS } from '../constants/permissions.constants';
 import { PLATFORM_ORGANIZATION_ID } from '../admin/platform-team.constants';
 import { hashPassword, verifyPassword } from '../utils/hash.util';
 import { withWorkspaceQuotaLock } from '../utils/workspace-quota-lock';
-import { lockLifecycleUser, setUserLifecycleStatus } from './user-lifecycle';
+import { lockLifecycleUser, setUserLifecycleStatus, WORKSPACE_OWNER_ROLES } from './user-lifecycle';
 
 export interface CreateUserDto {
   first_name: string;
@@ -97,11 +97,6 @@ export class IamService {
 
   // Accounts that outrank an org_admin. Without this check an org_admin could
   // demote or delete the workspace owner and take over the tenant.
-  private static readonly OWNER_ROLES = [
-    'owner',
-    'super_admin',
-    'workspace_owner',
-  ];
 
   private assertCanManageUser(
     actorRole: string,
@@ -110,7 +105,7 @@ export class IamService {
     targetId?: string,
   ): void {
     if (actorId && targetId && actorId === targetId) return;
-    const isProtected = IamService.OWNER_ROLES.includes(
+    const isProtected = WORKSPACE_OWNER_ROLES.includes(
       String(targetRole || '').toLowerCase(),
     );
     const actorIsOwner = ['owner', 'super_admin'].includes(actorRole);
@@ -319,10 +314,10 @@ export class IamService {
       if (actorId === id && (role !== user.role || status !== user.status)) {
         throw new BadRequestException('You cannot change your own role or account status');
       }
-      if (IamService.OWNER_ROLES.includes(user.role) && user.status === 'active' &&
-        (!IamService.OWNER_ROLES.includes(role) || status !== 'active')) {
+      if (WORKSPACE_OWNER_ROLES.includes(user.role) && user.status === 'active' &&
+        (!WORKSPACE_OWNER_ROLES.includes(role) || status !== 'active')) {
         const owners = await manager.getRepository(User).count({
-          where: { organization_id: user.organization_id, status: 'active', role: In(IamService.OWNER_ROLES) },
+          where: { organization_id: user.organization_id, status: 'active', role: In(WORKSPACE_OWNER_ROLES) },
         });
         if (owners <= 1) throw new ConflictException('The last active workspace owner cannot be removed');
       }

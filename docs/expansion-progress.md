@@ -1,5 +1,14 @@
 # Expansion continuity
 
+## Transactional workspace notifications
+
+Marketplace and procurement order creation and operations assignments now stage
+in-app notifications and email jobs with their business transactions. See
+[transactional notification behavior and limits](transactional-notifications.md).
+
+Lot expiry signals now connect tracked inventory to Operations Center triage.
+See [lot expiry operations](lot-expiry-operations.md) for scope and escalation.
+
 Preserve these completed capabilities on subsequent cycles; inspect their current
 implementation before adding overlapping features.
 
@@ -24,9 +33,7 @@ associations and invalid-state attributes; no formal accessibility audit is clai
 Known boundaries: direct adjustments retain their documented existing behavior;
 incoming plans are explicitly created, not inferred from all historical orders.
 Supplier names without a PO/profile link are not guessed. Lot tracking is optional
-at receipt time or through controlled full-receipt allocation. Dispatched or
-acknowledged supplier returns can be recovered before credit is issued, with
-physical-return confirmation and stock, lot and commitment checks.
+at receipt time; retroactive lot allocation and return reversals are not implemented.
 No certification, load-test coverage or signed-in browser QA is claimed.
 
 Current production contract: [release and recovery procedures](production-release.md).
@@ -36,8 +43,11 @@ uploaded file bytes need a separate backup policy. CI/CD runs in
 zero-downtime deployment to the OCI VM and Cloudflare Worker. No full-project
 certification is claimed.
 
-Next valuable frontier: extend bulk contracts where actual customer workflows
-justify them, and improve stock traceability across outbound movements.
+Next valuable frontier: connect immutable inbound receipts to the existing invoice/
+three-way-match machinery; implement controlled supplier returns and receipt
+reversals with lot/reservation safety; extend bulk import/export contracts where
+actual customer workflows justify them. Preserve receiving idempotency and tenant
+boundaries throughout those extensions.
 
 ## Scheduled job visibility
 
@@ -60,27 +70,13 @@ Signature submission uses a conditional update to prevent duplicate signing.
 The deployment installs a daily checksum-verified file backup service with
 isolated restore and optional separate-filesystem replication. See
 [private runtime file recovery](file-backups.md) for configuration and limits.
+# Geo listing operations
 
-### Document legal holds and supplier return recovery
+Public Geo Commerce now searches live listings and accepts enquiries. Workspace
+Geo provides listing management, qualification and assignment. Public listing
+responses exclude internal moderation fields. Enquiry retries can use a
+client request UUID. See [Geo listings and enquiries](geo-listings.md).
 
-Independent document holds protect against manual and retention deletion, with
-audited placement and release, workspace management and PostgreSQL safeguards.
-See [document legal holds](document-legal-holds.md). Supplier return recovery
-restores confirmed physical stock and eligible purchase commitments before
-credit issuance, with an immutable movement and return history.
-
-### Existing receipt lot allocation
-
-Untracked receipts can be assigned to a lot without changing aggregate stock.
-Allocation history, controlled revocation, return-lot enforcement and
-PostgreSQL safeguards preserve receipt provenance. See
-[inbound receiving](inbound-receiving.md).
-
-### Outbound lot issues
-
-Inventory supports audited lot-specific issues and confirmed reversals.
-Stock reductions protect tracked lots. See [inventory lot issues](inventory-lot-issues.md).
-Lot issues can fulfill a specific reservation and restore that reservation on
-reversal. Reservation history includes the corresponding fulfillment records.
-Warehouse transfers also preserve source and destination lot provenance
-through dispatch and receipt. See [inventory lot issues](inventory-lot-issues.md).
+Procurement award, PO approval and return credit consistency procedures and
+read-only migration checks are documented in
+[Procurement and return consistency](procurement-consistency.md).

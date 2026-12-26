@@ -11,6 +11,7 @@ import { RolesGuard } from './guards/roles.guard';
 import { SessionService } from './services/session.service';
 import { TOTPService } from './services/totp.service';
 import { AuthSecurityService } from './services/auth-security.service';
+import { PrivacyDeletionService } from './services/privacy-deletion.service';
 import { User } from '../iam/entities/user.entity';
 import { ApiKey } from './entities/api-key.entity';
 import { Organization } from '../iam/entities/organization.entity';
@@ -67,6 +68,7 @@ import { appConfig } from '../config/app.config';
     SessionService,
     TOTPService,
     AuthSecurityService,
+    PrivacyDeletionService,
     CryptoService,
     EmailService,
     JwtUtil,

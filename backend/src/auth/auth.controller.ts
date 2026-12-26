@@ -21,6 +21,7 @@ import { AuthService } from './services/auth.service';
 import { SessionService } from './services/session.service';
 import { TOTPService } from './services/totp.service';
 import { AuthSecurityService } from './services/auth-security.service';
+import { PrivacyDeletionService } from './services/privacy-deletion.service';
 import { EmailService } from './services/email.service';
 import { Public } from './decorators/public.decorator';
 import { Roles } from './decorators/roles.decorator';
@@ -83,6 +84,7 @@ export class AuthController {
     private readonly sessionService: SessionService,
     private readonly totpService: TOTPService,
     private readonly authSecurityService: AuthSecurityService,
+    private readonly privacyDeletion: PrivacyDeletionService,
     private readonly emailService: EmailService,
   ) {}
 
@@ -756,8 +758,15 @@ export class AuthController {
     return await this.authSecurityService.exportUserDataGDPR(req.user.id);
   }
 
+  @Post('gdpr/delete/request')
+  @Throttle({ default: { limit: 3, ttl: 60000 } })
+  async requestGdprDelete(@Req() req: any) {
+    return this.privacyDeletion.request(req.user.id);
+  }
+
   @Post('gdpr/delete')
-  async gdprDelete(@Req() req: any) {
-    return await this.authSecurityService.deleteUserDataGDPR(req.user.id);
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  async gdprDelete(@Req() req: any, @Body() body: { confirmation?: string; mfa_code?: string }) {
+    return this.privacyDeletion.confirm(req.user.id, body?.confirmation, body?.mfa_code);
   }
 }

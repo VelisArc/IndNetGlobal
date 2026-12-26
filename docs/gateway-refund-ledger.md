@@ -14,8 +14,19 @@ signature verification. Configure the endpoint with `RAZORPAY_WEBHOOK_SECRET`
 and subscribe to those events. The ledger checks the order, payment, currency,
 amount and refund identity, records provider evidence and updates linked finance
 entries in one transaction. Duplicate notifications have no additional effect.
-Other providers and unmatched or conflicting outcomes still require finance
-reconciliation. A refund that was never linked to its finance entry can be
+Signed events that cannot be matched or conflict with the ledger are retained in
+the platform refund review queue. Finance can list open or reviewed events at
+`GET /api/v1/private/payment/gateway/refund-reviews` with optional `status`,
+`page` and `limit` parameters. Record the investigation with
+`POST /api/v1/private/payment/gateway/refund-reviews/:id/review` and an
+`evidence` string. Reviews retain the actor and evidence and are audited.
+Identical deliveries are deduplicated, including after review. Differing signed
+payloads remain separate records. Queue acknowledgement makes no financial
+changes. Reconcile a linked refund using the existing finance workflow after
+checking provider records. Failed persistence returns an error so delivery can
+be retried. Platform-scoped access is required for API keys.
+
+Other providers still require finance reconciliation. A refund that was never linked to its finance entry can be
 recovered by retrying the original request or reviewing it in the admin console.
 
 During a rolling deployment, drain older refund writers before accepting refunds on the new release. Older versions do not reserve against the new ledger. Legacy pending metadata remains reserved and requires a separate finance review.

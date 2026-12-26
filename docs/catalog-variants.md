@@ -26,3 +26,25 @@ variant stock. Order records retain the selected variant name, SKU and price.
 Deploy the `MarketplaceOrderVariants20261227233000` migration before serving
 traffic on an existing database. Its rollback refuses to discard variant order
 history.
+
+## Retrying checkout
+
+Checkout accepts an optional UUID `client_request_id`. A repeated request from
+the same workspace and user with the same normalized order details returns the
+original order, including its current status. Reusing the key with different
+details returns 409. The browser retains the key in session storage until it
+receives a successful response. After an ambiguous response, retry the same
+details or review purchases before starting a separate order.
+
+The unique workspace/request index also protects concurrent submissions.
+Legacy clients that omit the key can still create orders, but cannot safely
+retry an uncertain submission. Deploy the
+`MarketplaceOrderRequests20261227234000` migration before enabling this API.
+
+## Freight acceptance
+
+Accepting a courier quote locks the order and request, updates the freight
+amount and order total, and records the acceptance and audit entry in one
+transaction. Repeating the same acceptance returns the existing result.
+Another quote cannot replace an accepted quote. The quote currency must match
+the order currency when supplied. Notifications are delivered after commit.

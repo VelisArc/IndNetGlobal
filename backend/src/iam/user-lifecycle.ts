@@ -3,6 +3,8 @@ import { User } from './entities/user.entity';
 import { Session } from '../auth/entities/session.entity';
 import { ApiKey } from '../auth/entities/api-key.entity';
 
+export const WORKSPACE_OWNER_ROLES = ['owner', 'super_admin', 'workspace_owner'];
+
 /** Call inside a transaction. Account status and all owned credentials change together. */
 export async function setUserLifecycleStatus(manager: EntityManager, userId: string, status: string, role?: string) {
   const postgres = manager.connection.options.type === 'postgres';

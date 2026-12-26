@@ -24,7 +24,6 @@ interface SolutionWorkflow {
 }
 
 interface SolutionPageProps {
-  children?: ReactNode;
   eyebrow: string;
   title: string;
   description: string;
@@ -38,10 +37,10 @@ interface SolutionPageProps {
   previewTitle: string;
   previewRows: { label: string; value: string; status: string }[];
   previewSlot?: ReactNode;
+  children?: ReactNode;
 }
 
 export function SolutionPage({
-  children,
   eyebrow,
   title,
   description,
@@ -55,6 +54,7 @@ export function SolutionPage({
   previewTitle,
   previewRows,
   previewSlot,
+  children,
 }: SolutionPageProps) {
   return (
     <div className="min-h-screen bg-surface-subtle">
@@ -124,7 +124,7 @@ export function SolutionPage({
         </div>
       </section>
 
-      {children && <section className="section-compact bg-white"><div className="page-shell">{children}</div></section>}
+      {children}
 
       <section className="border-b border-border-light bg-white">
         <div className="page-shell grid grid-cols-2 gap-3 py-8 lg:grid-cols-4">

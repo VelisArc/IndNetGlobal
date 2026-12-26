@@ -18,6 +18,8 @@ const { JwtService } = require('@nestjs/jwt');
 const { hashPassword } = require('../dist/utils/hash.util');
 const { AuditLog } = require('../dist/audit/entities/audit-log.entity');
 const { RecentLoginAttemptEntity } = require('../dist/auth/entities/security.entity');
+const { PrivacyDeletionService } = require('../dist/auth/services/privacy-deletion.service');
+const speakeasy = require('speakeasy');
 
 (async () => {
   const { db, close } = await openIsolatedDatabase({ prefix: 'user_lifecycle' });
@@ -67,6 +69,30 @@ const { RecentLoginAttemptEntity } = require('../dist/auth/entities/security.ent
     assert.equal((await repo(User).findOneBy({ id: member.id })).status, 'active');
     await service.deleteUser(member.id, owner.id, org.id, 'owner');
     assert.equal((await repo(User).findOneBy({ id: member.id })).status, 'deactivated');
+    let confirmation;
+    const privacy = new PrivacyDeletionService(repo(User), {
+      getConfig: () => ({ configured: true }),
+      send: async ({ text }) => { confirmation = text.split('\n').pop(); return true; },
+    }, audit);
+    await privacy.request(owner.id);
+    await assert.rejects(privacy.confirm(owner.id, confirmation), /last owner/i);
+    const privacyUser = await makeUser('privacy@example.test', 'viewer');
+    const secret = speakeasy.generateSecret().base32;
+    await repo(User).update(privacyUser.id, { totp_secret: secret, address_line: 'Private address' });
+    await repo(Session).save({ user_id: privacyUser.id, organization_id: org.id, token_hash: 'privacy-session' });
+    await privacy.request(privacyUser.id);
+    const token = confirmation;
+    await assert.rejects(privacy.confirm(owner.id, token));
+    await assert.rejects(privacy.confirm(privacyUser.id, token + 'x'));
+    await assert.rejects(privacy.confirm(privacyUser.id, token, '00000'));
+    const code = speakeasy.totp({ secret, encoding: 'base32' });
+    assert.equal((await privacy.confirm(privacyUser.id, token, code)).deleted, true);
+    const anonymized = await repo(User).createQueryBuilder('u').addSelect('u.totp_secret')
+      .where('u.id = :id', { id: privacyUser.id }).getOneOrFail();
+    assert.equal(anonymized.status, 'deactivated');
+    assert.equal(anonymized.address_line, null); assert.equal(anonymized.totp_secret, null);
+    assert.equal(await repo(Session).countBy({ user_id: privacyUser.id, is_active: true }), 0);
+    await assert.rejects(privacy.confirm(privacyUser.id, token, code));
     console.log('User lifecycle integration passed');
   } finally { await close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

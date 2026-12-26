@@ -44,9 +44,10 @@ import { Budget } from './entities/budget.entity';
 import { CostCenter } from './entities/cost-center.entity';
 import { SupplierProfile } from '../public-profile/entities/supplier-profile.entity';
 import { SupplierBlacklist } from './entities/supplier-blacklist.entity';
-import { NotificationService } from '../notifications/services/notification.service';
+import { NotificationService, StagedNotifications } from '../notifications/services/notification.service';
 import { Inquiry } from '../subscription/entities/subscription.entity';
 import { Organization } from '../iam/entities/organization.entity';
+import { User } from '../iam/entities/user.entity';
 import { isUniqueViolation } from '../utils/db-error.util';
 import {
   optionalDate,
@@ -1338,46 +1339,30 @@ export class ProcurementService {
         dto.resource_id,
       )),
     };
-    const approval = this.approvalRepo.create({
-      ...dto,
-      organization_id: orgId,
-      requested_by_user_id: dto.requested_by_user_id || actorId,
-      approver_user_id: dto.approver_user_id,
-      status: 'pending',
-      metadata,
-    });
-    const saved = await this.approvalRepo.save(approval);
-
-    await this.audit(orgId, actorId, 'approval.request', 'approval', saved.id, {
-      resource_type: dto.resource_type,
-      resource_id: dto.resource_id,
-      amount: metadata.amount,
-    });
-
-    if (dto.approver_user_id) {
-      await this.notificationService.sendInApp(dto.approver_user_id, {
-        title: 'Approval required',
-        body: `${dto.resource_type} ${dto.resource_id.slice(0, 8)} is awaiting your decision.`,
-        type: 'approval_required',
-        action: '/workspace/approvals',
-        priority: saved.priority === 'high' ? 'high' : 'normal',
+    const result = await this.dataSource.transaction(async manager => {
+      if (dto.approver_user_id && !await manager.getRepository(User).exist({ where: {
+        id: dto.approver_user_id, organization_id: orgId, status: 'active',
+      } })) throw new NotFoundException('Active workspace approver not found');
+      const approvals = manager.getRepository(Approval);
+      const saved = await approvals.save(approvals.create({
+        ...dto, organization_id: orgId, requested_by_user_id: actorId || dto.requested_by_user_id,
+        status: 'pending', metadata,
+      }));
+      if (actorId) await manager.getRepository(AuditLog).save({
+        organization_id: orgId, actor_user_id: actorId, action: 'approval.request',
+        resource_type: 'approval', resource_id: saved.id,
+        metadata: { resource_type: dto.resource_type, resource_id: dto.resource_id, amount: metadata.amount },
       });
-    } else {
-      await this.notificationService.broadcast(orgId, {
-        type: 'approval_required',
-        title: 'Approval required',
-        body: `${dto.resource_type} ${dto.resource_id.slice(0, 8)} is awaiting review.`,
+      const notification = await this.notificationService.stageWorkspaceNotification(manager, orgId, {
+        type: 'approval_required', title: 'Approval required',
+        body: `${dto.resource_type} ${dto.resource_id.slice(0, 8)} is awaiting ${dto.approver_user_id ? 'your decision' : 'review'}.`,
         priority: saved.priority === 'high' ? 'high' : 'normal',
-        metadata: {
-          approval_id: saved.id,
-          resource_type: dto.resource_type,
-          resource_id: dto.resource_id,
-          action: '/workspace/approvals',
-        },
-      });
-    }
-
-    return saved;
+        metadata: { approval_id: saved.id, resource_type: dto.resource_type, resource_id: dto.resource_id, action: '/workspace/approvals' },
+      }, { userId: dto.approver_user_id });
+      return { saved, notification };
+    });
+    await this.notificationService.publishStaged([result.notification]);
+    return result.saved;
   }
 
   private async buildApprovalResourceMetadata(
@@ -1779,11 +1764,13 @@ export class ProcurementService {
     (po as any).order_items = items;
     let saved: PurchaseOrder | undefined;
     let created = false;
+    let staged: StagedNotifications[] = [];
     let lastError: unknown;
     for (let attempt = 0; attempt < (dto.po_number ? 1 : 5); attempt++) {
       if (attempt > 0)
         po.po_number = await this.generatePoNumber(orgId, attempt);
       try {
+        staged = [];
         saved = await this.dataSource.transaction(async (manager) => {
           const { quote: lockedQuote } = await this.lockQuoteForDecision(
             manager,
@@ -1835,6 +1822,29 @@ export class ProcurementService {
                 requires_approval: requiresApproval,
               },
             });
+          if (requiresApproval && matchingPolicy) {
+            staged.push(await this.notificationService.stageWorkspaceNotification(manager, orgId, {
+              type: 'approval_required', title: 'Approval required',
+              body: `${order.po_number} is awaiting management review.`, priority: 'high',
+              metadata: { resource_type: 'purchase_order', resource_id: order.id, action: '/workspace/approvals' },
+            }));
+            staged.push(await this.notificationService.stageWorkspaceNotification(manager, orgId, {
+              type: 'po_created', title: 'Purchase order awaiting approval',
+              body: `${order.po_number} requires management approval before being dispatched.`, priority: 'high',
+              metadata: { po_id: order.id, quote_id: quote.id, action: '/workspace/approvals' },
+            }));
+          } else {
+            staged.push(await this.notificationService.stageWorkspaceNotification(manager, orgId, {
+              type: 'po_created', title: 'Purchase order created',
+              body: `${order.po_number} was created from accepted quote ${quote.id.slice(0, 8)}.`, priority: 'high',
+              metadata: { po_id: order.id, quote_id: quote.id, action: '/workspace/orders' },
+            }));
+            if (supplier?.org_id) staged.push(await this.notificationService.stageWorkspaceNotification(manager, supplier.org_id, {
+              type: 'po_received', title: 'Purchase order received',
+              body: `${order.po_number} is awaiting supplier acknowledgement.`, priority: 'high',
+              metadata: { po_id: order.id, buyer_org_id: orgId, action: '/workspace/orders' },
+            }));
+          }
           created = true;
           return order;
         });
@@ -1848,59 +1858,7 @@ export class ProcurementService {
     if (!saved) throw lastError;
     if (!created) return this.getPoDetails(orgId, saved.id);
 
-    if (requiresApproval && matchingPolicy) {
-      await this.notificationService.broadcast(orgId, {
-        type: 'approval_required',
-        title: 'Approval required',
-        body: `${saved.po_number} is awaiting management review.`,
-        priority: 'high',
-        metadata: {
-          resource_type: 'purchase_order',
-          resource_id: saved.id,
-          action: '/workspace/approvals',
-        },
-      });
-      // Create approval request automatically
-      await this.notificationService.broadcast(orgId, {
-        type: 'po_created',
-        title: 'Purchase order awaiting approval',
-        body: `${saved.po_number} requires management approval before being dispatched.`,
-        priority: 'high',
-        metadata: {
-          po_id: saved.id,
-          quote_id: quote.id,
-          action: '/workspace/approvals',
-        },
-      });
-    } else {
-      // Notify buyer organization
-      await this.notificationService.broadcast(orgId, {
-        type: 'po_created',
-        title: 'Purchase order created',
-        body: `${saved.po_number} was created from accepted quote ${quote.id.slice(0, 8)}.`,
-        priority: 'high',
-        metadata: {
-          po_id: saved.id,
-          quote_id: quote.id,
-          action: '/workspace/orders',
-        },
-      });
-
-      // Notify supplier organization immediately
-      if (supplier?.org_id) {
-        await this.notificationService.broadcast(supplier.org_id, {
-          type: 'po_received',
-          title: 'Purchase order received',
-          body: `${saved.po_number} is awaiting supplier acknowledgement.`,
-          priority: 'high',
-          metadata: {
-            po_id: saved.id,
-            buyer_org_id: orgId,
-            action: '/workspace/orders',
-          },
-        });
-      }
-    }
+    await this.notificationService.publishStaged(staged);
 
     return this.getPoDetails(orgId, saved.id);
   }

@@ -7,7 +7,6 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, MoreThan, In } from 'typeorm';
 import { User } from '../../iam/entities/user.entity';
-import { setUserLifecycleStatus } from '../../iam/user-lifecycle';
 import { Organization } from '../../iam/entities/organization.entity';
 import { Session } from '../entities/session.entity';
 import { AuditService } from '../../audit/audit.service';
@@ -1150,54 +1149,8 @@ export class AuthSecurityService {
       },
       security: { suspicious_activities: suspicious },
       backup_codes_remaining: backupCodesCount,
-      note: 'This export contains all personal data we hold about you. Contact privacy@indnet.in to request deletion.',
+      note: 'This export contains account and security information. Contact privacy@indnet.in for additional personal-data requests.',
     };
-  }
-
-  async deleteUserDataGDPR(
-    userId: string,
-  ): Promise<{ deleted: boolean; anonymized_fields: string[] }> {
-    const user = await this.userRepo.findOne({ where: { id: userId } });
-    if (!user) throw new UnauthorizedException('User not found');
-    const anonymizedFields: string[] = [];
-    user.email = `deleted-${Date.now()}@anonymized.local`;
-    user.first_name = 'Deleted';
-    user.last_name = 'User';
-    user.avatar_url = null;
-    user.phone = null;
-    // Deactivate the account so it can no longer authenticate. There are no
-    // generic soft-delete columns on User; `status` is the authoritative flag.
-    user.status = 'deactivated';
-    user.totp_secret = null;
-    user.totp_enabled_at = null;
-    user.password_hash = crypto.randomBytes(32).toString('hex');
-    anonymizedFields.push(
-      'email',
-      'first_name',
-      'last_name',
-      'avatar_url',
-      'phone',
-      'password_hash',
-    );
-    await this.userRepo.manager.transaction(async manager => {
-      await manager.getRepository(User).save(user);
-      await setUserLifecycleStatus(manager, userId, 'deactivated');
-    });
-
-    await this.deviceRepo.delete({ user_id: userId });
-    await this.backupCodeRepo.delete({ user_id: userId });
-    await this.loginAttemptRepo.delete({ user_id: userId });
-    await this.suspiciousActivityRepo.delete({ user_id: userId });
-
-    await this.auditService.log({
-      organization_id: user.organization_id,
-      actor_user_id: userId,
-      action: 'gdpr.delete',
-      resource_type: 'user',
-      resource_id: userId,
-      metadata: { anonymized_fields: anonymizedFields },
-    });
-    return { deleted: true, anonymized_fields: anonymizedFields };
   }
 
   // ============================================================

@@ -70,9 +70,7 @@ const { GeoEntity, GeoListing, GeoLead } = require('../dist/geo/entities');
         role: 'org_admin',
       }),
     );
-    const notifications = {
-      createNotification: (data) => db.getRepository(Notification).save(data),
-    };
+    const notifications = require('./support/test-notifications.cjs').testNotifications(db);
     const operations = new OperationsService(db, notifications);
     {
     const place = await db.getRepository(GeoEntity).save({ name: 'Pune', type: 'city' });
@@ -120,6 +118,8 @@ const { GeoEntity, GeoListing, GeoLead } = require('../dist/geo/entities');
       blocked_by_id: first.id,
       checklist: [{ id: randomUUID(), text: 'Confirm quantity', done: false }],
     });
+    assert.equal(await db.getRepository(Notification).countBy({ user_id: member.id, type: 'operations_task_assigned' }), 1);
+    assert.equal(await db.getRepository(Notification).countBy({ user_id: outsider.id, type: 'operations_task_assigned' }), 0);
     await assert.rejects(
       operations.detail(outsider, first.id),
       /Task not found/,

@@ -52,29 +52,33 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=4096
       - run: node test/discovery.integration.cjs
+      - run: node test/search.integration.cjs
+      - run: node test/catalog-variants.integration.cjs
+      - run: node test/user-lifecycle.integration.cjs
+      - run: node test/operations-schedules.integration.cjs
+      - run: node test/chat-message-requests.integration.cjs
+      - run: node test/workspace-storage.integration.cjs
+      - run: node test/inbound-returns.integration.cjs
+      - run: node test/inventory-lot-issues.integration.cjs
+      - run: node test/feedback-triage.integration.cjs
+      - run: node test/document-holds.integration.cjs
+      - run: node test/assistant-signals.integration.cjs
+      - run: node test/notification-delivery-history.integration.cjs
+      - run: node test/notification-queue.integration.cjs
+      - run: node test/audit-lifecycle.integration.cjs
+      - run: node test/api-key-rotation.integration.cjs
       - run: node test/geo.integration.cjs
       - run: node test/geo-workflow.integration.cjs
       - run: node test/inquiry-quota.integration.cjs
       - run: node test/workspace-quota.integration.cjs
-      - run: node test/workspace-storage.integration.cjs
       - run: node test/shipment-incidents.integration.cjs
       - run: node test/operations.integration.cjs
       - run: node test/inventory-reservations.integration.cjs
       - run: node test/gateway-refund.integration.cjs
       - run: node test/dispute-revisions.integration.cjs
-      - run: node test/assistant-signals.integration.cjs
-      - run: node test/notification-delivery-history.integration.cjs
-      - run: node test/notification-queue.integration.cjs
-      - run: node test/user-lifecycle.integration.cjs
-      - run: node test/operations-schedules.integration.cjs
-      - run: node test/chat-message-requests.integration.cjs
       - run: node test/compliance-notifications.integration.cjs
       - run: node test/stock-control.integration.cjs
       - run: node test/inbound.integration.cjs
-      - run: node test/inbound-returns.integration.cjs
-      - run: node test/inventory-lot-issues.integration.cjs
-      - run: node test/feedback-triage.integration.cjs
-      - run: node test/document-holds.integration.cjs
       - run: node test/purchase-match.integration.cjs
       - name: PostgreSQL receiving, discovery and invoice reconciliation
         run: |
@@ -87,17 +91,21 @@ jobs:
           ENV
           chmod 600 .ci-pg.env
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/inbound.integration.cjs
-          INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/assistant-signals.integration.cjs
-          INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/notification-delivery-history.integration.cjs
-          INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/notification-queue.integration.cjs
+          INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/discovery.integration.cjs
+          INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/search.integration.cjs
+          INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/catalog-variants.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/user-lifecycle.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/operations-schedules.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/chat-message-requests.integration.cjs
+          INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/workspace-storage.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/inbound-returns.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/inventory-lot-issues.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/feedback-triage.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/document-holds.integration.cjs
-          INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/discovery.integration.cjs
+          INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/audit-lifecycle.integration.cjs
+          INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/api-key-rotation.integration.cjs
+          INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/notification-delivery-history.integration.cjs
+          INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/notification-queue.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/geo.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/geo-workflow.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/inventory-reservations.integration.cjs
@@ -105,9 +113,8 @@ jobs:
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/dispute-revisions.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/inquiry-quota.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/workspace-quota.integration.cjs
-          INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/workspace-storage.integration.cjs
-          INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/shipment-incidents.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/compliance-notifications.integration.cjs
+          INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/shipment-incidents.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/purchase-match.integration.cjs
           rm .ci-pg.env
       - run: bash scripts/test-deploy-primary.sh scripts/deploy-primary.sh

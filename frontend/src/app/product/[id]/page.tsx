@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, Star, Package, Shield, Building2, Share2, Heart, Send, Globe, MapPin, Mail, Phone, AlertTriangle, UserCircle, ShoppingBag, Hourglass } from 'lucide-react';
@@ -28,6 +28,17 @@ import type { Product } from '@/lib/types';
 import { getFullImageUrl, formatProductPrice, formatDecimal } from '@/lib/utils';
 import { COUNTRY_NAME_OPTIONS } from '@/lib/country-codes';
 import { ProductImage } from '@/components/product-image';
+
+function makeOrderRequestId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) crypto.getRandomValues(bytes);
+  else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
 
 export default function ProductDetailPage() {
   const params = useParams();
@@ -60,6 +71,8 @@ export default function ProductDetailPage() {
   const [sourcingOpen, setSourcingOpen] = useState(false);
   const [buyOpen, setBuyOpen] = useState(false);
   const [buySending, setBuySending] = useState(false);
+  const [buyConflict, setBuyConflict] = useState(false);
+  const pendingOrderIds = useRef<Record<string, string>>({});
   const [buyQuantity, setBuyQuantity] = useState<number | string>(1);
   const [buyVariantId, setBuyVariantId] = useState('');
   const [buyMethod, setBuyMethod] = useState<'online' | 'cod'>('cod');
@@ -163,6 +176,7 @@ export default function ProductDetailPage() {
     const location = user.locations?.[0];
     const profile = user as any;
     setBuyQuantity(Math.max(1, Number(product.moq || 1)));
+    setBuyConflict(false);
     setBuyVariantId(product.variants?.find(v => v.is_active !== false &&
       Number(v.stock_quantity ?? v.stock ?? 0) >= Math.max(1, Number(product.moq || 1)))?.id || '');
     setBuyMethod('cod');
@@ -206,6 +220,13 @@ export default function ProductDetailPage() {
       return;
     }
     setBuySending(true);
+    setBuyConflict(false);
+    const requestKey = `marketplace-order:${user?.id}:${product.id}`;
+    let requestId = pendingOrderIds.current[requestKey];
+    try { requestId ||= sessionStorage.getItem(requestKey) || ''; } catch {}
+    requestId ||= makeOrderRequestId();
+    pendingOrderIds.current[requestKey] = requestId;
+    try { sessionStorage.setItem(requestKey, requestId); } catch {}
     try {
       const result = await apiPost<{
         order: { id: string };
@@ -217,12 +238,15 @@ export default function ProductDetailPage() {
         } | null;
       }>('/private/marketplace/orders', {
         product_id: product.id,
-          variant_id: buyVariantId || undefined,
+        variant_id: buyVariantId || undefined,
+        client_request_id: requestId,
         quantity,
         payment_method: buyMethod,
         shipping_address: buyShipping,
         notes: buyNotes.trim() || undefined,
       });
+      delete pendingOrderIds.current[requestKey];
+      try { sessionStorage.removeItem(requestKey); } catch {}
 
       if (result.shipping_quote_required) {
         toast.success(
@@ -238,6 +262,8 @@ export default function ProductDetailPage() {
       setBuyOpen(false);
       router.push('/workspace/purchases');
     } catch (error) {
+      if ((error as { response?: { status?: number; data?: { message?: string } } })?.response?.status === 409 &&
+        String((error as any).response?.data?.message || '').includes('request ID')) setBuyConflict(true);
       toast.error(apiErrorMessage(error, 'Could not place the order'));
     } finally {
       setBuySending(false);
@@ -1144,6 +1170,18 @@ export default function ProductDetailPage() {
         title={`Buy ${product.name}`}
       >
         <form onSubmit={submitBuy} className="space-y-3">
+          {buyConflict && <div role="alert" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            <p>This request was already used. Check your purchases before starting a separate order.</p>
+            <div className="mt-2 flex gap-3">
+              <Link href="/workspace/purchases" className="underline">View purchases</Link>
+              <button type="button" className="underline" onClick={() => {
+                const key = `marketplace-order:${user?.id}:${product.id}`;
+                delete pendingOrderIds.current[key];
+                try { sessionStorage.removeItem(key); } catch {}
+                setBuyConflict(false);
+              }}>Start a separate order</button>
+            </div>
+          </div>}
           {(product.has_variants || !!product.variants?.length) && <label className="block text-sm">Variant
             <select required value={buyVariantId} onChange={event => setBuyVariantId(event.target.value)}
               className="mt-1 w-full rounded-md border border-border bg-white px-3 py-2">

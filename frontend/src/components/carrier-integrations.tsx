@@ -5,7 +5,7 @@ import { apiGet, apiPost, apiErrorMessage } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 
-type Integration = { id: string; carrier: string; created_at: string; revoked_at: string | null };
+type Integration = { id: string; carrier: string; created_at: string; revoked_at: string | null; expires_at: string | null };
 type CarrierEvent = { id: string; event_id: string; shipment_id: string; status: string; outcome: string; created_at: string };
 
 export function CarrierIntegrations() {
@@ -47,6 +47,15 @@ export function CarrierIntegrations() {
     } catch (err) { setError(apiErrorMessage(err, 'Unable to revoke carrier integration.')); }
     finally { setBusy(false); }
   };
+  const rotate = async (id: string) => {
+    if (busy || !window.confirm('Issue a replacement and expire the old credential in 24 hours?')) return;
+    setBusy(true); setError(''); setCredential('');
+    try {
+      const result = await apiPost<{ credential: string }>(`/private/shipment-carrier-integrations/${id}/rotate`, { grace_hours: 24 });
+      setCredential(result.credential); await load();
+    } catch (err) { setError(apiErrorMessage(err, 'Unable to rotate carrier credential.')); }
+    finally { setBusy(false); }
+  };
   const showEvents = async (id: string, page = 1) => {
     if (busy) return;
     setBusy(true); setError('');
@@ -76,11 +85,12 @@ export function CarrierIntegrations() {
     {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
     {items.map(item => <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
       <div><p className="font-medium">{item.carrier}</p><p className="text-xs text-text-muted">
-        {item.revoked_at ? 'Revoked' : 'Active'} · {new Date(item.created_at).toLocaleDateString()}</p></div>
+        {item.revoked_at ? 'Revoked' : item.expires_at ? `Expires ${new Date(item.expires_at).toLocaleString()}` : 'Active'} · {new Date(item.created_at).toLocaleDateString()}</p></div>
       <div className="flex gap-2">
         <Button variant="outline" disabled={busy} onClick={() => eventIntegration === item.id
           ? setEventIntegration('') : showEvents(item.id)}>{eventIntegration === item.id ? 'Hide events' : 'Events'}</Button>
         {!item.revoked_at && <Button variant="outline" disabled={busy} onClick={() => revoke(item.id)}>Revoke</Button>}
+        {!item.revoked_at && !item.expires_at && <Button variant="outline" disabled={busy} onClick={() => rotate(item.id)}>Rotate</Button>}
       </div>
       {eventIntegration === item.id && <div className="w-full space-y-2">
         {events.length === 0 && <p className="text-sm text-text-muted">No events received.</p>}

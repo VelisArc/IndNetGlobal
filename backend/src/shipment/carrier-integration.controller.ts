@@ -34,6 +34,12 @@ export class CarrierIntegrationController {
     return this.integrations.revoke(req.user.organization_id, req.user.id, id);
   }
 
+  @Post('private/shipment-carrier-integrations/:id/rotate')
+  @Roles(Role.ORG_ADMIN)
+  rotate(@Req() req: any, @Param('id', ParseUUIDPipe) id: string, @Body() body: { grace_hours?: number }) {
+    return this.integrations.rotate(req.user.organization_id, req.user.id, id, body?.grace_hours);
+  }
+
   @Public()
   @Post('webhooks/shipment-carrier')
   receive(@Headers('authorization') authorization: string, @Body() body: any) {

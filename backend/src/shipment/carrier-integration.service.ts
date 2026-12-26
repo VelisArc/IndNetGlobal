@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { DataSource } from 'typeorm';
+import { DataSource, In } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import { requireString } from '../utils/validation.util';
 import { CarrierEvent, CarrierIntegration } from './entities/carrier-integration.entity';
@@ -70,6 +70,29 @@ export class CarrierIntegrationService {
     });
   }
 
+  async rotate(org: string, actor: string, id: string, graceHours: unknown = 24) {
+    if (!org || !actor) throw new BadRequestException('Workspace and actor required');
+    if (typeof graceHours !== 'number' || !Number.isInteger(graceHours) || graceHours < 1 || graceHours > 168)
+      throw new BadRequestException('Grace period must be between 1 and 168 hours');
+    const secret = randomBytes(32).toString('base64url');
+    return this.db.transaction(async manager => {
+      const repo = manager.getRepository(CarrierIntegration);
+      const prior = await repo.findOne({ where: { id, organization_id: org },
+        ...(manager.connection.options.type === 'postgres' ? { lock: { mode: 'pessimistic_write' as const } } : {}) });
+      if (!prior) throw new NotFoundException('Carrier integration not found');
+      if (prior.revoked_at || prior.expires_at || await repo.findOneBy({ rotation_parent_id: id }))
+        throw new ConflictException('This credential is already retired or rotated');
+      const expires = new Date(Date.now() + graceHours * 3600000);
+      await repo.update(id, { expires_at: expires });
+      const next = await repo.save(repo.create({ organization_id: org, carrier: prior.carrier,
+        created_by: actor, secret_hash: hash(secret), rotation_parent_id: id, rotation_root_id: prior.rotation_root_id || id }));
+      await this.audit.log({ organization_id: org, actor_user_id: actor, action: 'shipment.carrier_integration_rotated',
+        resource_type: 'carrier_integration', resource_id: id,
+        metadata: { replacement_id: next.id, expires_at: expires.toISOString() } }, manager);
+      return { id: next.id, credential: `${next.id}.${secret}`, previous_expires_at: expires };
+    });
+  }
+
   async receive(authorization: string | undefined, input: any) {
     const match = /^Bearer ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.([A-Za-z0-9_-]{43})$/i.exec(authorization || '');
     if (!match) throw new UnauthorizedException('Invalid carrier credential');
@@ -79,9 +102,21 @@ export class CarrierIntegrationService {
         .addSelect('integration.secret_hash').where('integration.id = :id', { id });
       if (manager.connection.options.type === 'postgres') query.setLock('pessimistic_write');
       const integration = await query.getOne();
-      if (!integration || integration.revoked_at || !matches(secret, integration.secret_hash))
+      if (!integration || integration.revoked_at || (integration.expires_at && new Date(integration.expires_at).getTime() <= Date.now()) || !matches(secret, integration.secret_hash))
         throw new UnauthorizedException('Invalid carrier credential');
       const integrationId = integration.id;
+      // Serialize the rotation family so retries share an event identity.
+      const rootId = integration.rotation_root_id || integration.id;
+      if (rootId !== integration.id && manager.connection.options.type === 'postgres') {
+        await manager.getRepository(CarrierIntegration).findOne({
+          where: { id: rootId, organization_id: integration.organization_id },
+          lock: { mode: 'pessimistic_write' },
+        });
+      }
+      const family = await manager.getRepository(CarrierIntegration).find({
+        where: [{ id: rootId, organization_id: integration.organization_id },
+          { rotation_root_id: rootId, organization_id: integration.organization_id }], select: ['id'],
+      });
       const eventId = requireString(input?.event_id, 'event_id', { required: true, max: 150 });
       const tracking = requireString(input?.tracking_number, 'tracking_number', { required: true, max: 200 });
       const status = requireString(input?.status, 'status', { required: true, max: 50 });
@@ -99,7 +134,7 @@ export class CarrierIntegrationService {
       const values = [tracking, status, location, description];
       const requestHash = hash(JSON.stringify(occurredAt ? [...values, occurredAt.toISOString()] : values));
       const events = manager.getRepository(CarrierEvent);
-      const previous = await events.findOneBy({ integration_id: integrationId, event_id: eventId });
+      const previous = await events.findOneBy({ integration_id: In(family.map(member => member.id)), event_id: eventId });
       if (previous) {
         if (previous.request_hash !== requestHash) throw new ConflictException('Event ID was used for different data');
         return { shipment_id: previous.shipment_id, status: previous.status, outcome: previous.outcome, duplicate: true };

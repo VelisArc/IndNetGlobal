@@ -5,14 +5,15 @@ const { openIsolatedDatabase } = require('./support/isolated-database.cjs');
 const { CarrierIntegrationService } = require('../dist/shipment/carrier-integration.service');
 const { ShipmentService } = require('../dist/shipment/shipment.service');
 const { Shipment } = require('../dist/shipment/entities/shipment.entity');
-const { CarrierEvent } = require('../dist/shipment/entities/carrier-integration.entity');
+const { CarrierEvent, CarrierIntegration } = require('../dist/shipment/entities/carrier-integration.entity');
 const { PurchaseOrder } = require('../dist/procurement/entities/purchase-order.entity');
 const { ShipmentCarrierIntegrations20261227230000 } = require('../dist/migrations/20261227230000-ShipmentCarrierIntegrations');
 const { CarrierEventTiming20261227231000 } = require('../dist/migrations/20261227231000-CarrierEventTiming');
+const { CarrierCredentialRotation20261228002000 } = require('../dist/migrations/20261228002000-CarrierCredentialRotation');
 
 (async () => {
   const { db, close } = await openIsolatedDatabase({ prefix: 'carrier_test',
-    migrations: [ShipmentCarrierIntegrations20261227230000, CarrierEventTiming20261227231000] });
+    migrations: [ShipmentCarrierIntegrations20261227230000, CarrierEventTiming20261227231000, CarrierCredentialRotation20261228002000] });
   try {
     const org = randomUUID(), other = randomUUID(), actor = randomUUID();
     let failAudit = false;
@@ -55,8 +56,18 @@ const { CarrierEventTiming20261227231000 } = require('../dist/migrations/2026122
     assert.equal((await service.listEvents(org, key.id)).total, 3);
     await assert.rejects(service.listEvents(other, key.id), e => e.status === 404);
     await assert.rejects(service.revoke(other, actor, key.id), e => e.status === 404);
+    await assert.rejects(service.rotate(other, actor, key.id), e => e.status === 404);
+    await assert.rejects(service.rotate(org, actor, key.id, 0), e => e.status === 400);
+    const replacement = await service.rotate(org, actor, key.id, 24);
+    const replacementAuth = 'Bearer ' + replacement.credential;
+    await assert.rejects(service.rotate(org, actor, key.id), e => e.status === 409);
+    assert.equal((await service.receive(replacementAuth, event)).duplicate, true);
+    await assert.rejects(service.receive(replacementAuth, { ...event, status: 'delivered' }), e => e.status === 409);
     await service.revoke(org, actor, key.id);
     await assert.rejects(service.receive(auth, event), e => e.status === 401);
+    assert.equal((await service.receive(replacementAuth, event)).duplicate, true);
+    await db.getRepository(CarrierIntegration).update(replacement.id, { expires_at: new Date(Date.now() - 1000) });
+    await assert.rejects(service.receive(replacementAuth, event), e => e.status === 401);
     console.log('Carrier integration passed');
   } finally { await close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

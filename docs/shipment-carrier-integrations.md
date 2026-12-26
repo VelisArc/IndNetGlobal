@@ -28,6 +28,12 @@ can inspect applied and stale receipts using the Events control.
 
 Apply `20261227230000-ShipmentCarrierIntegrations` before deploying.
 Also apply `20261227231000-CarrierEventTiming`.
+Apply `CarrierCredentialRotation20261228002000` before enabling rotation.
+Administrators can rotate a credential from the integration list. The
+replacement is shown once and the previous credential expires after 24 hours.
+The rotate endpoint accepts `grace_hours` from 1 through 168. Revoke the old
+credential immediately if it is compromised. Event IDs are deduplicated across
+the credential rotation family, including during the overlap.
 After building the backend, run `node test/carrier-integrations.integration.cjs`.
 This endpoint is a generic integration contract. Carrier-specific adapters must
 translate their own payloads and authenticate using the issued credential.

@@ -2,6 +2,8 @@ import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from 
 
 @Entity('shipment_carrier_integrations')
 @Index(['organization_id'])
+@Index('UQ_carrier_rotation_parent', ['rotation_parent_id'], { unique: true })
+@Index('IDX_carrier_rotation_root', ['rotation_root_id'])
 export class CarrierIntegration {
   @PrimaryGeneratedColumn('uuid') id: string;
   @Column() organization_id: string;
@@ -9,6 +11,9 @@ export class CarrierIntegration {
   @Column({ length: 64, select: false }) secret_hash: string;
   @Column() created_by: string;
   @Column({ nullable: true }) revoked_at: Date | null;
+  @Column({ nullable: true }) expires_at: Date | null;
+  @Column('uuid', { nullable: true }) rotation_parent_id: string | null;
+  @Column('uuid', { nullable: true }) rotation_root_id: string | null;
   @CreateDateColumn() created_at: Date;
 }
 

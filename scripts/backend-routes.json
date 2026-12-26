@@ -2374,6 +2374,13 @@
  },
  {
   "file": "backend\\src\\iam\\iam.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/settings/webhook-status",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\iam\\iam.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/settings/preferences",
   "pub": false,

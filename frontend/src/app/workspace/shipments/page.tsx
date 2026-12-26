@@ -22,6 +22,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { COUNTRY_ISO_OPTIONS } from '@/lib/country-codes';
 import { Toaster, toast } from 'sonner';
 import { ShipmentIncidents } from '@/components/shipment-incidents';
+import { CarrierIntegrations } from '@/components/carrier-integrations';
 
 const money = (value: number | string | undefined | null, currency = 'INR') => {
   const amount = Number(value || 0);
@@ -335,6 +336,7 @@ export default function ShipmentsPage() {
         <Button variant="outline" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</Button>
       </div>}
 
+      <CarrierIntegrations />
       <ShipmentIncidents shipment={incidentShipment} initialIncidentId={initialIncidentId}
         onClose={() => { setIncidentShipment(null); setInitialIncidentId(null); }} onChanged={() => void fetchAll()} />
       <Modal isOpen={createModal} onClose={() => setCreateModal(false)} title="Create shipment" size="lg">

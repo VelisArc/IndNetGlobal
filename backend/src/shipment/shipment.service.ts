@@ -5,7 +5,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { randomBytes } from 'crypto';
 import { Shipment } from './entities/shipment.entity';
 import { PurchaseOrder } from '../procurement/entities/purchase-order.entity';
@@ -323,7 +323,12 @@ export class ShipmentService {
     actorId?: string,
   ): Promise<Shipment> {
     if (!orgId) throw new BadRequestException('Workspace required');
-    return this.shipmentRepo.manager.transaction(async manager => {
+    return this.shipmentRepo.manager.transaction(manager =>
+      this.updateStatusInTransaction(manager, orgId, id, status, location, description, actorId));
+  }
+
+  async updateStatusInTransaction(manager: EntityManager, orgId: string, id: string,
+    status: string, location: string, description: string, actorId?: string): Promise<Shipment> {
     const repo = manager.getRepository(Shipment);
     const query = repo.createQueryBuilder('s').where('s.id = :id AND s.organization_id = :org', { id, org: orgId });
     if (manager.connection.options.type === 'postgres') query.setLock('pessimistic_write');
@@ -357,7 +362,6 @@ export class ShipmentService {
       }, manager);
     }
     return s;
-    });
   }
 
   async getTrackingHistory(orgId: string, id: string): Promise<any[]> {

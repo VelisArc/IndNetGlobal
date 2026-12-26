@@ -293,6 +293,8 @@ export interface QuoteLineItem {
 export interface Approval {
   id: string;
   organization_id: string;
+  requested_by_user_id?: string;
+  requested_by_name?: string;
   resource_type: string;
   resource_id: string;
   status: string;

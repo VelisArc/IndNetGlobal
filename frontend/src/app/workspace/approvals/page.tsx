@@ -116,7 +116,7 @@ export default function ApprovalsPage() {
                     </div>
                   </div>
                   <div className="flex items-center gap-2 ml-4 shrink-0">
-                    <Button variant="ghost" size="sm" onClick={() => setSelected({ ...a, amount: hasAmount ? amount : null } as any)}
+                    <Button variant="ghost" size="sm" onClick={() => setSelected(a)}
                       leftIcon={<Eye className="w-3 h-3" />}>Review</Button>
                     {['pending', 'escalated'].includes(a.status) && (
                       <>
@@ -158,9 +158,9 @@ export default function ApprovalsPage() {
             </div>
 
             <div className="grid grid-cols-2 gap-4 p-4 bg-surface-muted rounded-lg text-sm">
-              <div><span className="text-text-muted">Requested by</span><p className="font-medium text-text">{(selected as any).requested_by_name || 'N/A'}</p></div>
+              <div><span className="text-text-muted">Requested by</span><p className="font-medium text-text">{selected.requested_by_name || selected.requested_by_user_id || 'Not recorded'}</p></div>
               <div><span className="text-text-muted">Date</span><p className="font-medium text-text">{new Date(selected.created_at).toLocaleDateString()}</p></div>
-              <div><span className="text-text-muted">Sourcing Value</span><p className="font-medium text-text font-semibold text-primary-700">{(selected as any).amount ? `${(selected as any).metadata?.currency || 'INR'} ${(selected as any).amount.toLocaleString()}` : 'Not available'}</p></div>
+              <div><span className="text-text-muted">Sourcing Value</span><p className="font-medium text-text font-semibold text-primary-700">{Number.isFinite(Number(selected.metadata?.amount)) && selected.metadata?.amount != null ? `${selected.metadata?.currency || 'INR'} ${Number(selected.metadata.amount).toLocaleString()}` : 'Not available'}</p></div>
               <div><span className="text-text-muted">Decision status</span><p className="font-medium text-text">{selected.status}</p></div>
               {Number(selected.metadata?.required_approvers || 1) > 1 && (
                 <div><span className="text-text-muted">Approvals received</span><p className="font-medium text-text">

@@ -1665,7 +1665,15 @@ export class ProcurementService {
   async listApprovals(orgId: string, status?: string): Promise<Approval[]> {
     const where: any = { organization_id: orgId };
     if (status) where.status = status;
-    return this.approvalRepo.find({ where, order: { created_at: 'DESC' } });
+    const approvals = await this.approvalRepo.find({ where, order: { created_at: 'DESC' } });
+    const requesterIds = [...new Set(approvals.map(approval => approval.requested_by_user_id).filter(Boolean))];
+    if (!requesterIds.length) return approvals;
+    const users = await this.dataSource.getRepository(User).find({
+      where: { organization_id: orgId, id: In(requesterIds) },
+      select: { id: true, first_name: true, last_name: true },
+    });
+    const names = new Map(users.map(user => [user.id, [user.first_name, user.last_name].filter(Boolean).join(' ').trim()]));
+    return approvals.map(approval => ({ ...approval, requested_by_name: names.get(approval.requested_by_user_id) || undefined }));
   }
 
   // Approval Policies

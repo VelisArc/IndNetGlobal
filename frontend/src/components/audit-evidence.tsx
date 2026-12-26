@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 
-type Check = { verified: boolean; baseline_created: boolean; checksum_version: number | null; full_field_coverage: boolean; total_logs: number; checksum: string | null; checkpoint_at?: string };
+type Check = { verified: boolean; baseline_created: boolean; checksum_version: number | null; full_field_coverage: boolean; authentication_status?: 'unsigned' | 'valid' | 'invalid' | 'key_unavailable' | null; total_logs: number; checksum: string | null; checkpoint_at?: string; evidence?: Record<string, unknown> };
 type Report = { total_actions: number; unique_actors: number; unique_resources: number; actions_by_domain: Record<string, number> };
 type CheckpointPage = {
   items: { id: string; range_start: string | null; range_end: string; created_at: string; checksum_version: number; total_logs: number }[];
@@ -43,6 +43,14 @@ export function AuditEvidence() {
   async function loadHistory(page: number) {
     setHistory(await apiGet<CheckpointPage>('/private/audit/checkpoints', { page, limit: 20 }));
   }
+  function downloadEvidence() {
+    if (!check?.evidence) return;
+    const url = URL.createObjectURL(new Blob([JSON.stringify(check.evidence, null, 2)], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url; link.download = 'audit-checkpoint-' + verifiedId + '.json';
+    document.body.appendChild(link); link.click(); link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
   return <Card className="space-y-3">
     <h3 className="font-semibold">Audit evidence</h3>
     <div className="grid gap-3 sm:grid-cols-2">
@@ -59,7 +67,11 @@ export function AuditEvidence() {
     {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
     {check && <p role="status" className="text-sm">{check.checksum_version === null ? 'No checkpoint exists yet.' :
       (check.verified ? 'Verified' : 'Verification failed') + ' · version ' + check.checksum_version + ' · ' + check.total_logs + ' records' +
-      (check.full_field_coverage ? '' : ' · legacy coverage')} {check.checkpoint_at && '· through ' + new Date(check.checkpoint_at).toLocaleString()} {verifiedId && '· ' + verifiedId}</p>}
+      (check.full_field_coverage ? '' : ' · legacy coverage') +
+      (check.authentication_status === 'valid' ? ' · authenticated' :
+        check.authentication_status === 'invalid' ? ' · signature invalid' :
+        check.authentication_status === 'key_unavailable' ? ' · signing key unavailable' : ' · unsigned')} {check.checkpoint_at && '· through ' + new Date(check.checkpoint_at).toLocaleString()} {verifiedId && '· ' + verifiedId}</p>}
+    {check?.evidence && <Button variant="outline" onClick={downloadEvidence}>Download checkpoint evidence</Button>}
     {history && <div className="space-y-2 text-sm">
       <p>{history.total} checkpoints · page {history.page} of {history.totalPages}</p>
       {history.items.map(item => <div key={item.id} className="flex flex-wrap items-center gap-2">

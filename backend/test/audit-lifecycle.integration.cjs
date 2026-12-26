@@ -1,12 +1,17 @@
 require('reflect-metadata');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
+const { createHmac } = require('node:crypto');
 const { openIsolatedDatabase } = require('./support/isolated-database.cjs');
 const { AuditService } = require('../dist/audit/audit.service');
 const { AuditLog } = require('../dist/audit/entities/audit-log.entity');
 const { AuditIntegrityCheckpoint } = require('../dist/audit/entities/audit-integrity-checkpoint.entity');
 
 (async () => {
+  const previousKeys = process.env.AUDIT_CHECKPOINT_KEYS;
+  const previousActive = process.env.AUDIT_CHECKPOINT_ACTIVE_KEY;
+  delete process.env.AUDIT_CHECKPOINT_KEYS;
+  delete process.env.AUDIT_CHECKPOINT_ACTIVE_KEY;
   const { db, close } = await openIsolatedDatabase({ prefix: 'audit_lifecycle' });
   try {
     const logs = db.getRepository(AuditLog);
@@ -42,6 +47,39 @@ const { AuditIntegrityCheckpoint } = require('../dist/audit/entities/audit-integ
     await logs.softDelete(first.id);
     assert.equal((await service.verifyCheckpoint(org, checkpointId)).verified, false);
     assert.equal((await service.listCheckpoints(other, 1, 10)).total, 0);
+    const key1 = 'independent-test-signing-key-one-0123456789';
+    const key2 = 'independent-test-signing-key-two-0123456789';
+    process.env.AUDIT_CHECKPOINT_KEYS = JSON.stringify({ first: key1, second: key2 });
+    process.env.AUDIT_CHECKPOINT_ACTIVE_KEY = 'first';
+    const signed = await service.verifyImmutability(org, undefined, undefined, 'actor', true);
+    assert.equal(signed.checksum_version, 3);
+    assert.equal(signed.authentication_status, 'valid');
+    const signedId = signed.checkpoint_id;
+    const verified = await service.verifyCheckpoint(org, signedId);
+    assert.equal(verified.verified, true);
+    assert.equal(createHmac('sha256', key1).update(verified.evidence.signed_payload).digest('hex'),
+      verified.evidence.signature_mac);
+    process.env.AUDIT_CHECKPOINT_ACTIVE_KEY = 'second';
+    assert.equal((await service.verifyCheckpoint(org, signedId)).authentication_status, 'valid');
+    process.env.AUDIT_CHECKPOINT_KEYS = JSON.stringify({ second: key2 });
+    assert.equal((await service.verifyCheckpoint(org, signedId)).authentication_status, 'key_unavailable');
+    assert.equal((await service.verifyCheckpoint(org, signedId)).verified, false);
+    process.env.AUDIT_CHECKPOINT_KEYS = JSON.stringify({ first: key1, second: key2 });
+    const checkpoints = db.getRepository(AuditIntegrityCheckpoint);
+    await checkpoints.update(signedId, { created_by: 'changed' });
+    assert.equal((await service.verifyCheckpoint(org, signedId)).authentication_status, 'invalid');
+    await checkpoints.update(signedId, { created_by: 'actor', checksum_version: 2 });
+    assert.equal((await service.verifyCheckpoint(org, signedId)).verified, false);
+    await checkpoints.update(signedId, { checksum_version: 3 });
+    assert.equal((await service.verifyCheckpoint(org, signedId)).verified, true);
+    process.env.AUDIT_CHECKPOINT_ACTIVE_KEY = 'missing';
+    await assert.rejects(service.verifyImmutability(org, undefined, undefined, 'actor', true));
     console.log('Audit lifecycle integration passed');
-  } finally { await close(); }
+  } finally {
+    if (previousKeys === undefined) delete process.env.AUDIT_CHECKPOINT_KEYS;
+    else process.env.AUDIT_CHECKPOINT_KEYS = previousKeys;
+    if (previousActive === undefined) delete process.env.AUDIT_CHECKPOINT_ACTIVE_KEY;
+    else process.env.AUDIT_CHECKPOINT_ACTIVE_KEY = previousActive;
+    await close();
+  }
 })().catch(error => { console.error(error); process.exitCode = 1; });

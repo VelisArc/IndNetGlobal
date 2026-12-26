@@ -2,8 +2,8 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Download, RefreshCw, Search, UserCog, Users } from 'lucide-react';
-import { apiGet, apiPatch } from '@/lib/api';
+import { Download, RefreshCw, RotateCcw, Search, UserCog, Users } from 'lucide-react';
+import { apiGet, apiPatch, apiPost } from '@/lib/api';
 import { downloadAdminCsv, fetchAdminPage } from '@/lib/admin-csv';
 import { getAvatarGradient, getFullImageUrl } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -38,9 +38,15 @@ interface AdminUser {
   last_login_at?: string | null;
   created_at: string;
   avatar_url?: string | null;
+  deletion_requested_at?: string | null;
+  deactivated_at?: string | null;
+  scheduled_deletion_at?: string | null;
+  deletion_applied_at?: string | null;
+  permanent_purge_at?: string | null;
+  deletion_reason?: string | null;
 }
 
-const USER_STATUSES = ['active', 'suspended', 'deactivated'];
+const USER_STATUSES = ['active', 'suspended', 'deactivated', 'deleted'];
 const USER_ROLES = [
   'owner', 'super_admin', 'platform_admin', 'platform_operations', 'platform_support',
   'platform_finance', 'platform_auditor', 'platform_viewer', 'org_admin',
@@ -113,8 +119,48 @@ export default function AdminUsersPage() {
   };
 
   const toggleStatus = (target: AdminUser) => {
+    if (
+      target.status !== 'active' &&
+      (target.status === 'deleted' || target.deletion_requested_at || target.scheduled_deletion_at)
+    ) {
+      void restoreAccount(target);
+      return;
+    }
     const nextStatus = target.status === 'active' ? 'suspended' : 'active';
     patchUser(target, { status: nextStatus }, nextStatus === 'active' ? 'User activated' : 'User suspended');
+  };
+
+  const restoreAccount = async (target: AdminUser) => {
+    const note = window.prompt(
+      `Restore account for ${target.email}? Add an optional Customer Support verification note:`,
+      'Customer verified identity with support',
+    );
+    if (note === null) return;
+    setBusyId(target.id);
+    try {
+      const updated = await apiPost<AdminUser>(`/private/admin/users/${target.id}/restore`, { note });
+      setItems((current) =>
+        current.map((item) =>
+          item.id === target.id
+            ? {
+                ...item,
+                ...updated,
+                deletion_requested_at: null,
+                deactivated_at: null,
+                scheduled_deletion_at: null,
+                deletion_applied_at: null,
+                permanent_purge_at: null,
+                deletion_reason: null,
+              }
+            : item,
+        ),
+      );
+      toast.success('Account restored by Customer Support');
+    } catch (error) {
+      toast.error(errorMessage(error, 'Account restoration failed'));
+    } finally {
+      setBusyId(null);
+    }
   };
 
   const exportUsers = async () => {
@@ -268,7 +314,19 @@ export default function AdminUsersPage() {
                         </span>
                       </td>
                       <td className="p-3">
-                        <StatusPill status={item.status} />
+                        <div className="space-y-1">
+                          <StatusPill status={item.status} />
+                          {item.status === 'deactivated' && item.scheduled_deletion_at && (
+                            <p className="text-[10px] font-medium text-amber-700">
+                              Delete: {formatDate(item.scheduled_deletion_at)}
+                            </p>
+                          )}
+                          {item.status === 'deleted' && item.permanent_purge_at && (
+                            <p className="text-[10px] font-medium text-rose-700">
+                              Purge: {formatDate(item.permanent_purge_at)}
+                            </p>
+                          )}
+                        </div>
                       </td>
                       <td className="p-3 text-[11px] text-slate-500">{formatDateTime(item.last_login_at)}</td>
                       <td className="p-3 text-[11px] text-slate-500">{formatDate(item.created_at)}</td>
@@ -280,9 +338,19 @@ export default function AdminUsersPage() {
                           className="!rounded-none !px-2 !py-1 !text-[10px]"
                           onClick={() => toggleStatus(item)}
                           title={!canChangeStatus ? 'Your platform role is read-only' : isSelf ? 'You cannot suspend your own account' : isPlatformAccount ? 'Manage internal access from Platform Team' : undefined}
-                          leftIcon={<UserCog className="h-3 w-3" />}
+                          leftIcon={
+                            item.status === 'deleted' || item.deletion_requested_at ? (
+                              <RotateCcw className="h-3 w-3" />
+                            ) : (
+                              <UserCog className="h-3 w-3" />
+                            )
+                          }
                         >
-                          {item.status === 'active' ? 'Suspend' : 'Activate'}
+                          {item.status === 'active'
+                            ? 'Suspend'
+                            : item.status === 'deleted' || item.deletion_requested_at
+                              ? 'Restore'
+                              : 'Activate'}
                         </Button>
                       </td>
                     </tr>

@@ -732,32 +732,7 @@ export class AuthService {
       throw new UnauthorizedException('Account suspended');
     }
 
-    if (user.status === 'deactivated') {
-      throw new UnauthorizedException('Account deactivated');
-    }
-
-    // Optional policy flag: when enabled, unverified accounts cannot sign in.
-    if (
-      !user.email_verified &&
-      (await this.platformFlags.isEnabled('require_email_verification'))
-    ) {
-      throw new UnauthorizedException(
-        'Please verify your email address before signing in.',
-      );
-    }
-
-    // A suspended/deactivated tenant must not keep minting sessions even if
-    // an individual user row is still active.
-    if (
-      user.organization &&
-      ['suspended', 'deactivated', 'disabled'].includes(
-        user.organization.status,
-      )
-    ) {
-      throw new UnauthorizedException('Organization is not active');
-    }
-
-    // Check lockout
+    // Check lockout before password check so repeated guesses stay blocked.
     if (user.locked_until) {
       const lockedUntil = new Date(user.locked_until);
       if (lockedUntil > new Date()) {
@@ -784,6 +759,65 @@ export class AuthService {
       await this.userRepository.save(user);
       await this.logAuthEvent(user, 'auth.login_failed', options);
       throw new UnauthorizedException('Invalid credentials');
+    }
+
+    // Password matched: only now disclose deactivated/deleted lifecycle state.
+    if (
+      user.status === 'deleted' ||
+      (user.status === 'deactivated' &&
+        user.scheduled_deletion_at &&
+        new Date(user.scheduled_deletion_at).getTime() <= Date.now())
+    ) {
+      throw new UnauthorizedException({
+        code: 'ACCOUNT_DELETED',
+        message:
+          'Account deletion has been applied after the 30-day deactivation window. Contact Customer Support to restore your account within the 180-day retention period.',
+        can_self_reactivate: false,
+        deletion_applied_at: user.deletion_applied_at || user.scheduled_deletion_at || null,
+        permanent_purge_at: user.permanent_purge_at || null,
+      });
+    }
+
+    if (user.status === 'deactivated') {
+      if (user.deletion_requested_at && user.scheduled_deletion_at) {
+        throw new UnauthorizedException({
+          code: 'ACCOUNT_DEACTIVATED',
+          message:
+            'Your account is deactivated. Verify an OTP to reactivate your account before the 30-day deadline.',
+          can_self_reactivate: true,
+          email: user.email,
+          deletion_requested_at: user.deletion_requested_at,
+          scheduled_deletion_at: user.scheduled_deletion_at,
+          permanent_purge_at: user.permanent_purge_at || null,
+          requires_2fa: Boolean(user.totp_secret),
+        });
+      }
+      throw new UnauthorizedException({
+        code: 'ACCOUNT_DEACTIVATED_BY_ADMIN',
+        message: 'Account deactivated by an administrator. Contact Customer Support to reactivate.',
+        can_self_reactivate: false,
+      });
+    }
+
+    // Optional policy flag: when enabled, unverified accounts cannot sign in.
+    if (
+      !user.email_verified &&
+      (await this.platformFlags.isEnabled('require_email_verification'))
+    ) {
+      throw new UnauthorizedException(
+        'Please verify your email address before signing in.',
+      );
+    }
+
+    // A suspended/deactivated tenant must not keep minting sessions even if
+    // an individual user row is still active.
+    if (
+      user.organization &&
+      ['suspended', 'deactivated', 'disabled', 'deleted'].includes(
+        user.organization.status,
+      )
+    ) {
+      throw new UnauthorizedException('Organization is not active');
     }
 
     // Verify 2FA. Failed TOTP attempts count towards the same lockout as

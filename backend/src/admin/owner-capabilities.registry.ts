@@ -18,8 +18,10 @@ export const OWNER_CAPABILITIES: ReadonlyArray<{
     ['PATCH', '/private/admin/organizations/:id'], ['POST', '/private/admin/organizations/:id/subscription-override'],
   ] },
   { path: '/admin/users', label: 'Users', area: 'Governance', routes: [
-    ['GET', '/private/admin/users'], ['GET', '/private/admin/users/:id/dossier'],
-    ['PATCH', '/private/admin/users/:id'], ['DELETE', '/private/admin/users/:id/sessions/:sessionId'],
+    ['GET', '/private/admin/users'], ['GET', '/private/admin/users/deletion-requests'],
+    ['GET', '/private/admin/users/:id/dossier'],
+    ['PATCH', '/private/admin/users/:id'], ['POST', '/private/admin/users/:id/restore'],
+    ['DELETE', '/private/admin/users/:id/sessions/:sessionId'],
   ] },
   { path: '/admin/teams', label: 'Customer teams', area: 'Governance', routes: [
     ['GET', '/private/admin/teams'], ['PATCH', '/private/admin/teams/:id'],

@@ -81,6 +81,7 @@ const PUBLIC_AUTH_PATHS = [
   '/auth/verify-otp',
   '/auth/verify-email',
   '/auth/resend-otp',
+  '/auth/account/reactivate/',
   '/auth/accept-invite',
   '/auth/password/validate',
   '/auth/oauth/',

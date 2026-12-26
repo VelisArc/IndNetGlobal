@@ -11,11 +11,13 @@ import {
   Monitor,
   Phone,
   Power,
+  RotateCcw,
   ShieldOff,
+  Trash2,
   User as UserIcon,
   Users2,
 } from 'lucide-react';
-import { apiDelete, apiGet, apiPatch } from '@/lib/api';
+import { apiDelete, apiGet, apiPatch, apiPost } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -41,6 +43,7 @@ interface UserDossier {
   team: any;
   sessions: any[];
   activity: any[];
+  deletion_requests?: any[];
 }
 
 export function AdminUserDossierPage({ dossierId }: { dossierId?: string } = {}) {
@@ -83,6 +86,24 @@ export function AdminUserDossierPage({ dossierId }: { dossierId?: string } = {})
       await load();
     } catch (err) {
       toast.error(errorMessage(err, `${label} failed`));
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const restoreAccount = async () => {
+    const note = window.prompt(
+      'Restore this account and cancel pending deletion/purge? Enter optional support note:',
+      'Customer identity verified via support ticket',
+    );
+    if (note === null) return;
+    setBusyAction('Restore');
+    try {
+      await apiPost(`/private/admin/users/${id}/restore`, { note });
+      toast.success('Account restored by Customer Support');
+      await load();
+    } catch (err) {
+      toast.error(errorMessage(err, 'Restore failed'));
     } finally {
       setBusyAction(null);
     }
@@ -176,6 +197,17 @@ export function AdminUserDossierPage({ dossierId }: { dossierId?: string } = {})
           <div className="flex shrink-0 gap-2">
             {canManageUserStatus(useAuthStore.getState().user?.role) && (
               <>
+                {(user.status === 'deleted' || user.deletion_requested_at || user.scheduled_deletion_at) && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="!rounded-none border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100"
+                    isLoading={busyAction === 'Restore'}
+                    onClick={() => void restoreAccount()}
+                  >
+                    <RotateCcw className="mr-1 h-3.5 w-3.5" /> Restore Account
+                  </Button>
+                )}
                 <Button
                   size="sm"
                   variant="outline"
@@ -291,6 +323,40 @@ export function AdminUserDossierPage({ dossierId }: { dossierId?: string } = {})
           />
         </AdminSectionCard>
       </div>
+
+      <AdminSectionCard
+        title="Account deletion & 180-day recovery lifecycle"
+        icon={<Trash2 className="h-4 w-4" />}
+        tone="rose"
+        count={dossier.deletion_requests?.length || 0}
+      >
+        <div className="mb-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+          <Def label="Requested" value={formatDateTime(user.deletion_requested_at)} />
+          <Def label="Deactivated" value={formatDateTime(user.deactivated_at)} />
+          <Def label="30d Deletion Date" value={formatDateTime(user.scheduled_deletion_at)} />
+          <Def label="Deletion Applied" value={formatDateTime(user.deletion_applied_at)} />
+          <Def label="180d Permanent Purge" value={formatDateTime(user.permanent_purge_at)} />
+        </div>
+        {user.deletion_reason && (
+          <p className="mb-3 border border-rose-200 bg-rose-50/50 px-3 py-2 text-[11px] text-rose-900">
+            <strong>User reason:</strong> {user.deletion_reason}
+          </p>
+        )}
+        <SimpleTable
+          columns={['Purpose', 'Status', 'Reason', 'Scheduled Delete', '180d Purge', 'Restored', 'Support Note', 'Created']}
+          empty="No account deletion or reactivation requests recorded."
+          rows={(dossier.deletion_requests || []).map((req: any) => [
+            <span key={req.id} className="capitalize font-semibold">{req.purpose}</span>,
+            <ToneChip key={`${req.id}-s`} tone={toneFor(req.status)}>{String(req.status || '').replace(/_/g, ' ')}</ToneChip>,
+            <span key={`${req.id}-r`} className="text-slate-600">{req.reason || '—'}</span>,
+            <span key={`${req.id}-sd`}>{formatDate(req.scheduled_deletion_at)}</span>,
+            <span key={`${req.id}-pp`}>{formatDate(req.permanent_purge_at)}</span>,
+            <span key={`${req.id}-rs`}>{formatDate(req.restored_at)}</span>,
+            <span key={`${req.id}-sn`} className="text-slate-600">{req.support_note || '—'}</span>,
+            <span key={`${req.id}-c`}>{formatDateTime(req.created_at)}</span>,
+          ])}
+        />
+      </AdminSectionCard>
 
       <AdminSectionCard
         title="Recent activity (audit trail)"

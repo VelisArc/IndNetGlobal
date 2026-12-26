@@ -46,6 +46,10 @@ import {
   ChangePasswordDto,
   VerifyOtpDto,
   Disable2FADto,
+  RequestAccountDeletionDto,
+  ConfirmAccountDeletionDto,
+  ReactivateAccountRequestDto,
+  ReactivateAccountConfirmDto,
 } from './dto/index';
 import { Session } from './entities/session.entity';
 import { AuthResult } from './services/auth.service';
@@ -750,6 +754,88 @@ export class AuthController {
   }
 
   // ============================================================
+  // Account Deletion & Reactivation Lifecycle (OTP Verified)
+  // ============================================================
+
+  @Get('account/deletion-status')
+  async accountDeletionStatus(@Req() req: any) {
+    return this.privacyDeletion.getDeletionStatus(req.user.id);
+  }
+
+  @Post('account/delete/request')
+  @Throttle({ default: { limit: 3, ttl: 60000 } })
+  async requestAccountDeletion(
+    @Req() req: any,
+    @Body() dto: RequestAccountDeletionDto,
+  ) {
+    return this.privacyDeletion.requestDeletionOtp(
+      req.user.id,
+      { reason: dto?.reason, feedback: dto?.feedback },
+      {
+        ip: getClientIp(req),
+        userAgent: req.headers?.['user-agent'],
+      },
+    );
+  }
+
+  @Post('account/delete/confirm')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  async confirmAccountDeletion(
+    @Req() req: any,
+    @Body() dto: ConfirmAccountDeletionDto,
+  ) {
+    return this.privacyDeletion.confirmDeletion(
+      req.user.id,
+      {
+        otp: dto.otp,
+        mfaCode: dto.mfa_code,
+        reason: dto.reason,
+        feedback: dto.feedback,
+      },
+      {
+        ip: getClientIp(req),
+        userAgent: req.headers?.['user-agent'],
+      },
+    );
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 3, ttl: 60000 } })
+  @Post('account/reactivate/request')
+  async requestAccountReactivation(
+    @Req() req: any,
+    @Body() dto: ReactivateAccountRequestDto,
+  ) {
+    return this.privacyDeletion.requestReactivationOtp(
+      dto.email,
+      dto.password,
+      {
+        ip: getClientIp(req),
+        userAgent: req.headers?.['user-agent'],
+      },
+    );
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @Post('account/reactivate/confirm')
+  async confirmAccountReactivation(
+    @Req() req: any,
+    @Body() dto: ReactivateAccountConfirmDto,
+  ): Promise<AuthResult> {
+    return this.privacyDeletion.confirmReactivation(
+      dto.email,
+      dto.password,
+      dto.otp,
+      dto.mfa_token,
+      {
+        ip: getClientIp(req),
+        userAgent: req.headers?.['user-agent'],
+      },
+    );
+  }
+
+  // ============================================================
   // GDPR Data Export / Deletion
   // ============================================================
 
@@ -760,13 +846,36 @@ export class AuthController {
 
   @Post('gdpr/delete/request')
   @Throttle({ default: { limit: 3, ttl: 60000 } })
-  async requestGdprDelete(@Req() req: any) {
-    return this.privacyDeletion.request(req.user.id);
+  async requestGdprDelete(@Req() req: any, @Body() body: RequestAccountDeletionDto) {
+    return this.privacyDeletion.requestDeletionOtp(
+      req.user.id,
+      { reason: body?.reason, feedback: body?.feedback },
+      { ip: getClientIp(req), userAgent: req.headers?.['user-agent'] },
+    );
   }
 
   @Post('gdpr/delete')
   @Throttle({ default: { limit: 5, ttl: 60000 } })
-  async gdprDelete(@Req() req: any, @Body() body: { confirmation?: string; mfa_code?: string }) {
-    return this.privacyDeletion.confirm(req.user.id, body?.confirmation, body?.mfa_code);
+  async gdprDelete(
+    @Req() req: any,
+    @Body()
+    body: {
+      otp?: string;
+      confirmation?: string;
+      mfa_code?: string;
+      reason?: string;
+      feedback?: string;
+    },
+  ) {
+    return this.privacyDeletion.confirmDeletion(
+      req.user.id,
+      {
+        otp: String(body?.otp || body?.confirmation || ''),
+        mfaCode: body?.mfa_code,
+        reason: body?.reason,
+        feedback: body?.feedback,
+      },
+      { ip: getClientIp(req), userAgent: req.headers?.['user-agent'] },
+    );
   }
 }

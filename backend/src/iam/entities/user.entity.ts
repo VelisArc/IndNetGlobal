@@ -115,6 +115,24 @@ export class User {
   @Column({ nullable: true, length: 255 })
   oauth_provider_id: string;
 
+  @Column({ nullable: true })
+  deletion_requested_at: Date;
+
+  @Column({ nullable: true })
+  deactivated_at: Date;
+
+  @Column({ nullable: true })
+  scheduled_deletion_at: Date;
+
+  @Column({ nullable: true })
+  deletion_applied_at: Date;
+
+  @Column({ nullable: true })
+  permanent_purge_at: Date;
+
+  @Column({ nullable: true, length: 255 })
+  deletion_reason: string;
+
   @Column({ type: 'simple-json', nullable: true })
   preferences: Record<string, any>;
 

@@ -37,6 +37,8 @@ import { Notification } from '../notifications/entities/notification.entity';
 import { NotificationService } from '../notifications/services/notification.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { AuthService } from '../auth/services/auth.service';
+import { PrivacyDeletionService } from '../auth/services/privacy-deletion.service';
+import { AccountDeletionRequest } from '../auth/entities/account-deletion-request.entity';
 import { MetricsService } from '../observability/metrics.service';
 import { PlatformFlagsService } from '../platform-flags/platform-flags.service';
 import { ChatReport } from '../chat/entities';
@@ -59,7 +61,7 @@ import {
   PLATFORM_TEAM_NAME,
 } from './platform-team.constants';
 
-const USER_STATUSES = ['active', 'suspended', 'deactivated'];
+const USER_STATUSES = ['active', 'suspended', 'deactivated', 'deleted'];
 const ORGANIZATION_STATUSES = [
   'draft',
   'active',
@@ -134,7 +136,10 @@ export class AdminService {
     private readonly deliveryLogRepo: Repository<NotificationDeliveryLog>,
     @InjectRepository(PlatformBroadcast)
     private readonly broadcastRepo: Repository<PlatformBroadcast>,
+    @InjectRepository(AccountDeletionRequest)
+    private readonly deletionRequestRepo: Repository<AccountDeletionRequest>,
     private readonly authService: AuthService,
+    private readonly privacyDeletion: PrivacyDeletionService,
     private readonly auditService: AuditService,
     private readonly metricsService: MetricsService,
     private readonly notificationService: NotificationService,
@@ -713,6 +718,12 @@ export class AdminService {
       .addSelect('u.email_verified', 'email_verified')
       .addSelect('u.last_login_at', 'last_login_at')
       .addSelect('u.created_at', 'created_at')
+      .addSelect('u.deletion_requested_at', 'deletion_requested_at')
+      .addSelect('u.deactivated_at', 'deactivated_at')
+      .addSelect('u.scheduled_deletion_at', 'scheduled_deletion_at')
+      .addSelect('u.deletion_applied_at', 'deletion_applied_at')
+      .addSelect('u.permanent_purge_at', 'permanent_purge_at')
+      .addSelect('u.deletion_reason', 'deletion_reason')
       .orderBy('u.created_at', 'DESC')
       .offset(skip)
       .limit(limit)
@@ -736,6 +747,12 @@ export class AdminService {
         email_verified: Boolean(user.email_verified),
         last_login_at: user.last_login_at,
         created_at: user.created_at,
+        deletion_requested_at: user.deletion_requested_at || null,
+        deactivated_at: user.deactivated_at || null,
+        scheduled_deletion_at: user.scheduled_deletion_at || null,
+        deletion_applied_at: user.deletion_applied_at || null,
+        permanent_purge_at: user.permanent_purge_at || null,
+        deletion_reason: user.deletion_reason || null,
       })),
       total,
       page,
@@ -778,6 +795,18 @@ export class AdminService {
       throw new BadRequestException('No updatable fields supplied');
     }
 
+    if (
+      changes.status === 'active' &&
+      (user.status === 'deleted' || user.deletion_requested_at || user.scheduled_deletion_at)
+    ) {
+      const restored = await this.privacyDeletion.restoreAccountBySupport(id, actor, 'Restored via status update');
+      const orgNames = await this.orgNamesFor([restored.organization_id]);
+      return {
+        ...restored,
+        organization_name: orgNames.get(restored.organization_id) || null,
+      };
+    }
+
     const saved = await this.userRepo.manager.transaction(async manager => {
       const current = await lockLifecycleUser(manager, id);
       if (!current) throw new NotFoundException('User not found');
@@ -803,6 +832,65 @@ export class AdminService {
       status: saved.status,
       organization_id: saved.organization_id,
       organization_name: orgNames.get(saved.organization_id) || null,
+    };
+  }
+
+  async listDeletionRequests(query: {
+    status?: string;
+    page?: string | number;
+    limit?: string | number;
+  }): Promise<Record<string, any>> {
+    const { page, limit, skip } = parsePagination(query.page, query.limit);
+    const qb = this.deletionRequestRepo
+      .createQueryBuilder('r')
+      .where('r.purpose = :purpose', { purpose: 'deletion' });
+    if (query.status?.trim()) {
+      qb.andWhere('r.status = :status', { status: query.status.trim() });
+    }
+    const [items, total] = await qb
+      .orderBy('r.created_at', 'DESC')
+      .skip(skip)
+      .take(limit)
+      .getManyAndCount();
+    const orgNames = await this.orgNamesFor(
+      items.map((r) => r.organization_id).filter(Boolean) as string[],
+    );
+    return {
+      items: items.map((r) => ({
+        id: r.id,
+        user_id: r.user_id,
+        email: r.email,
+        organization_id: r.organization_id,
+        organization_name: r.organization_id ? orgNames.get(r.organization_id) || null : null,
+        status: r.status,
+        reason: r.reason,
+        feedback: r.feedback,
+        scheduled_deletion_at: r.scheduled_deletion_at,
+        deletion_applied_at: r.deletion_applied_at,
+        permanent_purge_at: r.permanent_purge_at,
+        restored_at: r.restored_at,
+        restored_by_user_id: r.restored_by_user_id,
+        support_note: r.support_note,
+        created_at: r.created_at,
+        updated_at: r.updated_at,
+      })),
+      total,
+      page,
+      limit,
+      totalPages: Math.max(Math.ceil(total / limit), 1),
+    };
+  }
+
+  async restoreUserAccount(
+    id: string,
+    actor: { id: string; organization_id: string },
+    note?: string,
+  ): Promise<Record<string, any>> {
+    const restored = await this.privacyDeletion.restoreAccountBySupport(id, actor, note);
+    const orgNames = await this.orgNamesFor([restored.organization_id]);
+    return {
+      ...restored,
+      organization_name: orgNames.get(restored.organization_id) || null,
     };
   }
 
@@ -1544,7 +1632,7 @@ export class AdminService {
     const user = await this.userRepo.findOne({ where: { id } });
     if (!user) throw new NotFoundException('User not found');
 
-    const [org, team, sessions, auditLogs] = await Promise.all([
+    const [org, team, sessions, auditLogs, deletionRequests] = await Promise.all([
       this.orgRepo.findOne({ where: { id: user.organization_id } }),
       user.team_id
         ? this.teamRepo.findOne({ where: { id: user.team_id } })
@@ -1570,6 +1658,26 @@ export class AdminService {
         order: { created_at: 'DESC' },
         take: 40,
       }),
+      this.deletionRequestRepo.find({
+        where: { user_id: id },
+        order: { created_at: 'DESC' },
+        take: 20,
+        select: [
+          'id',
+          'purpose',
+          'status',
+          'reason',
+          'feedback',
+          'scheduled_deletion_at',
+          'deletion_applied_at',
+          'permanent_purge_at',
+          'restored_at',
+          'restored_by_user_id',
+          'support_note',
+          'org_deactivated_with_user',
+          'created_at',
+        ],
+      }),
     ]);
 
     return {
@@ -1588,6 +1696,12 @@ export class AdminService {
         phone_verified: user.phone_verified,
         organization_id: user.organization_id,
         team_id: user.team_id ?? null,
+        deletion_requested_at: user.deletion_requested_at ?? null,
+        deactivated_at: user.deactivated_at ?? null,
+        scheduled_deletion_at: user.scheduled_deletion_at ?? null,
+        deletion_applied_at: user.deletion_applied_at ?? null,
+        permanent_purge_at: user.permanent_purge_at ?? null,
+        deletion_reason: user.deletion_reason ?? null,
         created_at: user.created_at,
         updated_at: user.updated_at,
       },
@@ -1603,6 +1717,7 @@ export class AdminService {
       team: team ? { id: team.id, name: team.name } : null,
       sessions,
       activity: auditLogs,
+      deletion_requests: deletionRequests,
     };
   }
 

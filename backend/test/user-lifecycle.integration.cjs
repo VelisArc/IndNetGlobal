@@ -19,6 +19,7 @@ const { hashPassword } = require('../dist/utils/hash.util');
 const { AuditLog } = require('../dist/audit/entities/audit-log.entity');
 const { RecentLoginAttemptEntity } = require('../dist/auth/entities/security.entity');
 const { PrivacyDeletionService } = require('../dist/auth/services/privacy-deletion.service');
+const { AccountDeletionRequest } = require('../dist/auth/entities/account-deletion-request.entity');
 const { TOTPService } = require('../dist/auth/services/totp.service');
 const speakeasy = require('speakeasy');
 
@@ -70,30 +71,49 @@ const speakeasy = require('speakeasy');
     assert.equal((await repo(User).findOneBy({ id: member.id })).status, 'active');
     await service.deleteUser(member.id, owner.id, org.id, 'owner');
     assert.equal((await repo(User).findOneBy({ id: member.id })).status, 'deactivated');
-    let confirmation;
-    const privacy = new PrivacyDeletionService(repo(User), {
-      getConfig: () => ({ configured: true }),
-      send: async ({ text }) => { confirmation = text.split('\n').pop(); return true; },
-    }, audit);
-    await privacy.request(owner.id);
-    await assert.rejects(privacy.confirm(owner.id, confirmation), /last owner/i);
+    const sentOtps = [];
+    const privacyAuditEvents = [];
+    const privacyAudit = { log: async (event, manager) => { privacyAuditEvents.push({ event, hasManager: Boolean(manager) }); } };
+    const privacy = new PrivacyDeletionService(
+      repo(User),
+      repo(Organization),
+      repo(AccountDeletionRequest),
+      {
+        getConfig: () => ({ configured: true }),
+        sendAccountDeletionOtpEmail: async (_to, otp) => { sentOtps.push(otp); return true; },
+        sendAccountDeactivatedEmail: async () => true,
+        sendAccountReactivationOtpEmail: async (_to, otp) => { sentOtps.push(otp); return true; },
+        sendAccountReactivatedEmail: async () => true,
+        sendAccountDeletionAppliedEmail: async () => true,
+        sendAccountRestoredBySupportEmail: async () => true,
+      },
+      privacyAudit,
+      jwt,
+    );
     const privacyUser = await makeUser('privacy@example.test', 'viewer');
+    await assert.rejects(privacy.request(owner.id), /Transfer workspace ownership/i);
     const secret = speakeasy.generateSecret().base32;
     await repo(User).update(privacyUser.id, { totp_secret: secret, address_line: 'Private address' });
     await repo(Session).save({ user_id: privacyUser.id, organization_id: org.id, token_hash: 'privacy-session' });
     await privacy.request(privacyUser.id);
-    const token = confirmation;
-    await assert.rejects(privacy.confirm(owner.id, token));
-    await assert.rejects(privacy.confirm(privacyUser.id, token + 'x'));
-    await assert.rejects(privacy.confirm(privacyUser.id, token, '00000'));
+    const otp = sentOtps.pop();
+    assert.match(otp, /^\d{6}$/);
+    await assert.rejects(privacy.confirm(owner.id, otp));
+    await assert.rejects(privacy.confirm(privacyUser.id, otp === '000000' ? '111111' : '000000'));
+    await assert.rejects(privacy.confirm(privacyUser.id, otp, '00000'));
     const code = speakeasy.totp({ secret, encoding: 'base32' });
-    assert.equal((await privacy.confirm(privacyUser.id, token, code)).deleted, true);
-    const anonymized = await repo(User).createQueryBuilder('u').addSelect('u.totp_secret')
+    const confirmed = await privacy.confirm(privacyUser.id, otp, code);
+    assert.equal(confirmed.deactivated, true);
+    assert.equal(confirmed.anonymized, false);
+    assert.ok(privacyAuditEvents.some(e => e.event.action === 'account.deletion_confirmed' && e.hasManager));
+    const deactivated = await repo(User).createQueryBuilder('u').addSelect('u.totp_secret')
       .where('u.id = :id', { id: privacyUser.id }).getOneOrFail();
-    assert.equal(anonymized.status, 'deactivated');
-    assert.equal(anonymized.address_line, null); assert.equal(anonymized.totp_secret, null);
+    assert.equal(deactivated.status, 'deactivated');
+    assert.equal(deactivated.address_line, 'Private address');
+    assert.ok(deactivated.scheduled_deletion_at);
+    assert.ok(deactivated.permanent_purge_at);
     assert.equal(await repo(Session).countBy({ user_id: privacyUser.id, is_active: true }), 0);
-    await assert.rejects(privacy.confirm(privacyUser.id, token, code));
+    await assert.rejects(privacy.confirm(privacyUser.id, otp, code));
     // A cancellation racing with confirmation must never clear an enabled factor.
     const factorUser = await makeUser('factor@example.test', 'viewer');
     const pendingSecret = speakeasy.generateSecret().base32;

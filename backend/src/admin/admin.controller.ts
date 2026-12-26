@@ -493,6 +493,16 @@ export class AdminController {
     return this.adminService.updateCatalogProduct(id, body, req.user.id);
   }
 
+  @Get('users/deletion-requests')
+  @Roles(...PLATFORM_USER_READ_ROLES)
+  async userDeletionRequests(@Query() query: any) {
+    return this.adminService.listDeletionRequests({
+      status: query.status,
+      page: query.page,
+      limit: query.limit,
+    });
+  }
+
   @Get('users')
   @Roles(...PLATFORM_USER_READ_ROLES)
   async users(@Query() query: any) {
@@ -504,6 +514,23 @@ export class AdminController {
       page: query.page,
       limit: query.limit,
     });
+  }
+
+  @Post('users/:id/restore')
+  @Roles(...PLATFORM_SUPPORT_ROLES)
+  async restoreUser(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { note?: string },
+    @Req() req: any,
+  ) {
+    return this.adminService.restoreUserAccount(
+      id,
+      {
+        id: req.user.id,
+        organization_id: req.user.organization_id,
+      },
+      body?.note,
+    );
   }
 
   @Patch('users/:id')

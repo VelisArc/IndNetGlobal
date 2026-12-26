@@ -438,4 +438,171 @@ export class EmailService {
       html: `<p>${safeMessage}</p>`,
     });
   }
+
+  private renderLifecycleEmailShell(
+    title: string,
+    bodyHtml: string,
+    footerNote: string,
+  ): string {
+    return `<!DOCTYPE html><html><body style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:24px;color:#0f172a;background:#f8fafc;">
+<div style="background:#ffffff;border:1px solid #dbe4ef;border-radius:12px;padding:28px;">
+<div style="margin:0 0 20px;padding-bottom:16px;border-bottom:1px solid #e2e8f0;">
+<strong style="font-size:18px;color:#1d4ed8;">IndNetGlobal</strong>
+<span style="display:block;font-size:12px;color:#64748b;margin-top:2px;">Account Security & Lifecycle</span>
+</div>
+<h2 style="margin:0 0 12px;font-size:20px;color:#0f172a;">${this.escapeHtml(title)}</h2>
+${bodyHtml}
+<hr style="border:none;border-top:1px solid #e2e8f0;margin:24px 0;"/>
+<p style="color:#64748b;font-size:12px;line-height:1.5;margin:0;">${this.escapeHtml(footerNote)}</p>
+</div></body></html>`;
+  }
+
+  async sendAccountDeletionOtpEmail(
+    email: string,
+    otp: string,
+    firstName?: string,
+  ): Promise<boolean> {
+    const safeOtp = this.escapeHtml(otp);
+    const safeEmail = this.escapeHtml(email);
+    const safeName = this.escapeHtml((firstName || '').trim());
+    const html = this.renderLifecycleEmailShell(
+      'Verify your account deletion request',
+      `<p style="font-size:14px;line-height:1.6;">${safeName ? `Hi ${safeName},` : 'Hi,'}</p>
+<p style="font-size:14px;line-height:1.6;">We received a request to deactivate and schedule deletion for <strong>${safeEmail}</strong>. Enter the 6-digit verification code below in your Settings page to confirm you are the account owner:</p>
+<div style="background:#fff1f2;border:1px dashed #fb7185;border-radius:8px;padding:18px;margin:20px 0;text-align:center;">
+  <span style="font-family:'Courier New',monospace;font-size:32px;font-weight:bold;letter-spacing:8px;color:#9f1239;">${safeOtp}</span>
+</div>
+<p style="font-size:13px;line-height:1.6;color:#475569;">This code expires in <strong>10 minutes</strong>. Once confirmed, your account will be deactivated immediately for <strong>30 days</strong>. You can reactivate anytime during those 30 days by signing in and verifying an OTP. After 30 days, deletion is applied, and your data is retained for <strong>180 days</strong> so customer support can still help restore your account before permanent removal.</p>`,
+      'If you did not request account deletion, ignore this email and consider changing your password immediately. Your account remains active.',
+    );
+    return this.send({
+      to: email,
+      subject: 'Your IndNetGlobal account deletion verification code',
+      html,
+      text: `Your IndNetGlobal account deletion OTP is ${otp}. It expires in 10 minutes. Ignore this email if you did not request deletion.`,
+    });
+  }
+
+  async sendAccountDeactivatedEmail(
+    email: string,
+    scheduledDeletionAt: Date,
+    permanentPurgeAt: Date,
+    firstName?: string,
+  ): Promise<boolean> {
+    const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '');
+    const loginUrl = this.escapeAttribute(`${frontendUrl}/login`);
+    const supportUrl = this.escapeAttribute(`${frontendUrl}/contact`);
+    const safeName = this.escapeHtml((firstName || '').trim());
+    const deleteDate = this.escapeHtml(scheduledDeletionAt.toDateString());
+    const purgeDate = this.escapeHtml(permanentPurgeAt.toDateString());
+    const html = this.renderLifecycleEmailShell(
+      'Your account is now deactivated',
+      `<p style="font-size:14px;line-height:1.6;">${safeName ? `Hi ${safeName},` : 'Hi,'}</p>
+<p style="font-size:14px;line-height:1.6;">Your IndNetGlobal account has been deactivated and all active sessions and API keys have been revoked. Account access is now blocked.</p>
+<div style="background:#f8fafc;border:1px solid #dbe4ef;border-radius:8px;padding:16px;margin:18px 0;font-size:13px;line-height:1.7;">
+  <div><strong>30-day self-service reactivation until:</strong> ${deleteDate}</div>
+  <div><strong>180-day support recovery data retained until:</strong> ${purgeDate}</div>
+</div>
+<p style="font-size:14px;line-height:1.6;">To reactivate before <strong>${deleteDate}</strong>, sign in and verify a one-time code:</p>
+<p style="margin:18px 0;"><a href="${loginUrl}" style="background:#2563eb;color:#ffffff;padding:11px 22px;text-decoration:none;border-radius:6px;display:inline-block;font-weight:bold;font-size:14px;">Reactivate Account</a></p>
+<p style="font-size:13px;color:#475569;line-height:1.6;">If you miss the 30-day window, deletion will be applied automatically, but your data will stay safely retained until <strong>${purgeDate}</strong>. Contact <a href="${supportUrl}" style="color:#2563eb;">Customer Support</a> to request recovery before that date.</p>`,
+      'After the 180-day retention window ends, your personal account data will be permanently purged from our database.',
+    );
+    return this.send({
+      to: email,
+      subject: 'IndNetGlobal account deactivated — reactivation details',
+      html,
+      text: `Your IndNetGlobal account is deactivated. Reactivate before ${scheduledDeletionAt.toDateString()} at ${frontendUrl}/login. After 30 days, deletion is applied; data is retained until ${permanentPurgeAt.toDateString()} for support recovery via ${frontendUrl}/contact.`,
+    });
+  }
+
+  async sendAccountReactivationOtpEmail(
+    email: string,
+    otp: string,
+    firstName?: string,
+  ): Promise<boolean> {
+    const safeOtp = this.escapeHtml(otp);
+    const safeName = this.escapeHtml((firstName || '').trim());
+    const html = this.renderLifecycleEmailShell(
+      'Verify your account reactivation',
+      `<p style="font-size:14px;line-height:1.6;">${safeName ? `Hi ${safeName},` : 'Hi,'}</p>
+<p style="font-size:14px;line-height:1.6;">Enter this 6-digit verification code to reactivate your IndNetGlobal account and cancel the pending deletion request:</p>
+<div style="background:#eff6ff;border:1px dashed #60a5fa;border-radius:8px;padding:18px;margin:20px 0;text-align:center;">
+  <span style="font-family:'Courier New',monospace;font-size:32px;font-weight:bold;letter-spacing:8px;color:#1d4ed8;">${safeOtp}</span>
+</div>
+<p style="font-size:13px;color:#475569;">This code expires in <strong>10 minutes</strong>.</p>`,
+      'If you did not try to reactivate your account, ignore this email. Your account will stay deactivated.',
+    );
+    return this.send({
+      to: email,
+      subject: 'Your IndNetGlobal account reactivation code',
+      html,
+      text: `Your IndNetGlobal account reactivation OTP is ${otp}. It expires in 10 minutes.`,
+    });
+  }
+
+  async sendAccountReactivatedEmail(
+    email: string,
+    firstName?: string,
+  ): Promise<boolean> {
+    const safeName = this.escapeHtml((firstName || '').trim());
+    const html = this.renderLifecycleEmailShell(
+      'Welcome back — account reactivated',
+      `<p style="font-size:14px;line-height:1.6;">${safeName ? `Hi ${safeName},` : 'Hi,'}</p>
+<p style="font-size:14px;line-height:1.6;">Your IndNetGlobal account has been reactivated and your scheduled deletion request has been cancelled. You now have full access to your workspace again.</p>`,
+      'If you did not reactivate this account, please reset your password and contact Customer Support immediately.',
+    );
+    return this.send({
+      to: email,
+      subject: 'Your IndNetGlobal account has been reactivated',
+      html,
+      text: 'Your IndNetGlobal account has been reactivated and the scheduled deletion request has been cancelled.',
+    });
+  }
+
+  async sendAccountDeletionAppliedEmail(
+    email: string,
+    permanentPurgeAt: Date,
+    firstName?: string,
+  ): Promise<boolean> {
+    const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '');
+    const supportUrl = this.escapeAttribute(`${frontendUrl}/contact`);
+    const safeName = this.escapeHtml((firstName || '').trim());
+    const purgeDate = this.escapeHtml(permanentPurgeAt.toDateString());
+    const html = this.renderLifecycleEmailShell(
+      'Account deletion applied (180-day recovery window)',
+      `<p style="font-size:14px;line-height:1.6;">${safeName ? `Hi ${safeName},` : 'Hi,'}</p>
+<p style="font-size:14px;line-height:1.6;">The 30-day deactivation period has ended without reactivation, so deletion has been applied to your IndNetGlobal account. Self-service sign-in and reactivation are now disabled.</p>
+<p style="font-size:14px;line-height:1.6;">For your protection, your data will remain safely retained until <strong>${purgeDate}</strong> (180 days). If you change your mind before that date, please <a href="${supportUrl}" style="color:#2563eb;">contact Customer Support</a> to request account restoration.</p>`,
+      'After the 180-day retention window ends, your personal account data will be permanently deleted from our database.',
+    );
+    return this.send({
+      to: email,
+      subject: 'Account deletion applied — 180-day recovery notice',
+      html,
+      text: `Deletion has been applied to your IndNetGlobal account after 30 days. Your data is retained until ${permanentPurgeAt.toDateString()} for Customer Support recovery (${frontendUrl}/contact).`,
+    });
+  }
+
+  async sendAccountRestoredBySupportEmail(
+    email: string,
+    firstName?: string,
+  ): Promise<boolean> {
+    const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '');
+    const loginUrl = this.escapeAttribute(`${frontendUrl}/login`);
+    const safeName = this.escapeHtml((firstName || '').trim());
+    const html = this.renderLifecycleEmailShell(
+      'Your account has been restored by Customer Support',
+      `<p style="font-size:14px;line-height:1.6;">${safeName ? `Hi ${safeName},` : 'Hi,'}</p>
+<p style="font-size:14px;line-height:1.6;">IndNetGlobal Customer Support has restored your account and cancelled the pending deletion. You can sign in now with your existing credentials.</p>
+<p style="margin:18px 0;"><a href="${loginUrl}" style="background:#2563eb;color:#ffffff;padding:11px 22px;text-decoration:none;border-radius:6px;display:inline-block;font-weight:bold;font-size:14px;">Sign In to IndNetGlobal</a></p>`,
+      'If you did not request account restoration, please contact Customer Support immediately.',
+    );
+    return this.send({
+      to: email,
+      subject: 'Your IndNetGlobal account has been restored',
+      html,
+      text: `IndNetGlobal Customer Support has restored your account. You can sign in at ${frontendUrl}/login.`,
+    });
+  }
 }

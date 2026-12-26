@@ -21,6 +21,7 @@ import { Invitation } from './entities/invitation.entity';
 import { EmailVerification } from './entities/email-verification.entity';
 import { PasswordReset } from './entities/password-reset.entity';
 import { RegistrationOtp } from './entities/registration-otp.entity';
+import { AccountDeletionRequest } from './entities/account-deletion-request.entity';
 import { AuditLog } from '../audit/entities/audit-log.entity';
 import {
   SsoProviderEntity,
@@ -49,6 +50,7 @@ import { appConfig } from '../config/app.config';
       EmailVerification,
       PasswordReset,
       RegistrationOtp,
+      AccountDeletionRequest,
       AuditLog,
       SsoProviderEntity,
       UserDeviceEntity,
@@ -84,6 +86,7 @@ import { appConfig } from '../config/app.config';
     SessionService,
     TOTPService,
     AuthSecurityService,
+    PrivacyDeletionService,
     CryptoService,
     EmailService,
     JwtUtil,

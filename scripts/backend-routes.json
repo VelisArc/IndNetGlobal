@@ -198,9 +198,23 @@
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
   "method": "GET",
+  "path": "/api/v1/private/admin/users/deletion-requests",
+  "pub": false,
+  "roles": "...PLATFORM_USER_READ_ROLES"
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "GET",
   "path": "/api/v1/private/admin/users",
   "pub": false,
   "roles": "...PLATFORM_USER_READ_ROLES"
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/admin/users/:id/restore",
+  "pub": false,
+  "roles": "...PLATFORM_SUPPORT_ROLES"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
@@ -1082,6 +1096,41 @@
   "method": "GET",
   "path": "/api/v1/auth/security/suspicious-activity",
   "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\auth\\auth.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/auth/account/deletion-status",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\auth\\auth.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/auth/account/delete/request",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\auth\\auth.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/auth/account/delete/confirm",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\auth\\auth.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/auth/account/reactivate/request",
+  "pub": true,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\auth\\auth.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/auth/account/reactivate/confirm",
+  "pub": true,
   "roles": ""
  },
  {

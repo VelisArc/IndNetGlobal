@@ -15,7 +15,7 @@ const pathLabels: Record<string, string> = {
   inquiries: 'My Inquiries',
   approvals: 'Approvals',
   orders: 'Purchase Orders',
-  settings: 'Settings & Premium',
+  settings: 'Settings',
   organizations: 'Organizations',
   users: 'Users',
   plans: 'Plans',

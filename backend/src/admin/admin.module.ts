@@ -30,6 +30,7 @@ import { AuditModule } from '../audit/audit.module';
 import { CompanyProfile } from '../public-profile/entities/company-profile.entity';
 import { AuthModule } from '../auth/auth.module';
 import { Invitation } from '../auth/entities/invitation.entity';
+import { AccountDeletionRequest } from '../auth/entities/account-deletion-request.entity';
 import { Notification } from '../notifications/entities/notification.entity';
 import { MetricsModule } from '../observability/metrics.module';
 import { NotificationsModule } from '../notifications/notifications.module';
@@ -68,6 +69,7 @@ import { SearchModule } from '../search/search.module';
       GeoListing,
       CompanyProfile,
       Invitation,
+      AccountDeletionRequest,
       Notification,
       ChatReport,
       NotificationDeliveryLog,

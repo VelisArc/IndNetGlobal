@@ -23,7 +23,7 @@ export function toneFor(key?: string | null): string {
   const value = (key || '').toLowerCase();
   if (value.includes('verif') || value.includes('active') || value.includes('accept') || value.includes('complet') || value.includes('deliver')) return 'emerald';
   if (value.includes('pend') || value.includes('partial') || value.includes('trial') || value.includes('warn')) return 'amber';
-  if (value.includes('block') || value.includes('reject') || value.includes('suspend') || value.includes('fail') || value.includes('cancel') || value.includes('expire') || value.includes('deactiv') || value.includes('lost')) return 'rose';
+  if (value.includes('block') || value.includes('reject') || value.includes('suspend') || value.includes('fail') || value.includes('cancel') || value.includes('expire') || value.includes('deactiv') || value.includes('delet') || value.includes('lost')) return 'rose';
   if (value.includes('in_transit') || value.includes('customs') || value.includes('incoming')) return 'sky';
   if (value.includes('outgoing') || value.includes('premium') || value.includes('enterprise')) return 'violet';
   if (value.includes('supplier') || value.includes('manufacturer')) return 'blue';
@@ -180,6 +180,7 @@ const STATUS_STYLES: Record<string, { label: string; variant: 'default' | 'succe
   suspended: { label: 'Suspended', variant: 'danger' },
   blocked: { label: 'Blocked', variant: 'danger' },
   deactivated: { label: 'Deactivated', variant: 'danger' },
+  deleted: { label: 'Deleted (Retained)', variant: 'danger' },
   personal: { label: 'Personal', variant: 'info' },
   trial: { label: 'Trial', variant: 'info' },
   past_due: { label: 'Past due', variant: 'warning' },

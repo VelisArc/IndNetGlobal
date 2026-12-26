@@ -12,6 +12,7 @@ import { PasswordReset } from '../auth/entities/password-reset.entity';
 import { EmailVerification } from '../auth/entities/email-verification.entity';
 import { NotificationDeliveryLog } from '../notifications/entities/notification-delivery-log.entity';
 import { NotificationDeliveryJob } from '../notifications/entities/notification-delivery-job.entity';
+import { PrivacyDeletionService } from '../auth/services/privacy-deletion.service';
 
 const DAY_MS = 86_400_000;
 
@@ -46,6 +47,7 @@ export class RetentionService implements OnModuleInit, OnModuleDestroy {
     private readonly deliveryLogRepo: Repository<NotificationDeliveryLog>,
     @InjectRepository(NotificationDeliveryJob)
     private readonly deliveryJobRepo: Repository<NotificationDeliveryJob>,
+    private readonly privacyDeletion: PrivacyDeletionService,
   ) {}
 
   onModuleInit(): void {
@@ -66,8 +68,20 @@ export class RetentionService implements OnModuleInit, OnModuleDestroy {
     email_verifications: number;
     delivery_logs: number;
     delivery_jobs: number;
+    deletions_applied: number;
+    accounts_purged: number;
+    deletion_otps_pruned: number;
   }> {
-    const result = { sessions: 0, password_resets: 0, email_verifications: 0, delivery_logs: 0, delivery_jobs: 0 };
+    const result = {
+      sessions: 0,
+      password_resets: 0,
+      email_verifications: 0,
+      delivery_logs: 0,
+      delivery_jobs: 0,
+      deletions_applied: 0,
+      accounts_purged: 0,
+      deletion_otps_pruned: 0,
+    };
     if (this.running) return result;
     this.running = true;
     const finish = this.jobHealth.begin('retention');
@@ -106,6 +120,24 @@ export class RetentionService implements OnModuleInit, OnModuleDestroy {
       await sweep('delivery_jobs', NotificationDeliveryJob, {
         status: In(['sent', 'skipped', 'failed']), completed_at: LessThan(cutoff(90)),
       }, 'completed_at');
+      try {
+        result.deletions_applied = await this.privacyDeletion.applyScheduledDeletions(now);
+      } catch (error) {
+        failed = true;
+        this.logger.warn('Account deletion apply sweep failed: ' + (error instanceof Error ? error.message : 'unknown error'));
+      }
+      try {
+        result.accounts_purged = await this.privacyDeletion.purgeExpiredDeletedUsers(now);
+      } catch (error) {
+        failed = true;
+        this.logger.warn('Account 180-day purge sweep failed: ' + (error instanceof Error ? error.message : 'unknown error'));
+      }
+      try {
+        result.deletion_otps_pruned = await this.privacyDeletion.pruneStaleOtpRows(now);
+      } catch (error) {
+        failed = true;
+        this.logger.warn('Stale deletion OTP sweep failed: ' + (error instanceof Error ? error.message : 'unknown error'));
+      }
       if (Object.values(result).some((count) => count > 0)) {
         this.logger.log('Retention sweep removed ' + JSON.stringify(result));
       }

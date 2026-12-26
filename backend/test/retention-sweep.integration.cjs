@@ -16,8 +16,13 @@ const { RetentionSweepIndexes20261227232000 } = require('../dist/migrations/2026
   try {
     const repo = entity => db.getRepository(entity);
     const health = new JobHealthService();
+    const privacyDeletionStub = {
+      applyScheduledDeletions: async () => 0,
+      purgeExpiredDeletedUsers: async () => 0,
+      pruneStaleOtpRows: async () => 0,
+    };
     const service = new RetentionService(health, repo(Session), repo(PasswordReset), repo(EmailVerification),
-      repo(NotificationDeliveryLog), repo(NotificationDeliveryJob));
+      repo(NotificationDeliveryLog), repo(NotificationDeliveryJob), privacyDeletionStub);
     const now = new Date(), old = new Date(now.getTime() - 100 * 86400000);
     const session = { user_id: randomUUID(), organization_id: randomUUID(), token_hash: 'hash', expires_at: old };
     await repo(Session).save([{ ...session, is_active: false }, { ...session, is_active: true }]);
@@ -31,7 +36,16 @@ const { RetentionSweepIndexes20261227232000 } = require('../dist/migrations/2026
       recipient_fingerprint: 'hash', notification_type: 'test', subject: 'test', body: 'test', available_at: old };
     await repo(NotificationDeliveryJob).save([{ ...job, status: 'sent', completed_at: old },
       { ...job, event_id: randomUUID(), status: 'pending', completed_at: null }]);
-    assert.deepEqual(await service.run(now), { sessions: 1, password_resets: 1001, email_verifications: 1, delivery_logs: 1, delivery_jobs: 1 });
+    assert.deepEqual(await service.run(now), {
+      sessions: 1,
+      password_resets: 1001,
+      email_verifications: 1,
+      delivery_logs: 1,
+      delivery_jobs: 1,
+      deletions_applied: 0,
+      accounts_purged: 0,
+      deletion_otps_pruned: 0,
+    });
     assert.equal(await repo(Session).count(), 1);
     assert.equal(await repo(NotificationDeliveryJob).count(), 1);
     assert.equal(health.snapshot().find(job => job.name === 'retention').status, 'healthy');

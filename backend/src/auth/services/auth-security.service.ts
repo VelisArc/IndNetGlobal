@@ -271,6 +271,29 @@ export class AuthSecurityService {
 
     if (user) {
       if (user.status !== 'active') {
+        if (
+          user.status === 'deleted' ||
+          (user.status === 'deactivated' &&
+            user.scheduled_deletion_at &&
+            new Date(user.scheduled_deletion_at).getTime() <= Date.now())
+        ) {
+          throw new UnauthorizedException({
+            code: 'ACCOUNT_DELETED',
+            message:
+              'Account deletion has been applied. Contact Customer Support to recover your account within the 180-day retention period.',
+            can_self_reactivate: false,
+            deletion_applied_at: user.deletion_applied_at || user.scheduled_deletion_at || null,
+            permanent_purge_at: user.permanent_purge_at || null,
+          });
+        }
+        if (user.status === 'deactivated' && user.deletion_requested_at) {
+          throw new UnauthorizedException({
+            code: 'ACCOUNT_DEACTIVATED',
+            message:
+              'Your account is deactivated. Sign in with your email and password to verify an OTP and reactivate it within 30 days.',
+            can_self_reactivate: true,
+          });
+        }
         throw new UnauthorizedException('Account is not active');
       }
       if (user.organization_id) {

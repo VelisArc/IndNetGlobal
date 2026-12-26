@@ -20,6 +20,7 @@ import {
   InboundReturn,
 } from '../inbound/entities/inbound-return.entity';
 import { Invoice } from '../payment/entities';
+import { invoiceCents } from '../payment/invoice-money';
 import {
   InboundLineEvidence,
   InboundLineReturnEvidence,
@@ -681,64 +682,57 @@ export class ProcurementService {
     supplierIds: string[] = [],
     actorId?: string,
   ): Promise<QuoteRequest> {
-    const rfq = await this.quoteReqRepo.findOne({
-      where: { id: rfqId, organization_id: orgId },
-      relations: [
-        'blueprint',
-        'blueprint.bom_items',
-        'blueprint.bom_items.supplier_matches',
-      ],
+    if (!orgId || !Array.isArray(supplierIds)) throw new BadRequestException('Invalid sourcing request');
+    const result = await this.dataSource.transaction(async manager => {
+      const requests = manager.getRepository(QuoteRequest);
+      const lock = this.dataSource.options.type === 'postgres'
+        ? { lock: { mode: 'pessimistic_write' as const } } : {};
+      const rfq = await requests.findOne({ where: { id: rfqId, organization_id: orgId }, ...lock });
+      if (!rfq) throw new NotFoundException('Sourcing request not found');
+      if (!['draft', 'sent'].includes(rfq.status)) {
+        throw new ConflictException('This sourcing request is no longer open for dispatch');
+      }
+      const blueprint = rfq.blueprint_id ? await manager.getRepository(Blueprint).findOne({
+        where: { id: rfq.blueprint_id, organization_id: orgId },
+        relations: ['bom_items', 'bom_items.supplier_matches'],
+      }) : null;
+      const inferred = (blueprint?.bom_items || []).flatMap(item => item.supplier_matches || [])
+        .map(match => match.supplier_profile_id).filter(Boolean);
+      const previous = new Set(rfq.invited_supplier_ids || []);
+      const invited = [...new Set([...previous, ...supplierIds, ...inferred])];
+      if (!invited.length) throw new BadRequestException('Select at least one supplier before sending this sourcing request');
+      for (const id of invited) requireUuid(id, 'supplier_profile_id');
+      const suppliers = await manager.getRepository(SupplierProfile).find({ where: { id: In(invited) } });
+      if (suppliers.length !== invited.length || suppliers.some(s => s.org_id === orgId || s.is_blacklisted)) {
+        throw new BadRequestException('One or more selected suppliers are unavailable');
+      }
+      const newlyInvited = suppliers.filter(s => !previous.has(s.id) || rfq.status === 'draft');
+      if (rfq.status === 'sent' && !newlyInvited.length) {
+        return { rfq, staged: [] as StagedNotifications[] };
+      }
+      rfq.status = 'sent';
+      rfq.invited_supplier_ids = invited;
+      rfq.sent_at = rfq.sent_at || new Date();
+      const saved = await requests.save(rfq);
+      const staged: StagedNotifications[] = [];
+      for (const supplier of newlyInvited) {
+        if (!supplier.org_id) continue;
+        staged.push(await this.notificationService.stageWorkspaceNotification(manager, supplier.org_id, {
+          type: 'rfq_received', title: 'New sourcing request available',
+          body: (saved.title || 'A sourcing request') + ' is open for your quote response.',
+          priority: saved.priority === 'high' ? 'high' : 'normal',
+          metadata: { rfq_id: saved.id, buyer_org_id: orgId, action: '/workspace/inquiries' },
+        }));
+      }
+      if (actorId) await this.auditService.log({
+        organization_id: orgId, actor_user_id: actorId, action: 'rfq.send',
+        resource_type: 'quote_request', resource_id: rfqId,
+        metadata: { invited_supplier_count: newlyInvited.length },
+      }, manager);
+      return { rfq: saved, staged };
     });
-    if (!rfq) throw new NotFoundException('Sourcing request not found');
-
-    const inferredSupplierIds =
-      rfq.blueprint?.bom_items
-        ?.flatMap((item: BlueprintItem) => item.supplier_matches || [])
-        .map((match: SupplierProductMatch) => match.supplier_profile_id)
-        .filter(Boolean) || [];
-    const invitedSupplierIds = Array.from(
-      new Set([
-        ...(supplierIds || []),
-        ...(rfq.invited_supplier_ids || []),
-        ...inferredSupplierIds,
-      ]),
-    );
-    if (invitedSupplierIds.length === 0) {
-      throw new BadRequestException(
-        'Select at least one supplier or add supplier matches before sending this sourcing request',
-      );
-    }
-
-    rfq.status = 'sent';
-    rfq.invited_supplier_ids = invitedSupplierIds;
-    rfq.sent_at = new Date();
-    const saved = await this.quoteReqRepo.save(rfq);
-
-    const suppliers = await this.supplierProfileRepo.find({
-      where: { id: In(invitedSupplierIds) },
-    });
-    await Promise.all(
-      suppliers
-        .filter((supplier) => supplier.org_id)
-        .map((supplier) =>
-          this.notificationService.broadcast(supplier.org_id, {
-            type: 'rfq_received',
-            title: 'New sourcing request available',
-            body: `${saved.title || 'A sourcing request'} is open for your quote response.`,
-            priority: saved.priority === 'high' ? 'high' : 'normal',
-            metadata: {
-              rfq_id: saved.id,
-              buyer_org_id: orgId,
-              action: '/workspace/inquiries',
-            },
-          }),
-        ),
-    );
-
-    await this.audit(orgId, actorId, 'rfq.send', 'quote_request', rfqId, {
-      invited_supplier_count: invitedSupplierIds.length,
-    });
-    return saved;
+    await this.notificationService.publishStaged(result.staged);
+    return result.rfq;
   }
 
   // ============================================================
@@ -799,6 +793,7 @@ export class ProcurementService {
       );
     }
     requireUuid(dto.quote_request_id, 'quote_request_id');
+    if (dto.supplier_profile_id) requireUuid(dto.supplier_profile_id, 'supplier_profile_id');
     optionalDate(dto.valid_until, 'valid_until');
 
     if (dto.line_items !== undefined && !Array.isArray(dto.line_items)) {
@@ -822,146 +817,109 @@ export class ProcurementService {
         min: 0,
         required: true,
       });
+      const cents = invoiceCents(line.unit_price);
+      if (!Number.isInteger(Number(line.quantity)) || Number(line.quantity) > 2147483647 || cents === undefined ||
+          cents * BigInt(Number(line.quantity)) > 999999999999n) {
+        throw new BadRequestException('Quote line quantity or price exceeds supported precision');
+      }
+      if (line.bom_item_id) requireUuid(line.bom_item_id, 'bom_item_id');
     }
     requireNumber(dto.shipping_cost, 'shipping_cost', { min: 0 });
     requireNumber(dto.tax_amount, 'tax_amount', { min: 0 });
     requireNumber(dto.discounts, 'discounts', { min: 0 });
 
-    const rfq = await this.quoteReqRepo.findOne({
-      where: { id: dto.quote_request_id },
-    });
-
-    let inquiry = null;
-    if (!rfq) {
-      inquiry = await this.inquiryRepo.findOne({
-        where: { id: dto.quote_request_id },
+    // Resolve the calling supplier before locking the sourcing parent. The
+    // parent lock is shared with award decisions and dispatch.
+    let supplier = dto.supplier_profile_id
+      ? await this.supplierProfileRepo.findOne({ where: { id: dto.supplier_profile_id } }) : null;
+    if (supplier && supplier.org_id !== orgId) {
+      throw new BadRequestException('Supplier profile does not belong to your organization');
+    }
+    if (!supplier) supplier = await this.supplierProfileRepo.findOne({ where: { org_id: orgId } });
+    if (!supplier) supplier = await this.ensureSupplierProfile(orgId);
+    if (!supplier || supplier.org_id !== orgId || supplier.is_blacklisted) {
+      throw new BadRequestException('Supplier profile is unavailable');
+    }
+    const supplierId = supplier.id;
+    const result = await this.dataSource.transaction(async manager => {
+      const lock = this.dataSource.options.type === 'postgres'
+        ? { lock: { mode: 'pessimistic_write' as const } } : {};
+      const rfq = await manager.getRepository(QuoteRequest).findOne({
+        where: { id: dto.quote_request_id }, ...lock,
       });
-      if (!inquiry) {
-        throw new NotFoundException('Sourcing inquiry context not found');
+      const inquiry = rfq ? null : await manager.getRepository(Inquiry).findOne({
+        where: { id: dto.quote_request_id }, ...lock,
+      });
+      if (!rfq && !inquiry) throw new NotFoundException('Sourcing inquiry context not found');
+      if (rfq && !rfq.invited_supplier_ids?.includes(supplierId)) {
+        throw new BadRequestException('Supplier is not invited to this sourcing request');
       }
-    }
-
-    // Resolve the supplier profile for the calling organisation. Older
-    // clients sent the organisation id (or nothing) instead of the profile
-    // id, and no onboarding flow existed to create the profile. Resolve by
-    // profile id first, then by organisation, and create a minimal profile on
-    // demand so the inquiry -> quote flow is never blocked.
-    let supplier: SupplierProfile | null = null;
-    if (dto.supplier_profile_id) {
-      supplier = await this.supplierProfileRepo.findOne({
-        where: { id: dto.supplier_profile_id },
-      });
-      if (supplier && supplier.org_id !== orgId) {
-        throw new BadRequestException(
-          'Supplier profile does not belong to your organization',
-        );
+      if (inquiry && inquiry.supplier_org_id !== orgId) {
+        throw new BadRequestException('You are not the supplier for this inquiry');
       }
-    }
-    if (!supplier) {
-      supplier = await this.supplierProfileRepo.findOne({
-        where: { org_id: orgId },
-      });
-    }
-    if (!supplier) {
-      supplier = await this.ensureSupplierProfile(orgId);
-    }
-    if (supplier.org_id !== orgId) {
-      throw new BadRequestException(
-        'Supplier profile does not belong to your organization',
+      if ((rfq && rfq.status !== 'sent') ||
+          (inquiry && (inquiry.status === 'closed' || inquiry.metadata?.cancelled))) {
+        throw new ConflictException('This sourcing request is no longer open for quotes');
+      }
+      const quotes = manager.getRepository(Quote);
+      const scope = rfq ? { quote_request_id: rfq.id } : { inquiry_id: inquiry!.id };
+      if (await quotes.findOne({ where: { ...scope, status: 'accepted' } })) {
+        throw new ConflictException('This sourcing request has already been awarded');
+      }
+      const bomIds = [...new Set((dto.line_items || []).map(line => line.bom_item_id).filter(Boolean))];
+      if (bomIds.length) {
+        if (!rfq?.blueprint_id || await manager.getRepository(BlueprintItem).count({
+          where: { id: In(bomIds), blueprint_id: rfq.blueprint_id },
+        }) !== bomIds.length) throw new BadRequestException('BOM items must belong to this sourcing request');
+      }
+      const computed = (dto.line_items || []).reduce(
+        (sum, line) => sum + invoiceCents(line.unit_price)! * BigInt(Number(line.quantity)), 0n,
       );
-    }
-
-    // If a legacy quote request is present, ensure the supplier was invited
-    if (rfq && !rfq.invited_supplier_ids?.includes(supplier.id)) {
-      throw new BadRequestException(
-        'Supplier is not invited to this sourcing request',
+      const totalCents = dto.line_items?.length ? computed : invoiceCents(dto.total_amount ?? 0);
+      if (totalCents === undefined || totalCents > 999999999999999n) {
+        throw new BadRequestException('Quote total must be a valid non-negative amount');
+      }
+      const total = Number(totalCents) / 100;
+      if (!Number.isFinite(total) || total < 0 || total > 9999999999999.99) {
+        throw new BadRequestException('Quote total must be a valid non-negative amount');
+      }
+      const quote = await quotes.save(quotes.create({
+        quote_request_id: rfq?.id || null, inquiry_id: inquiry?.id || null,
+        organization_id: orgId, supplier_profile_id: supplierId, status: 'submitted',
+        supplier_reference: dto.supplier_reference, total_amount: total, currency: dto.currency || 'INR',
+        valid_until: dto.valid_until, notes: dto.notes, terms_conditions: dto.terms_conditions,
+        delivery_schedule: dto.delivery_schedule, warranty_terms: dto.warranty_terms,
+        shipping_cost: dto.shipping_cost, tax_amount: dto.tax_amount, discounts: dto.discounts,
+      }));
+      const lines = manager.getRepository(QuoteLineItem);
+      if (dto.line_items?.length) {
+        await lines.save(dto.line_items.map(line => lines.create({
+          quote_id: quote.id, bom_item_id: line.bom_item_id, component_name: line.component_name,
+          quantity: Number(line.quantity), unit_price: Number(line.unit_price), lead_time_days: line.lead_time_days,
+          moq: line.moq, specifications: line.specifications, quality_requirements: line.quality_requirements,
+          testing_standards: line.testing_standards, packaging_requirements: line.packaging_requirements,
+          warranty_period: line.warranty_period,
+          total_price: Number(invoiceCents(line.unit_price)! * BigInt(Number(line.quantity))) / 100,
+        })));
+      }
+      if (actorId) await this.auditService.log({
+        organization_id: orgId, actor_user_id: actorId, action: 'quote.submit',
+        resource_type: 'quote', resource_id: quote.id,
+        metadata: { rfq_id: rfq?.id || null, inquiry_id: inquiry?.id || null },
+      }, manager);
+      const staged = await this.notificationService.stageWorkspaceNotification(
+        manager, rfq?.organization_id || inquiry!.buyer_org_id, {
+          type: 'quote_received', title: 'New supplier quote received', priority: 'normal',
+          body: rfq ? 'A quote for ' + (rfq.title || 'sourcing request ' + rfq.id.slice(0, 8)) + ' is ready for comparison.'
+            : 'A quote for inquiry regarding "' + (inquiry!.product_name || 'Materials Sourcing') + '" has been submitted.',
+          metadata: rfq ? { quote_id: quote.id, rfq_id: rfq.id, action: '/workspace/quotes' }
+            : { quote_id: quote.id, inquiry_id: inquiry!.id, action: '/workspace/inquiries' },
+        },
       );
-    }
-
-    // If Inquiry is present, ensure the calling organization is the supplier for the inquiry
-    if (inquiry && inquiry.supplier_org_id !== orgId) {
-      throw new BadRequestException(
-        'You are not the supplier for this inquiry',
-      );
-    }
-
-    const computedLineTotal = (dto.line_items || []).reduce(
-      (sum, line) =>
-        sum + Number(line.quantity || 0) * Number(line.unit_price || 0),
-      0,
-    );
-    const totalAmount =
-      computedLineTotal > 0
-        ? Math.round(computedLineTotal * 100) / 100
-        : Number(dto.total_amount) || 0;
-    if (!Number.isFinite(totalAmount) || totalAmount < 0) {
-      throw new BadRequestException(
-        'Quote total must be a non-negative amount',
-      );
-    }
-
-    const { line_items, ...restDto } = dto;
-    const quote = this.quoteRepo.create({
-      ...restDto,
-      supplier_profile_id: supplier.id,
-      quote_request_id: rfq ? rfq.id : null,
-      inquiry_id: inquiry ? inquiry.id : null,
-      organization_id: orgId,
-      // Status is server-controlled: a supplier submits, only the buyer can
-      // accept/reject later. Never let the request body start as 'accepted'.
-      status: 'submitted',
-      total_amount: totalAmount,
-      currency: dto.currency || 'INR',
-    } as any);
-    const saved = (await this.quoteRepo.save(quote)) as unknown as Quote;
-
-    // Save line items
-    if (line_items && line_items.length > 0) {
-      const items = line_items.map((line: QuoteLineItemDto) =>
-        this.quoteLineItemRepo.create({
-          ...line,
-          quote_id: saved.id,
-          total_price:
-            Math.round(
-              Number(line.quantity || 0) * Number(line.unit_price || 0) * 100,
-            ) / 100,
-        }),
-      );
-      await this.quoteLineItemRepo.save(items);
-    }
-
-    await this.audit(orgId, actorId, 'quote.submit', 'quote', saved.id, {
-      rfq_id: rfq ? rfq.id : null,
-      inquiry_id: inquiry ? inquiry.id : null,
+      return { id: quote.id, staged };
     });
-
-    if (rfq) {
-      await this.notificationService.broadcast(rfq.organization_id, {
-        type: 'quote_received',
-        title: 'New supplier quote received',
-        body: `A quote for ${rfq.title || `sourcing request ${rfq.id.slice(0, 8)}`} is ready for comparison.`,
-        priority: 'normal',
-        metadata: {
-          quote_id: saved.id,
-          rfq_id: rfq.id,
-          action: '/workspace/quotes',
-        },
-      });
-    } else if (inquiry) {
-      await this.notificationService.broadcast(inquiry.buyer_org_id, {
-        type: 'quote_received',
-        title: 'New supplier quote received',
-        body: `A quote for inquiry regarding "${inquiry.product_name || 'Materials Sourcing'}" has been submitted.`,
-        priority: 'normal',
-        metadata: {
-          quote_id: saved.id,
-          inquiry_id: inquiry.id,
-          action: '/workspace/inquiries',
-        },
-      });
-    }
-
-    return this.getQuoteDetails(orgId, saved.id);
+    await this.notificationService.publishStaged([result.staged]);
+    return this.getQuoteDetails(orgId, result.id);
   }
 
   async listQuotesForRfq(orgId: string, rfqId: string): Promise<Quote[]> {

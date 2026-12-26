@@ -80,3 +80,7 @@ client request UUID. See [Geo listings and enquiries](geo-listings.md).
 Procurement award, PO approval and return credit consistency procedures and
 read-only migration checks are documented in
 [Procurement and return consistency](procurement-consistency.md).
+
+### Sourcing and shipping consistency
+
+RFQ dispatch, quote submission and marketplace shipping transitions share transactional audit and notification handling. See [sourcing and shipping consistency](sourcing-shipping-atomicity.md).

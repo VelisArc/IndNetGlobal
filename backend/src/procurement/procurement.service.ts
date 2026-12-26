@@ -1836,6 +1836,29 @@ export class ProcurementService {
       throw new BadRequestException('quote_id is required');
     }
     requireUuid(dto.quote_id, 'quote_id');
+    // Only these fields are supplied by the buyer. Workflow state, ownership,
+    // release balances and nested order items are always derived by the server.
+    const input: CreatePoFromQuoteDto = { quote_id: dto.quote_id };
+    for (const [key, max] of [
+      ['po_number', 100], ['payment_terms', 100], ['incoterms', 50],
+      ['shipping_method', 100], ['notes', 10000],
+    ] as const) {
+      if (dto[key] != null) input[key] = requireString(dto[key], key, { min: 1, max });
+    }
+    if (dto.delivery_date != null) {
+      optionalDate(dto.delivery_date, 'delivery_date');
+      input.delivery_date = dto.delivery_date;
+    }
+    for (const key of ['shipping_address', 'billing_address'] as const) {
+      const address = dto[key];
+      if (address == null) continue;
+      if (typeof address !== 'object' || Array.isArray(address)) throw new BadRequestException(`Invalid ${key}`);
+      const clean: Record<string, string | undefined> = {};
+      for (const field of ['address_line_1', 'address_line_2', 'city', 'state', 'country', 'pin_code']) {
+        if (address[field] != null) clean[field] = requireString(address[field], `${key}.${field}`, { min: 1, max: 300 });
+      }
+      input[key] = clean;
+    }
     const quote = await this.quoteRepo.findOne({
       where: { id: dto.quote_id },
       relations: ['line_items', 'quote_request'],
@@ -1933,10 +1956,10 @@ export class ProcurementService {
       : 'pending_acknowledgement';
 
     const po = this.poRepo.create({
-      ...dto,
+      ...input,
       organization_id: orgId,
-      po_number: dto.po_number || (await this.generatePoNumber(orgId)),
-      quote_id: dto.quote_id,
+      po_number: input.po_number || (await this.generatePoNumber(orgId)),
+      quote_id: input.quote_id,
       status: initialStatus,
       total_amount: calculatedTotal,
       currency: quote.currency || 'INR',
@@ -1950,7 +1973,7 @@ export class ProcurementService {
         gst_amount: taxAmount,
       },
       expected_delivery_date:
-        dto.delivery_date ||
+        input.delivery_date ||
         quote.quote_request?.expected_delivery ||
         quote.quote_request?.deadline ||
         null,
@@ -1982,7 +2005,7 @@ export class ProcurementService {
     let created = false;
     let staged: StagedNotifications[] = [];
     let lastError: unknown;
-    for (let attempt = 0; attempt < (dto.po_number ? 1 : 5); attempt++) {
+    for (let attempt = 0; attempt < (input.po_number ? 1 : 5); attempt++) {
       if (attempt > 0)
         po.po_number = await this.generatePoNumber(orgId, attempt);
       try {

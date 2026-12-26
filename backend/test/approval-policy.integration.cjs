@@ -7,6 +7,10 @@ const { ProcurementService } = require('../dist/procurement/procurement.service'
 const { Approval } = require('../dist/procurement/entities/approval.entity');
 const { ApprovalPolicy } = require('../dist/procurement/entities/approval-policy.entity');
 const { PurchaseOrder } = require('../dist/procurement/entities/purchase-order.entity');
+const { Quote } = require('../dist/procurement/entities/quote.entity');
+const { QuoteRequest } = require('../dist/procurement/entities/quote-request.entity');
+const { OrderItem } = require('../dist/procurement/entities/order-item.entity');
+const { SupplierProfile } = require('../dist/public-profile/entities/supplier-profile.entity');
 const { AuditLog } = require('../dist/audit/entities/audit-log.entity');
 
 (async () => {
@@ -51,6 +55,23 @@ const { AuditLog } = require('../dist/audit/entities/audit-log.entity');
       resource_id: singlePo.id, policy_id: singlePolicy.id, requested_by_user_id: 'requester', status: 'pending' });
     await assert.rejects(service.decideApproval(org, single.id, { status: 'approved' }, 'requester'));
     assert.equal((await service.decideApproval(org, single.id, { status: 'approved' }, 'reviewer-1')).status, 'approved');
+    assert.equal((await db.getRepository(PurchaseOrder).findOneByOrFail({ id: singlePo.id })).status, 'pending_acknowledgement');
+    const buyer = randomUUID();
+    const rfq = await db.getRepository(QuoteRequest).save({ organization_id: buyer, title: 'Parts' });
+    const quote = await db.getRepository(Quote).save({ organization_id: randomUUID(), quote_request_id: rfq.id,
+      supplier_profile_id: randomUUID(), status: 'accepted', total_amount: 50, currency: 'INR' });
+    Object.assign(service, { quoteRepo: db.getRepository(Quote), supplierProfileRepo: db.getRepository(SupplierProfile),
+      orderItemRepo: db.getRepository(OrderItem) });
+    service.notificationService.stageWorkspaceNotification = async () => null;
+    const created = await service.createPoFromQuote(buyer, { quote_id: quote.id, po_number: 'PO-SAFE',
+      id: singlePo.id, status: 'closed', closed_at: new Date(), auto_release: true, released_amount: 999,
+      parent_po_id: singlePo.id, order_items: [{ component_name: 'Injected' }] });
+    assert.notEqual(created.id, singlePo.id);
+    assert.equal(created.status, 'pending_acknowledgement');
+    assert.equal(created.auto_release, false);
+    assert.equal(Number(created.released_amount), 0);
+    assert.equal(created.parent_po_id, null);
+    assert.equal(created.order_items.length, 0);
     assert.equal((await db.getRepository(PurchaseOrder).findOneByOrFail({ id: singlePo.id })).status, 'pending_acknowledgement');
     if (db.options.type === 'postgres') {
       const concurrentPo = await db.getRepository(PurchaseOrder).save({ organization_id: org, po_number: 'PO-CONCURRENT',

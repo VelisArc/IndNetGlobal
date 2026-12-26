@@ -2,9 +2,10 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Bell, BellOff, Bookmark, Boxes, Building2, Compass, Loader2, Search, Trash2, ArrowUpRight } from 'lucide-react';
+import { Bell, BellOff, Bookmark, Boxes, Building2, Compass, Heart, Loader2, Search, Trash2, ArrowUpRight } from 'lucide-react';
 import api, { apiErrorMessage } from '@/lib/api';
 import { FavoriteProductsSection } from '@/components/favorite-products-section';
+import { useFavorites } from '@/stores/favorites-store';
 
 type Kind = 'product' | 'supplier';
 type Saved = { id: string; name: string; query: string; types: Kind[]; created_at: string; alert_enabled: boolean };
@@ -14,6 +15,19 @@ const field = 'w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 
 const action = 'inline-flex items-center justify-center gap-2 rounded-lg px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-50';
 
 export default function DiscoveryPage() {
+  const favorites = useFavorites();
+  const [view, setView] = useState<'discovery' | 'favorites'>('discovery');
+  useEffect(() => {
+    const syncView = () => setView(window.location.hash === '#favorite-products' ? 'favorites' : 'discovery');
+    syncView();
+    window.addEventListener('hashchange', syncView);
+    return () => window.removeEventListener('hashchange', syncView);
+  }, []);
+  function changeView(next: 'discovery' | 'favorites') {
+    setView(next);
+    if (next === 'favorites') window.location.hash = 'favorite-products';
+    else window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  }
   const [query, setQuery] = useState('');
   const [types, setTypes] = useState<Kind[]>(kinds);
   const [name, setName] = useState('');
@@ -85,11 +99,18 @@ export default function DiscoveryPage() {
   }, [search]);
 
   return <main className="space-y-4 pb-5">
-    <header className="border-b border-slate-200 pb-3">
-      <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-blue-700"><Compass className="h-3.5 w-3.5" /> Workspace discovery</div>
-      <h1 className="text-base font-bold text-slate-900">Discover products and suppliers</h1>
-      <p className="mt-0.5 text-sm text-slate-600">Search your workspace and the marketplace, then save searches and manage alerts.</p>
+    <header className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 pb-3">
+      <div>
+        <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-blue-700"><Compass className="h-3.5 w-3.5" /> Workspace discovery</div>
+        <h1 className="text-xl font-bold text-slate-900">Discover products and suppliers</h1>
+        <p className="mt-0.5 text-sm text-slate-600">Search the marketplace and manage your saved items.</p>
+      </div>
+      <nav aria-label="Discovery views" className="flex items-center gap-1 border border-slate-200 bg-white p-1">
+        <button type="button" aria-pressed={view === 'discovery'} onClick={() => changeView('discovery')} className={action + (view === 'discovery' ? ' bg-blue-700 text-white' : ' text-slate-600 hover:bg-slate-50')}><Search className="h-4 w-4" /> Discovery</button>
+        <button type="button" aria-pressed={view === 'favorites'} onClick={() => changeView('favorites')} className={action + (view === 'favorites' ? ' bg-blue-700 text-white' : ' text-slate-700 hover:bg-slate-50')}><Heart className="h-4 w-4" /> Favorites {favorites.ready && <span className="tabular-nums">({favorites.ids.length})</span>}</button>
+      </nav>
     </header>
+    <div hidden={view !== 'discovery'} className="space-y-4">
     <section className="border border-slate-200 bg-white p-3">
       <form className="space-y-3" onSubmit={e => { e.preventDefault(); void search(query, types); }}>
         <div className="flex flex-col gap-2 sm:flex-row">
@@ -184,6 +205,7 @@ export default function DiscoveryPage() {
           </article>)}
         </div>}
     </section>
-    <FavoriteProductsSection />
+    </div>
+    {view === 'favorites' && <FavoriteProductsSection />}
   </main>;
 }

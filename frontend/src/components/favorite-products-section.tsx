@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Building2, Heart, MapPin, Package, Search, Trash2 } from 'lucide-react';
+import { Building2, Heart, MapPin, Package, Search } from 'lucide-react';
 import { apiGet, apiErrorMessage } from '@/lib/api';
 import { useFavorites } from '@/stores/favorites-store';
 import { Toaster, toast } from 'sonner';
@@ -69,30 +69,30 @@ export function FavoriteProductsSection() {
             <input className="w-44 bg-transparent py-1.5 text-sm text-slate-900 outline-none" placeholder="Filter favorites..." value={query} onChange={e => setQuery(e.target.value)} />
           </label>
         </div>
-        <div className="divide-y divide-slate-200 border border-slate-200 bg-white">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5">
           {filtered.map(product => {
             const org = product.organization as { name?: string; state?: string; country?: string } | undefined;
-            return <article key={product.id} className="flex items-center gap-3 px-3 py-2 hover:bg-slate-50">
-              <Link href={`/product/${product.id}`} className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden border border-slate-200 bg-slate-50">
-                {product.images?.[0]?.url ? <img src={product.images[0].url} alt={product.name} className="h-full w-full object-contain" /> : <Package className="h-5 w-5 text-slate-400" />}
+            return <article key={product.id} className="group relative flex min-w-0 flex-col overflow-hidden border border-slate-200 bg-white hover:border-blue-300">
+              <Link href={`/product/${product.id}`} className="flex h-32 items-center justify-center overflow-hidden bg-slate-50 sm:h-40">
+                {product.images?.[0]?.url ? <img src={product.images[0].url} alt={product.name} className="h-full w-full object-contain" /> : <Package className="h-8 w-8 text-slate-400" />}
               </Link>
-              <div className="min-w-0 flex-1">
+              <button type="button" disabled={favorites.saving} aria-label={`Remove ${product.name} from favorites`} title="Remove favorite" className="absolute right-2 top-2 rounded-full border border-slate-200 bg-white p-1.5 text-red-600 shadow-sm hover:bg-red-50 disabled:opacity-50" onClick={() => void removeFavorite(product.id, product.name)}><Heart className="h-4 w-4 fill-current" /></button>
+              <div className="flex flex-1 flex-col gap-2 p-3">
                 <Link href={`/product/${product.id}`} className="line-clamp-2 text-sm font-semibold text-slate-900 hover:text-blue-700">{product.name}</Link>
-                <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
-                  <span className="flex items-center gap-1"><Building2 className="h-3.5 w-3.5" />{org?.name || 'Supplier unavailable'}</span>
+                <p className="flex items-center gap-1 text-xs font-medium text-blue-700"><Building2 className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{org?.name || 'Supplier unavailable'}</span></p>
+                <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-100 pt-2 text-xs text-slate-600">
                   <span>MOQ: {product.moq || product.min_order_quantity || 'N/A'} {product.moq_unit || ''}</span>
                   <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{[org?.state, org?.country || product.origin_country].filter(Boolean).join(', ') || 'N/A'}</span>
                 </div>
               </div>
-              <button type="button" disabled={favorites.saving} aria-label={`Remove ${product.name} from favorites`} title="Remove favorite" className="rounded-md border border-slate-200 p-2 text-slate-500 hover:bg-red-50 hover:text-red-700 disabled:opacity-50" onClick={() => void removeFavorite(product.id, product.name)}><Trash2 className="h-4 w-4" /></button>
             </article>;
           })}
-          {unavailable.map(id => <article key={id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
-            <div><p className="font-semibold">Product unavailable</p><p className="text-xs text-slate-600">This item remains saved to your account.</p></div>
-            <button className="text-xs font-semibold text-red-700" disabled={favorites.saving} onClick={() => void removeFavorite(id, 'Product')}>Remove</button>
+          {unavailable.map(id => <article key={id} className="border border-slate-200 p-3 text-sm">
+            <p className="font-semibold">Product unavailable</p><p className="text-xs text-slate-600">This item remains saved.</p>
+            <button className="mt-2 text-xs font-semibold text-red-700" disabled={favorites.saving} onClick={() => void removeFavorite(id, 'Product')}>Remove</button>
           </article>)}
-          {!filtered.length && !unavailable.length && <p className="p-3 text-sm text-slate-600">No favorites match your filter.</p>}
         </div>
+        {!filtered.length && !unavailable.length && <p className="p-3 text-sm text-slate-600">No favorites match your filter.</p>}
       </section>}
   </section>;
 }

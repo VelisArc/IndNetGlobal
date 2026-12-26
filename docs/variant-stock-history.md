@@ -14,5 +14,12 @@ changes cannot be reconstructed. The migration refuses to drop populated history
 on rollback. PostgreSQL rejects updates and deletes of history rows. Stock
 changes made outside the application are not recorded.
 
+When the stored quantity differs from the latest event, stock changes are
+paused. After verifying the physical count, a workspace catalog manager can
+record the current quantity with a reason. This creates an immutable
+reconciliation event and leaves the stored stock unchanged. Historical gaps
+remain visible for investigation. Apply `VariantStockReconciliation20261228003000`
+after the stock-history migration.
+
 After building the backend, run `node test/catalog-variants.integration.cjs`
 from `backend` to exercise stock history, tenant isolation and order transitions.

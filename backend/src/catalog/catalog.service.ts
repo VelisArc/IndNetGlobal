@@ -106,6 +106,28 @@ export class CatalogService {
     });
   }
 
+  async reconcileVariantStock(org: string, productId: string, variantId: string, actor: string, reason: unknown) {
+    if (!org || !actor || typeof reason !== 'string' || reason.trim().length < 10 || reason.trim().length > 500)
+      throw new BadRequestException('Provide a reconciliation reason of 10 to 500 characters');
+    return coordinatedTransaction(this.productRepo.manager, async manager => {
+      const product = await manager.getRepository(Product).findOne({ where: { id: productId, organization_id: org },
+        ...(manager.connection.options.type === 'postgres' ? { lock: { mode: 'pessimistic_write' as const } } : {}) });
+      if (!product) throw new NotFoundException('Product not found');
+      const variant = await manager.getRepository(ProductVariant).findOne({ where: { id: variantId, product_id: productId } });
+      if (!variant) throw new NotFoundException('Variant not found');
+      const last = await manager.getRepository(VariantStockEvent).findOne({ where: { variant_id: variantId }, order: { sequence: 'DESC' } });
+      const quantity = Number(variant.stock_quantity);
+      if (last && Number(last.quantity_after) === quantity)
+        throw new ConflictException('Stock already matches its history');
+      const event = await recordVariantStockEvent(manager, { organization_id: org, product_id: productId,
+        variant_id: variantId, actor_user_id: actor, type: last ? 'reconciliation' : 'opening',
+        quantity_before: last ? Number(last.quantity_after) : 0, quantity_after: quantity, reason: reason.trim() });
+      await this.auditService.log({ organization_id: org, actor_user_id: actor, action: 'catalog.variant.stock_reconciled',
+        resource_type: 'product', resource_id: productId, metadata: { variant_id: variantId, event_id: event.id } }, manager);
+      return { reconciled: true, quantity };
+    });
+  }
+
   async replaceVariants(org: string, id: string, actor: string, input: unknown, revision: string) {
     if (!org || !actor || !/^[a-f0-9]{64}$/.test(revision || ''))
       throw new BadRequestException('Workspace, actor and variant revision are required');

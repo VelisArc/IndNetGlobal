@@ -100,5 +100,28 @@ const { Notification } = require('../dist/notifications/entities/notification.en
     assert.equal(adjusted.history_matches_stock, true);
     assert.deepEqual(adjusted.items.map(e => e.type), ['release', 'reservation', 'opening']);
     console.log('Catalog variants and freight acceptance passed');
+    await db.getRepository(ProductVariant).update(variant.id, { stock_quantity: 7 });
+    assert.equal((await catalog.getVariantStockHistory(seller, product.id, variant.id)).history_matches_stock, false);
+    const drifted = await catalog.getVariants(seller, product.id);
+    await assert.rejects(catalog.replaceVariants(seller, product.id, actor,
+      drifted.variants.map(v => ({ ...v, stock_quantity: 8 })), drifted.revision), e => e.status === 409);
+    await assert.rejects(catalog.reconcileVariantStock(buyer, product.id, variant.id, actor, 'Count confirmed in warehouse'), e => e.status === 404);
+    await catalog.reconcileVariantStock(seller, product.id, variant.id, actor, 'Count confirmed in warehouse');
+    const reconciled = await catalog.getVariantStockHistory(seller, product.id, variant.id);
+    assert.equal(reconciled.history_matches_stock, true);
+    assert.equal(reconciled.items[0].type, 'reconciliation');
+    assert.equal(reconciled.items[0].reason, 'Count confirmed in warehouse');
+    await assert.rejects(catalog.reconcileVariantStock(seller, product.id, variant.id, actor, 'Count confirmed in warehouse'), e => e.status === 409);
+    if (db.options.type === 'postgres') {
+      const { VariantStockHistory20261228001000 } = require('../dist/migrations/20261228001000-VariantStockHistory');
+      const { VariantStockReconciliation20261228003000 } = require('../dist/migrations/20261228003000-VariantStockReconciliation');
+      const runner = db.createQueryRunner();
+      try {
+        await runner.connect();
+        await new VariantStockHistory20261228001000().up(runner);
+        await new VariantStockReconciliation20261228003000().up(runner);
+        await assert.rejects(runner.query('UPDATE catalog_variant_stock_events SET quantity_after = quantity_after WHERE variant_id = $1', [variant.id]), /append-only/);
+      } finally { await runner.release(); }
+    }
   } finally { await close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -6,6 +6,7 @@ import api, { apiDelete, apiGet, apiPost } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth-store';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { ReportSchedulePanel } from '@/components/report-schedule-panel';
 
 const TYPES = [
   ['procurement', 'Procurement'],
@@ -381,6 +382,11 @@ export function WorkspaceReports({ range, currency }: { range: string; currency:
           </section>
         )}
       </div>
+      {canManage && <ReportSchedulePanel definitions={reports.filter(report => report.status === 'saved')}
+        openSnapshot={id => void run(async () => {
+          const snapshot = await apiGet<Report>('/private/analytics/reports/' + id);
+          setPreview(snapshot);
+        })} />}
     </Card>
   );
 }

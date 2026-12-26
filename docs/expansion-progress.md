@@ -96,3 +96,8 @@ RFQ dispatch, quote submission and marketplace shipping transitions share transa
 ### Signing, discovery and return recovery
 
 Document managers can reissue or cancel signing links and signers can review the authorized file. Saved-search alerts retain successful baselines and expose retry state. Supplier returns support idempotent partial physical recovery with stock, lot, commitment and credit reconciliation. See the corresponding lifecycle, discovery and receiving guides for limits and migration requirements.
+
+### Scheduled workspace reports
+
+Saved report definitions can generate recurring snapshots with transactional history,
+audit entries and owner notifications. See [scheduled reports](report-schedules.md).

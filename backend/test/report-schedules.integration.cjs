@@ -1,0 +1,69 @@
+require('reflect-metadata');
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const { openIsolatedDatabase } = require('./support/isolated-database.cjs');
+const { ReportScheduleService } = require('../dist/analytics/report-schedule.service');
+const { ReportSchedule, ReportScheduleRun } = require('../dist/analytics/entities/report-schedule.entity');
+const { Report } = require('../dist/analytics/entities');
+const { User } = require('../dist/iam/entities/user.entity');
+const { setUserLifecycleStatus } = require('../dist/iam/user-lifecycle');
+const { Organization } = require('../dist/iam/entities/organization.entity');
+const { Notification } = require('../dist/notifications/entities/notification.entity');
+
+(async () => {
+  const { db, close } = await openIsolatedDatabase({ prefix: 'report_schedules' });
+  try {
+    const repo = entity => db.getRepository(entity);
+    const org = await repo(Organization).save({ name: 'Reports', type: 'Buyer' });
+    const other = await repo(Organization).save({ name: 'Other', type: 'Buyer' });
+    const user = await repo(User).save({ email: 'reports@example.test', password_hash: 'unused',
+      first_name: 'Report', last_name: 'Manager', organization_id: org.id, role: 'org_admin', status: 'active' });
+    const definition = await repo(Report).save({ organization_id: org.id, name: 'Weekly stock',
+      type: 'inventory', parameters: {}, status: 'saved' });
+    let failAudit = false;
+    const service = new ReportScheduleService(db, { generateReport: async () => ({ stock: 42 }) },
+      { log: async () => { if (failAudit) throw new Error('audit unavailable'); } });
+    const due = new Date(Date.now() + 120000);
+    const input = { frequency: 'weekly', next_due_at: due.toISOString(), enabled: true };
+    const request = randomUUID();
+    const schedule = await service.create(org.id, user.id, definition.id, request, input);
+    assert.equal('request_hash' in schedule, false);
+    assert.equal((await service.create(org.id, user.id, definition.id, request, input)).id, schedule.id);
+    await assert.rejects(service.create(org.id, user.id, definition.id, request,
+      { ...input, frequency: 'daily' }), e => e.status === 409);
+    await assert.rejects(service.create(other.id, user.id, definition.id, randomUUID(), input), e => e.status === 404);
+    assert.equal((await service.list(other.id, definition.id)).total, 0);
+    await assert.rejects(service.history(other.id, schedule.id, 1, 25), e => e.status === 404);
+
+    failAudit = true;
+    await assert.rejects(service.generate(schedule, new Date(due.getTime() + 1000)), /audit unavailable/);
+    assert.equal(await repo(ReportScheduleRun).countBy({ schedule_id: schedule.id }), 0);
+    assert.equal(await repo(Report).countBy({ definition_id: definition.id }), 0);
+    assert.equal(await repo(Notification).countBy({ user_id: user.id }), 0);
+    failAudit = false;
+    const now = new Date(due.getTime() + 8 * 86400000);
+    if (db.options.type === 'postgres') await Promise.all([service.generate(schedule, now), service.generate(schedule, now)]);
+    else { await service.generate(schedule, now); await service.generate(schedule, now); }
+    const history = await service.history(org.id, schedule.id, 1, 25);
+    assert.equal(history.total, 1);
+    assert.equal(history.items[0].skipped, 1);
+    const snapshot = await repo(Report).findOneByOrFail({ id: history.items[0].snapshot_id });
+    assert.deepEqual(snapshot.data, { stock: 42 });
+    assert.equal(await repo(Notification).countBy({ user_id: user.id }), 1);
+    let current = await repo(ReportSchedule).findOneByOrFail({ id: schedule.id });
+    await service.failure(current, now);
+    current = await repo(ReportSchedule).findOneByOrFail({ id: schedule.id });
+    assert.equal(current.failure_count, 1);
+    assert.equal(new Date(current.retry_after).getTime(), now.getTime() + 60000);
+    await assert.rejects(service.update(org.id, user.id, schedule.id, 1, { ...input, enabled: false }), e => e.status === 409);
+    await db.transaction(manager => setUserLifecycleStatus(manager, user.id, 'suspended'));
+    await service.generate(current, new Date(current.next_due_at));
+    current = await repo(ReportSchedule).findOneByOrFail({ id: schedule.id });
+    assert.equal(current.enabled, false);
+    assert.match(current.last_error, /authorized/);
+    await service.archive(org.id, user.id, schedule.id, current.version);
+    assert.equal((await service.list(org.id, definition.id)).total, 0);
+    assert.equal((await service.history(org.id, schedule.id, 1, 25)).total, 1);
+    console.log('Report schedules integration passed');
+  } finally { await close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

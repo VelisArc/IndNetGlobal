@@ -11,7 +11,7 @@ import { Reflector } from '@nestjs/core';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Request } from 'express';
-import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
+import { IS_PUBLIC_KEY, OPTIONAL_AUTH_KEY } from '../decorators/public.decorator';
 import { JwtUtil } from '../../utils/jwt.util';
 import { SessionService } from '../services/session.service';
 import { User } from '../../iam/entities/user.entity';
@@ -60,6 +60,14 @@ export class JwtAuthGuard implements CanActivate {
     const request = context
       .switchToHttp()
       .getRequest<Request & { user?: any; apiKeyContext?: any }>();
+    const optionalAuth = this.reflector.getAllAndOverride<boolean>(OPTIONAL_AUTH_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    // Supplied credentials must still be validated on optional routes.
+    if (optionalAuth && !request.headers.authorization && !request.headers['x-api-key']) {
+      return true;
+    }
     const apiKeyHeader = request.headers['x-api-key'];
     if (apiKeyHeader) {
       if (Array.isArray(apiKeyHeader) || request.headers.authorization) {

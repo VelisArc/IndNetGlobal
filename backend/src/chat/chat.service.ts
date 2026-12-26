@@ -241,27 +241,37 @@ export class ChatService {
     }
     await this.assertUsersExist([dto.createdBy, ...participantIds]);
     await this.assertParticipantsAllowed(dto.createdBy, participantIds);
-    const conv = this.conversationRepo.create({
-      type,
-      name,
-      organization_id: dto.organizationId,
-      created_by: dto.createdBy,
-      description: dto.description,
-      metadata: dto.metadata,
-    });
-    const saved = await this.conversationRepo.save(conv);
-
     const allParticipantIds = [...new Set([dto.createdBy, ...participantIds])];
-    const participants = allParticipantIds.map((userId) =>
-      this.participantRepo.create({
-        conversation_id: saved.id,
-        user_id: userId,
-        role: userId === dto.createdBy ? 'admin' : 'member',
-      }),
-    );
-    await this.participantRepo.save(participants);
-
-    return saved;
+    if (type === 'direct' && allParticipantIds.length !== 2)
+      throw new ForbiddenException('A direct conversation requires two different users');
+    const pair = type === 'direct' ? [...allParticipantIds].sort().join(':') : null;
+    const findPair = () => this.conversationRepo.findOne({ where: { direct_pair_key: pair } });
+    if (pair) {
+      const existing = await findPair();
+      if (existing) return existing;
+    }
+    try {
+      return await this.conversationRepo.manager.transaction(async manager => {
+        const conversations = manager.getRepository(Conversation);
+        const participants = manager.getRepository(ConversationParticipant);
+        const saved = await conversations.save(conversations.create({
+          type, name, organization_id: dto.organizationId, created_by: dto.createdBy,
+          description: dto.description, metadata: dto.metadata, direct_pair_key: pair,
+        }));
+        await participants.save(allParticipantIds.map(userId => participants.create({
+          conversation_id: saved.id, user_id: userId,
+          role: userId === dto.createdBy ? 'admin' : 'member',
+        })));
+        return saved;
+      });
+    } catch (error) {
+      const code = (error as any)?.code || (error as any)?.driverError?.code;
+      if (pair && ['23505', 'SQLITE_CONSTRAINT_UNIQUE'].includes(code)) {
+        const existing = await findPair();
+        if (existing) return existing;
+      }
+      throw error;
+    }
   }
 
   async getConversation(id: string, userId?: string): Promise<any> {
@@ -391,6 +401,8 @@ export class ChatService {
     actorId: string,
   ): Promise<void> {
     const actor = await this.assertParticipant(conversationId, actorId);
+    const conversation = await this.conversationRepo.findOneBy({ id: conversationId });
+    if (conversation?.type === 'direct') throw new ForbiddenException('Direct conversations cannot add participants');
     if (actor.role !== 'admin') {
       throw new ForbiddenException(
         'Only a conversation admin can add participants',
@@ -435,9 +447,17 @@ export class ChatService {
         'Only a conversation admin can remove other participants',
       );
     }
-    await this.participantRepo.delete({
-      conversation_id: conversationId,
-      user_id: userId,
+    await this.removeConversationMember(conversationId, userId);
+  }
+
+  private async removeConversationMember(conversationId: string, userId: string) {
+    await this.conversationRepo.manager.transaction(async manager => {
+      const conversations = manager.getRepository(Conversation);
+      const conv = await conversations.findOne({ where: { id: conversationId },
+        ...(manager.connection.options.type === 'postgres' ? { lock: { mode: 'pessimistic_write' as const } } : {}) });
+      if (!conv) throw new NotFoundException('Conversation not found');
+      if (conv.type === 'direct') await conversations.update(conv.id, { direct_pair_key: null });
+      await manager.getRepository(ConversationParticipant).delete({ conversation_id: conversationId, user_id: userId });
     });
   }
 
@@ -772,27 +792,6 @@ export class ChatService {
     }
     await this.assertUsersExist([userId1, userId2]);
     await this.assertParticipantsAllowed(userId1, [userId2]);
-    const existing = await this.conversationRepo
-      .createQueryBuilder('c')
-      .innerJoin(
-        ConversationParticipant,
-        'p1',
-        'p1.conversation_id = c.id AND p1.is_active = true',
-      )
-      .innerJoin(
-        ConversationParticipant,
-        'p2',
-        'p2.conversation_id = c.id AND p2.is_active = true',
-      )
-      .where('c.type = :type', { type: 'direct' })
-      .andWhere(
-        '((p1.user_id = :uid1 AND p2.user_id = :uid2) OR (p1.user_id = :uid2 AND p2.user_id = :uid1))',
-        { uid1: userId1, uid2: userId2 },
-      )
-      .getOne();
-
-    if (existing) return existing;
-
     return this.createConversation({
       type: 'direct',
       createdBy: userId1,
@@ -1345,7 +1344,7 @@ export class ChatService {
     userId: string,
   ): Promise<{ message: string }> {
     await this.assertParticipant(id, userId);
-    await this.participantRepo.delete({ conversation_id: id, user_id: userId });
+    await this.removeConversationMember(id, userId);
     return { message: 'Left conversation successfully' };
   }
 

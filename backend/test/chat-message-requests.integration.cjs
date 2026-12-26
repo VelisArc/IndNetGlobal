@@ -30,6 +30,15 @@ const { Inquiry } = require('../dist/subscription/entities/subscription.entity')
     const realtime = { emitNotification() {}, emitNewMessage: (_id, message) => events.push(message.id) };
     const service = new ChatService(realtime, repo(Conversation), repo(Message), repo(ConversationParticipant),
       repo(ChatNotification), repo(ChatReport), repo(User), repo(OrganizationConnection), repo(Inquiry), {}, {});
+    const direct = db.options.type === 'postgres'
+      ? await Promise.all([service.getOrCreateDM(sender.id, recipient.id), service.getOrCreateDM(recipient.id, sender.id)])
+      : [await service.getOrCreateDM(sender.id, recipient.id), await service.getOrCreateDM(recipient.id, sender.id)];
+    assert.equal(direct[0].id, direct[1].id);
+    assert.equal(await repo(ConversationParticipant).countBy({ conversation_id: direct[0].id }), 2);
+    await assert.rejects(service.addParticipants(direct[0].id, [outsider.id], sender.id), /cannot add participants/);
+    await service.leaveConversation(direct[0].id, recipient.id);
+    const replacement = await service.getOrCreateDM(sender.id, recipient.id);
+    assert.notEqual(replacement.id, direct[0].id);
     const request = { conversationId: conversation.id, senderId: sender.id, content: 'Please review',
       messageType: 'text', clientRequestId: randomUUID() };
     const first = await service.sendMessage(request);

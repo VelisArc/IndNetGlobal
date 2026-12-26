@@ -16,12 +16,16 @@ import { User } from '../../iam/entities/user.entity';
 @Index(['organization_id'])
 @Index(['created_at'])
 @Index(['type'])
+@Index('UQ_chat_direct_pair', ['direct_pair_key'], { unique: true })
 export class Conversation {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
   @Column({ length: 50 })
   type: string; // direct, group, project, supplier, rfq_thread, order_thread
+
+  @Column({ length: 100, nullable: true, select: false })
+  direct_pair_key: string | null;
 
   @Column({ length: 300, nullable: true })
   name: string;

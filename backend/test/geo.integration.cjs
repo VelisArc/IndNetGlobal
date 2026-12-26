@@ -184,6 +184,29 @@ const { GeoCoordinatePrecision20261227000000 } = require('../dist/migrations/202
     assert.equal((await alerts.run()).notified, 1);
     assert.equal((await alerts.run()).notified, 0);
     assert.equal(await db.getRepository(Notification).countBy({ user_id: member.id, type: 'geo_search_alert' }), 1);
+    const failing = await service.saveSearch(member.id, 'Failing', { search: 'Failing' });
+    const healthy = await service.saveSearch(member.id, 'Healthy', { search: 'Warehouse' });
+    await service.updateSavedSearch(member.id, failing.id, { alert_enabled: true });
+    await service.updateSavedSearch(member.id, healthy.id, { alert_enabled: true });
+    const beforeFailure = new Date(Date.now() - 60000);
+    await db.getRepository(GeoSavedSearch).update([failing.id, healthy.id], { last_checked_at: beforeFailure });
+    const searchListings = service.searchListings.bind(service);
+    service.searchListings = async (filters, ...rest) => {
+      if (filters.search === 'Failing') throw new Error('simulated search failure');
+      return searchListings(filters, ...rest);
+    };
+    assert.equal((await alerts.run()).notified, 1);
+    const failedRow = await db.getRepository(GeoSavedSearch).findOneByOrFail({ id: failing.id });
+    assert.equal(failedRow.consecutive_failures, 1);
+    assert.equal(new Date(failedRow.last_checked_at).getTime(), beforeFailure.getTime());
+    await assert.rejects(service.retrySavedSearchAlert(randomUUID(), failing.id), /not found/i);
+    const retried = await service.retrySavedSearchAlert(member.id, failing.id);
+    assert.equal(retried.last_attempt_at, null);
+    assert.equal(retried.consecutive_failures, 1);
+    assert.equal(new Date(retried.last_checked_at).getTime(), beforeFailure.getTime());
+    service.searchListings = searchListings;
+    await alerts.run();
+    assert.equal((await db.getRepository(GeoSavedSearch).findOneByOrFail({ id: failing.id })).consecutive_failures, 0);
     await service.deleteListing(listing.id, undefined, org, 'org_admin');
     assert.equal(await service.getListing(listing.id), undefined);
     await assert.rejects(

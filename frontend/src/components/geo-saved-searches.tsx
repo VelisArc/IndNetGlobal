@@ -7,7 +7,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
 export type GeoDirectoryFilters = { q: string; listingType: string; purpose: string; minPrice: string; maxPrice: string };
-type Saved = { id: string; name: string; filters: Record<string, string | number>; alert_enabled: boolean };
+type Saved = { id: string; name: string; filters: Record<string, string | number>; alert_enabled: boolean;
+  consecutive_failures?: number; last_attempt_at?: string | null };
 
 export function GeoSavedSearches({ filters, onApply }: { filters: GeoDirectoryFilters; onApply: (filters: GeoDirectoryFilters) => void }) {
   const { user } = useAuthStore();
@@ -60,6 +61,13 @@ export function GeoSavedSearches({ filters, onApply }: { filters: GeoDirectoryFi
           setItems(old => old.map(x => x.id === item.id ? updated : x));
         });
       }} /> In-app alerts</label>
+      {!!item.consecutive_failures && item.alert_enabled && <>
+        <span className="text-amber-700">Alert check failed {item.consecutive_failures} time(s)</span>
+        <Button variant="outline" size="sm" disabled={busy} onClick={() => void run(async () => {
+          const updated = await apiPost<Saved>('/geo/saved-searches/' + item.id + '/retry');
+          setItems(old => old.map(x => x.id === item.id ? updated : x));
+        })}>Prioritize retry</Button>
+      </>}
       <Button variant="outline" size="sm" disabled={busy} onClick={() => void run(async () => {
         await apiDelete('/geo/saved-searches/' + item.id); setItems(old => old.filter(x => x.id !== item.id));
       })}>Delete</Button>

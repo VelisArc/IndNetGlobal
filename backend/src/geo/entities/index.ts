@@ -221,6 +221,7 @@ export class GeoLeadEvent {
 @Entity('geo_saved_searches')
 @Index('IDX_geo_saved_searches_user_created', ['user_id', 'created_at'])
 @Index('IDX_geo_search_alert_due', ['alert_enabled', 'last_checked_at'])
+@Index('IDX_geo_alert_attempt', ['alert_enabled', 'last_attempt_at', 'last_checked_at'])
 export class GeoSavedSearch {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -239,6 +240,12 @@ export class GeoSavedSearch {
 
   @Column({ type: Date, nullable: true })
   last_checked_at: Date | null;
+
+  @Column({ type: Date, nullable: true })
+  last_attempt_at: Date | null;
+
+  @Column({ default: 0 })
+  consecutive_failures: number;
 
   @CreateDateColumn()
   created_at: Date;

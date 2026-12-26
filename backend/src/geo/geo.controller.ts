@@ -396,6 +396,12 @@ export class GeoController {
     });
   }
 
+  @Post('saved-searches/:id/retry')
+  @UseGuards(JwtAuthGuard)
+  async retrySavedSearchAlert(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
+    return this.geoService.retrySavedSearchAlert(req.user.id, id);
+  }
+
   @Delete('saved-searches/:id')
   @UseGuards(JwtAuthGuard)
   async deleteSavedSearch(

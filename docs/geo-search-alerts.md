@@ -24,3 +24,11 @@ PostgreSQL row locks to coordinate instances. The notification and cursor commit
 together. Set GEO_SEARCH_ALERTS_ENABLED=false to pause processing. Job health is
 available through platform monitoring. Large backlogs may take multiple sweeps.
 Notifications are persisted in-app and appear on the next notification refresh.
+
+Each search is processed in its own transaction. A failed search retains its
+successful cursor so the next attempt covers the missed interval. Attempt times
+rotate failed searches behind other work, and consecutive failures are recorded
+on the saved search. Apply `GeoAlertAttempts20261228004000` before deployment.
+The saved search panel shows failures and offers a prioritized retry. The
+authenticated `POST /api/v1/geo/saved-searches/:id/retry` prioritizes the next
+worker sweep without moving the successful cursor or sending immediately.

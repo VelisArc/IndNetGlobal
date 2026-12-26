@@ -1379,10 +1379,16 @@ export class GeoService {
       if (input.filters !== undefined) {
         search.filters = { ...normalizeGeoFilters(input.filters) };
         search.last_checked_at = new Date();
+        search.last_attempt_at = null;
+        search.consecutive_failures = 0;
       }
       if (input.alert_enabled !== undefined) {
         if (typeof input.alert_enabled !== 'boolean') throw new BadRequestException('alert_enabled must be boolean');
-        if (input.alert_enabled && !search.alert_enabled) search.last_checked_at = new Date();
+        if (input.alert_enabled && !search.alert_enabled) {
+          search.last_checked_at = new Date();
+          search.last_attempt_at = null;
+          search.consecutive_failures = 0;
+        }
         search.alert_enabled = input.alert_enabled;
       }
       return repo.save(search);
@@ -1393,6 +1399,18 @@ export class GeoService {
     return this.savedSearchRepo.find({
       where: { user_id: userId },
       order: { created_at: 'DESC' },
+    });
+  }
+
+  async retrySavedSearchAlert(userId: string, id: string) {
+    return this.savedSearchRepo.manager.transaction(async manager => {
+      const repo = manager.getRepository(GeoSavedSearch);
+      const search = await repo.findOne({ where: { id, user_id: userId },
+        ...(manager.connection.options.type === 'postgres' ? { lock: { mode: 'pessimistic_write' as const } } : {}) });
+      if (!search) throw new NotFoundException('Saved search not found');
+      if (!search.alert_enabled) throw new BadRequestException('Enable alerts before retrying');
+      search.last_attempt_at = null;
+      return repo.save(search);
     });
   }
 

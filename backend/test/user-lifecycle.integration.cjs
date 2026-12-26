@@ -19,6 +19,7 @@ const { hashPassword } = require('../dist/utils/hash.util');
 const { AuditLog } = require('../dist/audit/entities/audit-log.entity');
 const { RecentLoginAttemptEntity } = require('../dist/auth/entities/security.entity');
 const { PrivacyDeletionService } = require('../dist/auth/services/privacy-deletion.service');
+const { TOTPService } = require('../dist/auth/services/totp.service');
 const speakeasy = require('speakeasy');
 
 (async () => {
@@ -93,6 +94,22 @@ const speakeasy = require('speakeasy');
     assert.equal(anonymized.address_line, null); assert.equal(anonymized.totp_secret, null);
     assert.equal(await repo(Session).countBy({ user_id: privacyUser.id, is_active: true }), 0);
     await assert.rejects(privacy.confirm(privacyUser.id, token, code));
+    // A cancellation racing with confirmation must never clear an enabled factor.
+    const factorUser = await makeUser('factor@example.test', 'viewer');
+    const pendingSecret = speakeasy.generateSecret().base32;
+    await repo(User).update(factorUser.id, { totp_pending_secret: pendingSecret });
+    const users = repo(User);
+    const racingUsers = Object.create(users);
+    racingUsers.update = async (criteria, changes) => {
+      await users.update(factorUser.id, { totp_secret: pendingSecret, totp_pending_secret: null });
+      return users.update(criteria, changes);
+    };
+    const racingFactor = new TOTPService(racingUsers, {}, {}, {});
+    await assert.rejects(racingFactor.disable(factorUser.id), /settings changed/i);
+    const factors = new TOTPService(users, {}, {}, {});
+    assert.equal((await factors.getStatus(factorUser.id)).enabled, true);
+    await factors.disable(factorUser.id, speakeasy.totp({ secret: pendingSecret, encoding: 'base32' }));
+    assert.equal((await factors.getStatus(factorUser.id)).enabled, false);
     console.log('User lifecycle integration passed');
   } finally { await close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

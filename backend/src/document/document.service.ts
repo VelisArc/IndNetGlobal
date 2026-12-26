@@ -228,6 +228,7 @@ export class DocumentService {
     orgId: string,
     requestId?: string,
     fileSha256?: string,
+    requireSharedEdit = false,
   ): Promise<DocumentVersion> {
     if (!/^[a-f0-9-]{36}\.[a-z0-9]+$/i.test(file.filename) ||
         !Number.isFinite(file.size) || file.size < 0) {
@@ -244,7 +245,7 @@ export class DocumentService {
       notes,
       uploaded: true,
       client_request_id: requestId, file_sha256: fileSha256,
-    }, actorId);
+    }, actorId, requireSharedEdit);
     return version;
   }
 
@@ -256,6 +257,7 @@ export class DocumentService {
     actorId: string,
     change: { url: string; notes?: string; file_size_mb?: number; uploaded?: boolean; client_request_id?: string; file_sha256?: string } | { restore: number },
     auditActorId?: string,
+    requireSharedEdit = false,
   ): Promise<{ doc: Document; version: DocumentVersion }> {
     if (!orgId) throw new BadRequestException('Organization is required');
     return withWorkspaceQuotaLock(this.docRepo.manager, orgId, async (manager) => {
@@ -266,6 +268,13 @@ export class DocumentService {
       }
       const doc = await query.getOne();
       if (!doc || !doc.is_active) throw new NotFoundException('Document not found');
+      if (requireSharedEdit) {
+        const member = await manager.getRepository(User).findOneBy({ id: actorId, organization_id: orgId, status: 'active' });
+        const access = await manager.getRepository(DocumentAccess).findOneBy({
+          document_id: docId, user_id: actorId, is_active: true, permission: 'edit',
+        });
+        if (!member || !access || doc.status === 'quarantined') throw new NotFoundException('Shared document not found');
+      }
       const versions = manager.getRepository(DocumentVersion);
       if (!('restore' in change) && change.client_request_id) {
         const previous = await versions.findOneBy({ document_id: docId, client_request_id: change.client_request_id });

@@ -27,6 +27,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { createReadStream, existsSync, mkdirSync } from 'fs';
 import { createHash } from 'crypto';
 import { DocumentService } from './document.service';
+import { DocumentSharingService } from './document-sharing.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { OrgScopeGuard } from '../guards/org-scope.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -52,7 +53,7 @@ const UPLOAD_DIR = isAbsolute(appConfig.uploadDir)
   ? join(appConfig.uploadDir, 'documents')
   : join(process.cwd(), appConfig.uploadDir, 'documents');
 
-const documentUploadOptions = {
+export const documentUploadOptions = {
       storage: diskStorage({
         destination: (req: any, file: any, cb: any) => {
           if (!existsSync(UPLOAD_DIR)) {
@@ -90,7 +91,7 @@ const documentUploadOptions = {
 @Controller('api/v1/private/documents')
 @UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
 export class DocumentController {
-  constructor(private readonly docService: DocumentService) {}
+  constructor(private readonly docService: DocumentService, private readonly sharing: DocumentSharingService) {}
 
   @Post('upload')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
@@ -216,13 +217,8 @@ export class DocumentController {
   @Post('share')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async shareDocument(@Body() body: any, @Req() req: any) {
-    return this.docService.shareDocument(
-      {
-        ...body,
-        shared_by: req.user.id,
-      },
-      req.user.organization_id,
-    );
+    requireUuid(body?.document_id, 'document id');
+    return this.sharing.grant(req.user.organization_id, req.user.id, body.document_id, body.user_ids, body.permission);
   }
 
   // Compliance Checklists

@@ -19,6 +19,9 @@ type Trace = {
   issues: { id: string; disposition?: "issue" | "disposal"; disposal_category?: string | null; reference: string; quantity: number | string; reversed_at: string | null }[]; issue_count: number;
   transfers: { movement_id: string; reference: string; quantity: number | string; destination_lot_id: string | null }[]; transfer_count: number;
 };
+type TraceSection = "receipts" | "allocations" | "returns" | "issues" | "transfers";
+const traceCount = { receipts: "receipt_count", allocations: "allocation_count", returns: "return_count",
+  issues: "issue_count", transfers: "transfer_count" } as const;
 
 export function InventoryLotIssues({ item, initialLotId, onClose, onChange }: {
   item: { id: string; name: string }; initialLotId?: string; onClose: () => void; onChange: () => void;
@@ -41,6 +44,9 @@ export function InventoryLotIssues({ item, initialLotId, onClose, onChange }: {
   const [error, setError] = useState("");
   const [traceId, setTraceId] = useState(initialLotId || "");
   const [trace, setTrace] = useState<Trace | null>(null);
+  const [tracePages, setTracePages] = useState<Record<TraceSection, number>>({
+    receipts: 1, allocations: 1, returns: 1, issues: 1, transfers: 1,
+  });
   const request = useRef("");
   const load = useCallback(async () => {
     const [available, rows, ledger] = await Promise.all([
@@ -84,9 +90,30 @@ export function InventoryLotIssues({ item, initialLotId, onClose, onChange }: {
   }
   async function loadTrace() {
     setBusy(true); setError(""); setTrace(null);
-    try { setTrace(await apiGet<Trace>(base + "/lots/" + traceId + "/trace")); }
+    try {
+      setTrace(await apiGet<Trace>(base + "/lots/" + traceId + "/trace"));
+      setTracePages({ receipts: 1, allocations: 1, returns: 1, issues: 1, transfers: 1 });
+    }
     catch (err) { setError(apiErrorMessage(err, "Could not load lot trace")); }
     finally { setBusy(false); }
+  }
+  async function moreTrace(section: TraceSection) {
+    setBusy(true); setError("");
+    const page = tracePages[section] + 1;
+    try {
+      const next = await apiGet<{ items: Trace[TraceSection]; total: number }>(
+        base + "/lots/" + traceId + "/trace/" + section, { page });
+      setTrace(current => current ? { ...current, [section]: [...current[section], ...next.items],
+        [traceCount[section]]: next.total } : current);
+      setTracePages(current => ({ ...current, [section]: page }));
+    } catch (err) { setError(apiErrorMessage(err, "Could not load more trace records")); }
+    finally { setBusy(false); }
+  }
+  function traceMore(section: TraceSection) {
+    return trace && tracePages[section] * 100 < trace[traceCount[section]] &&
+      <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void moreTrace(section)}>
+        Load more {section}
+      </Button>;
   }
   const today = new Date().toISOString().slice(0, 10);
   const eligible = lots.filter(l => Number(l.quantity) > 0 && (disposal || !l.expiry_date || l.expiry_date.slice(0, 10) >= today))
@@ -134,7 +161,7 @@ export function InventoryLotIssues({ item, initialLotId, onClose, onChange }: {
       <section className="space-y-2">
         <h3 className="font-semibold">Lot trace</h3>
         <div className="flex gap-2">
-          <select className="min-w-0 flex-1 border border-border p-2 text-sm" value={traceId}
+          <select className="min-w-0 flex-1 border border-border p-2 text-sm" value={traceId} disabled={busy}
             onChange={e => { setTraceId(e.target.value); setTrace(null); }}>
             <option value="">Select any lot</option>
             {lots.map(l => <option key={l.id} value={l.id}>{l.lot_number}</option>)}
@@ -145,16 +172,19 @@ export function InventoryLotIssues({ item, initialLotId, onClose, onChange }: {
           <p className="font-semibold">{trace.lot.lot_number} · {Number(trace.lot.quantity)} units on lot</p>
           <p>Original receipts ({trace.receipt_count})</p>
           {trace.receipts.map(r => <p key={r.id}>{r.delivery_reference || r.id} · {Number(r.quantity)} units</p>)}
+          {traceMore("receipts")}
           <p>Receipt allocations ({trace.allocation_count})</p>
           {trace.allocations.map(a => <p key={a.id}>{a.delivery_reference || a.receipt_id} · {a.revoked_at ? "Revoked" : "Active"}</p>)}
+          {traceMore("allocations")}
           <p>Supplier returns ({trace.return_count})</p>
           {trace.returns.map(r => <p key={r.id}>{r.return_number} · {Number(r.quantity)} units · {r.status}</p>)}
+          {traceMore("returns")}
           <p>Outbound issues ({trace.issue_count})</p>
           {trace.issues.map(i => <p key={i.id}>{i.reference} · {Number(i.quantity)} units · {i.disposition === "disposal" ? "Disposed" : i.reversed_at ? "Reversed" : "Issued"}</p>)}
+          {traceMore("issues")}
           <p>Warehouse transfers ({trace.transfer_count})</p>
           {trace.transfers.map(t => <p key={t.movement_id}>{t.reference || t.movement_id} · {Number(t.quantity)} units · {t.destination_lot_id ? "Received" : "In transit"}</p>)}
-          {[trace.receipt_count, trace.allocation_count, trace.return_count, trace.issue_count, trace.transfer_count].some(n => n > 100) &&
-            <p>Only the most recent 100 records per category are shown.</p>}
+          {traceMore("transfers")}
         </div>}
       </section>
       <section className="space-y-3">

@@ -80,3 +80,38 @@ Database snapshots do not include uploaded files. The separate
 [file backup service](file-backups.md) covers document/chat and other shared
 runtime files. PostgreSQL restores require a maintenance/recovery plan; application
 rollback does not automatically restore a previous database state.
+
+## Scheduled recovery audit
+
+Production deployment installs and enables `indnet-recovery-audit.timer`
+alongside the database and file backup timers. It runs daily at 22:00 UTC
+with up to five minutes of random delay. The read-only audit checks the newest
+completed local snapshots for age and integrity. It verifies the database
+archive checksum, manifest and table-of-contents count, and uses the file
+backup verifier to check the archive and individual file checksums. When
+replica mounts are configured, it checks that they are mounted on separate
+filesystems and contain the same latest snapshots. A missing, stale, corrupt
+or mismatched snapshot makes the service fail.
+
+The service reads `database-backup.env`, `file-backup.env` and
+`/etc/indnetglobal/recovery-audit.env` from `/etc/indnetglobal`. Set
+`RECOVERY_MAX_AGE_HOURS` to override the default of 36 hours. Set
+`RECOVERY_REQUIRE_REPLICAS=true` to fail when either replica mount is
+unconfigured. Configure `DB_NAME`, `BACKUP_DIR`, `FILE_BACKUP_DIR` and the
+replica mount variables in the corresponding backup environment files so
+the audit and backup jobs use the same locations. Keep these files restricted
+to administrators.
+
+```bash
+sudo systemctl start indnet-recovery-audit.service
+sudo systemctl status indnet-recovery-audit.service
+sudo journalctl -u indnet-recovery-audit.service -n 30
+sudo systemctl list-timers 'indnet-*'
+```
+
+The journal contains a JSON result and the service exits nonzero on failure.
+Configure the host monitoring system to alert on failed units or missed timer
+runs. The audit reads and hashes full archives, so allow for disk and replica
+I/O. It cannot prove that PostgreSQL can restore the data. Continue running
+the isolated restore drill and periodically rehearse coordinated file and
+database recovery.

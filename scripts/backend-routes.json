@@ -581,6 +581,41 @@
   "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.FINANCE_VIEWER"
  },
  {
+  "file": "backend\\src\\analytics\\report-schedule.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/analytics/report-schedules",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+ },
+ {
+  "file": "backend\\src\\analytics\\report-schedule.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/analytics/report-schedules",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+ },
+ {
+  "file": "backend\\src\\analytics\\report-schedule.controller.ts",
+  "method": "PATCH",
+  "path": "/api/v1/private/analytics/report-schedules/:id",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+ },
+ {
+  "file": "backend\\src\\analytics\\report-schedule.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/analytics/report-schedules/:id/archive",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+ },
+ {
+  "file": "backend\\src\\analytics\\report-schedule.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/analytics/report-schedules/:id/history",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+ },
+ {
   "file": "backend\\src\\app.controller.ts",
   "method": "GET",
   "path": "/",
@@ -3111,6 +3146,13 @@
   "file": "backend\\src\\inventory\\inventory.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/inventory/items/:itemId/lots/:lotId/trace",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+ },
+ {
+  "file": "backend\\src\\inventory\\inventory.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/inventory/items/:itemId/lots/:lotId/trace/:section",
   "pub": false,
   "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },

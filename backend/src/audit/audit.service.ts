@@ -4,6 +4,7 @@ import { Repository, Between, MoreThan, EntityManager } from 'typeorm';
 import * as crypto from 'crypto';
 import { AuditLog } from './entities/audit-log.entity';
 import { AuditIntegrityCheckpoint } from './entities/audit-integrity-checkpoint.entity';
+import { auditCheckpointEvidence, authenticateAuditCheckpoint, signAuditCheckpoint } from './audit-checkpoint-signature';
 
 export interface AuditLogQuery {
   organizationId: string;
@@ -313,23 +314,32 @@ export class AuditService {
       if (manager.connection.options.type === 'postgres')
         await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['audit-checkpoint:' + organizationId]);
       const checkpoints = manager.getRepository(AuditIntegrityCheckpoint);
-      const latest = await checkpoints.findOne({ where: { organization_id: organizationId },
-        order: { created_at: 'DESC', id: 'DESC' } });
+      const latest = await checkpoints.createQueryBuilder('checkpoint').addSelect('checkpoint.signature_mac')
+        .where('checkpoint.organization_id = :org', { org: organizationId })
+        .orderBy('checkpoint.created_at', 'DESC').addOrderBy('checkpoint.id', 'DESC').getOne();
       if (latest) {
         const current = await this.checkCheckpoint(manager, organizationId, latest);
-        const verified = current.total === Number(latest.total_logs) && current.checksum === latest.checksum;
+        const verified = current.total === Number(latest.total_logs) && current.checksum === latest.checksum &&
+          (current.authentication_status === 'unsigned' || current.authentication_status === 'valid');
         if (!createNew) return { verified, baseline_created: false, checksum_version: latest.checksum_version,
-          full_field_coverage: latest.checksum_version === 2, total_logs: current.total, checksum: current.checksum,
+          full_field_coverage: latest.checksum_version >= 2, authentication_status: current.authentication_status,
+          total_logs: current.total, checksum: current.checksum,
           checkpoint_at: latest.range_end, checkpoint_checksum: latest.checksum, verified_at: new Date() };
         if (!verified) throw new ConflictException('Existing audit checkpoint failed verification');
       }
-      if (!createNew) return { verified: false, baseline_created: false, checksum_version: null, full_field_coverage: false, total_logs: 0, checksum: null, verified_at: new Date() };
+      if (!createNew) return { verified: false, baseline_created: false, checksum_version: null, full_field_coverage: false,
+        authentication_status: null, total_logs: 0, checksum: null, verified_at: new Date() };
       const rangeStart = startDate || null; const rangeEnd = endDate || now;
       const digest = await this.digestRange(manager, organizationId, rangeStart, rangeEnd);
-      await checkpoints.save(checkpoints.create({ organization_id: organizationId, range_start: rangeStart,
-        range_end: rangeEnd, total_logs: digest.total, checksum: digest.checksum, checksum_version: 2,
-        created_by: actorId || null, created_at: new Date() }));
-      return { verified: true, baseline_created: true, checksum_version: 2, full_field_coverage: true,
+      const checkpoint = checkpoints.create({ id: crypto.randomUUID(), organization_id: organizationId, range_start: rangeStart,
+        range_end: rangeEnd, total_logs: digest.total, checksum: digest.checksum, checksum_version: 3,
+        created_by: actorId || null, created_at: new Date() });
+      const signature = signAuditCheckpoint(checkpoint);
+      if (signature) Object.assign(checkpoint, signature);
+      else checkpoint.checksum_version = 2;
+      await checkpoints.save(checkpoint);
+      return { verified: true, baseline_created: true, checkpoint_id: checkpoint.id, checksum_version: checkpoint.checksum_version, full_field_coverage: true,
+        authentication_status: signature ? 'valid' : 'unsigned',
         total_logs: digest.total, checksum: digest.checksum, checkpoint_at: rangeEnd, verified_at: new Date() };
     });
   }
@@ -346,27 +356,31 @@ export class AuditService {
   async verifyCheckpoint(organizationId: string, id: string) {
     if (!organizationId) throw new BadRequestException('Workspace required');
     return this.checkpointRepository.manager.transaction(async manager => {
-      const checkpoint = await manager.getRepository(AuditIntegrityCheckpoint).findOne({
-        where: { id, organization_id: organizationId },
-      });
+      const checkpoint = await manager.getRepository(AuditIntegrityCheckpoint).createQueryBuilder('checkpoint')
+        .addSelect('checkpoint.signature_mac').where('checkpoint.id = :id AND checkpoint.organization_id = :org',
+          { id, org: organizationId }).getOne();
       if (!checkpoint) throw new NotFoundException('Audit checkpoint not found');
       const current = await this.checkCheckpoint(manager, organizationId, checkpoint);
       return {
-        id: checkpoint.id, verified: current.total === Number(checkpoint.total_logs) && current.checksum === checkpoint.checksum,
+        id: checkpoint.id, verified: current.total === Number(checkpoint.total_logs) && current.checksum === checkpoint.checksum &&
+          (current.authentication_status === 'unsigned' || current.authentication_status === 'valid'),
         baseline_created: false, checksum_version: checkpoint.checksum_version,
-        full_field_coverage: checkpoint.checksum_version === 2, total_logs: current.total,
+        full_field_coverage: checkpoint.checksum_version >= 2, authentication_status: current.authentication_status, total_logs: current.total,
         checksum: current.checksum, checkpoint_checksum: checkpoint.checksum,
         range_start: checkpoint.range_start, checkpoint_at: checkpoint.range_end, verified_at: new Date(),
+        evidence: auditCheckpointEvidence(checkpoint),
       };
     });
   }
 
   private async checkCheckpoint(manager: EntityManager, organizationId: string, checkpoint: AuditIntegrityCheckpoint) {
-    if (checkpoint.checksum_version === 2)
-      return this.digestRange(manager, organizationId, checkpoint.range_start, checkpoint.range_end);
+    if (checkpoint.checksum_version === 2 || checkpoint.checksum_version === 3)
+      return { ...await this.digestRange(manager, organizationId, checkpoint.range_start, checkpoint.range_end),
+        authentication_status: authenticateAuditCheckpoint(checkpoint) };
     if (checkpoint.checksum_version !== 1) throw new ConflictException('Unknown audit checksum version');
     const logs = await this.loadAuditRange(organizationId, checkpoint.range_start, checkpoint.range_end);
-    return { checksum: this.auditChecksum(logs), total: logs.length };
+    return { checksum: this.auditChecksum(logs), total: logs.length,
+      authentication_status: authenticateAuditCheckpoint(checkpoint) };
   }
 
   private async digestRange(manager: EntityManager, organizationId: string, start: Date | null, end: Date) {

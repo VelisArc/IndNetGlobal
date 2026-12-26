@@ -13,10 +13,33 @@ previous one. Optional start_date and end_date select its range. A checkpoint co
 only its recorded range. Existing version 1 checkpoints retain their original limited
 field coverage and 100,000-row limit. The verification response identifies this limitation.
 An authorized administrator can create a version 2 checkpoint after legacy verification.
-Checksums are stored in the same database and do not protect against an attacker able
-to rewrite both logs and checkpoints. Export evidence to separately controlled storage.
+New checkpoints can use HMAC-SHA256 authentication with keys held outside the
+database. Configure `AUDIT_CHECKPOINT_KEYS` as a JSON object mapping key IDs
+to independent secret strings of at least 32 bytes, and
+`AUDIT_CHECKPOINT_ACTIVE_KEY` to the ID used for new checkpoints. Store these
+values in the deployment secret store. Do not reuse JWT signing secrets.
+Without either setting, new checkpoints remain unsigned version 2. Partial or
+invalid signing configuration prevents new checkpoints from being created.
+
+Version 3 authenticates the checkpoint identity, workspace, range, count,
+checksum and creator/time. Verification reports whether authentication is valid,
+invalid or unavailable. Versions 1 and 2 remain unsigned and cannot establish
+authenticity. To rotate keys, add the new key, switch the active ID and retain
+old keys for as long as their checkpoints must be verified. A missing key makes
+verification fail for that checkpoint.
+
+Database administrators can still delete checkpoints or replace the entire
+history, including removing signature fields and presenting an unsigned legacy
+record. Verify a checkpoint in the evidence history and download its JSON to
+separately controlled, append-only storage to detect deletion or rollback.
+The verify endpoint returns the same evidence, including the exact UTF-8
+`signed_payload`, key ID and hex HMAC for independent verification by a
+keyholder. HMAC keys must remain outside the database and access to them must
+be controlled independently.
 
 Apply AuditChecksumVersion20261226210000 before deployment.
+Apply AuditCheckpointAuthentication20261230210000 before enabling signing.
+Its rollback refuses to remove signed checkpoint evidence.
 
 GET /api/v1/private/audit/checkpoints lists the workspace checkpoint history.
 GET /api/v1/private/audit/checkpoints/:id/verify recomputes the selected checkpoint,

@@ -11,6 +11,9 @@ the primary deploy command use the same policy. Invalid port/pool/timeout values
 and insecure explicit CORS origins fail without displaying their values.
 `DB_SSL=true` verifies server certificates. Provision the appropriate trusted CA
 for private database infrastructure rather than disabling verification.
+Explicit non-TLS PostgreSQL modes are accepted only for loopback hosts used by
+the primary deployment. Remote hosts require TLS when an sslmode is specified.
+URL query parameters cannot override the host.
 
 `SHUTDOWN_DRAIN_MS` controls the shutdown discovery window (production default
 1500 ms, maximum 10000 ms). Readiness and new API requests return 503 during
@@ -31,6 +34,12 @@ Internal authentication diagnostics are disabled unless
 remain exempt.
 
 ## Deployment and recovery
+
+The CI workflow holds one concurrency lock per ref through backend deployment,
+frontend deployment and live verification. Main releases finish without being
+cancelled by later pushes. Pending main runs may be replaced by newer runs.
+Pull request runs can be cancelled when superseded. This prevents separate
+backend and frontend releases from interleaving.
 
 Pushing to `main` triggers `.github/workflows/ci.yml`:
 

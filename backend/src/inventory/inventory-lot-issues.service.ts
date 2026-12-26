@@ -15,6 +15,8 @@ import { InventoryTransferLot } from './entities/transfer-lot.entity';
 
 type IssueInput = { client_request_id: string; lot_id: string; reservation_id?: string; quantity: number; reference: string; reason: string };
 const DISPOSAL_CATEGORIES = ['expired', 'damaged', 'contaminated', 'recalled', 'other'];
+const TRACE_SECTIONS = ['receipts', 'allocations', 'returns', 'issues', 'transfers'] as const;
+type TraceSection = typeof TRACE_SECTIONS[number];
 
 @Injectable()
 export class InventoryLotIssuesService {
@@ -109,22 +111,36 @@ export class InventoryLotIssuesService {
     return { items, total, page };
   }
 
-  async trace(org: string, itemId: string, lotId: string) {
+  async tracePage(org: string, itemId: string, lotId: string, section: string, page = 1, limit = 100) {
+    if (!TRACE_SECTIONS.includes(section as TraceSection)) throw new BadRequestException('Invalid trace section');
+    const selected = section as TraceSection;
+    page = Math.min(100000, Math.max(1, Math.trunc(page) || 1));
+    limit = Math.min(100, Math.max(1, Math.trunc(limit) || 100));
+    const trace = await this.trace(org, itemId, lotId, selected, page, limit);
+    const counts = { receipts: trace.receipt_count, allocations: trace.allocation_count,
+      returns: trace.return_count, issues: trace.issue_count, transfers: trace.transfer_count };
+    return { items: trace[selected], total: counts[selected], page, limit };
+  }
+
+  async trace(org: string, itemId: string, lotId: string, section?: TraceSection, page = 1, limit = 100) {
     await this.item(this.db.manager, org, itemId, false);
     const lot = await this.db.getRepository(InventoryLot).findOneBy({ id: lotId, item_id: itemId });
     if (!lot) throw new NotFoundException('Inventory lot not found');
+    const select = <T>(key: TraceSection, query: () => Promise<[T[], number]>): Promise<[T[], number]> =>
+      !section || section === key ? query() : Promise.resolve([[], 0]);
+    const paging = { take: limit, skip: (page - 1) * limit };
     const [direct, allocations, returns, issues, transfers] = await Promise.all([
-      this.db.getRepository(InboundReceipt).findAndCount({ where: { organization_id: org, lot_id: lotId },
-        order: { created_at: 'DESC' }, take: 100 }),
-      this.db.getRepository(ReceiptLotAllocation).findAndCount({ where: { organization_id: org, lot_id: lotId },
-        order: { created_at: 'DESC' }, take: 100 }),
-      this.db.getRepository(InboundReturn).findAndCount({ where: { organization_id: org, lot_id: lotId },
-        order: { created_at: 'DESC' }, take: 100 }),
-      this.db.getRepository(InventoryLotIssue).findAndCount({ where: { item_id: itemId, lot_id: lotId },
-        order: { created_at: 'DESC' }, take: 100 }),
-      this.db.getRepository(InventoryTransferLot).createQueryBuilder('t')
+      select('receipts', () => this.db.getRepository(InboundReceipt).findAndCount({ where: { organization_id: org, lot_id: lotId },
+        order: { created_at: 'DESC', id: 'DESC' }, ...paging })),
+      select('allocations', () => this.db.getRepository(ReceiptLotAllocation).findAndCount({ where: { organization_id: org, lot_id: lotId },
+        order: { created_at: 'DESC', id: 'DESC' }, ...paging })),
+      select('returns', () => this.db.getRepository(InboundReturn).findAndCount({ where: { organization_id: org, lot_id: lotId },
+        order: { created_at: 'DESC', id: 'DESC' }, ...paging })),
+      select('issues', () => this.db.getRepository(InventoryLotIssue).findAndCount({ where: { item_id: itemId, lot_id: lotId },
+        order: { created_at: 'DESC', id: 'DESC' }, ...paging })),
+      select('transfers', () => this.db.getRepository(InventoryTransferLot).createQueryBuilder('t')
         .where('t.source_lot_id = :lot OR t.destination_lot_id = :lot', { lot: lotId })
-        .orderBy('t.created_at', 'DESC').take(100).getManyAndCount(),
+        .orderBy('t.created_at', 'DESC').addOrderBy('t.movement_id', 'DESC').take(limit).skip(paging.skip).getManyAndCount()),
     ]);
     const transferMovements = transfers[0].length ? await this.db.getRepository(InventoryMovement)
       .findBy({ id: In(transfers[0].map(t => t.movement_id)) }) : [];

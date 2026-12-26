@@ -16,8 +16,8 @@ export class AuditIntegrityCheckpoint {
   @Column()
   organization_id: string;
 
-  @Column({ nullable: true })
-  range_start: Date;
+  @Column({ type: Date, nullable: true })
+  range_start: Date | null;
 
   @Column()
   range_end: Date;
@@ -31,6 +31,12 @@ export class AuditIntegrityCheckpoint {
   // Existing checkpoints use the original, limited checksum format.
   @Column({ default: 1 })
   checksum_version: number;
+
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  signature_key_id: string | null;
+
+  @Column({ type: 'varchar', length: 64, nullable: true, select: false })
+  signature_mac: string | null;
 
   @Column({ nullable: true })
   created_by: string;

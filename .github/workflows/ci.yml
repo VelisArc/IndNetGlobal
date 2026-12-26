@@ -10,14 +10,15 @@ on:
     branches: [main]
   workflow_dispatch:
 
+concurrency:
+  group: indnet-ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   backend:
     name: Backend test, build, and deploy
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    concurrency:
-      group: ci-deploy-backend-${{ github.ref }}
-      cancel-in-progress: false
     services:
       postgres:
         image: postgres:18
@@ -46,6 +47,7 @@ jobs:
       - name: Audit workspace and admin routes
         working-directory: .
         run: |
+          node --test scripts/test-release-concurrency.cjs
           node scripts/audit-routes.mjs --check
           node scripts/audit-panel-links.cjs
           node scripts/audit-panel-routes.cjs
@@ -82,6 +84,7 @@ jobs:
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/approval-policy.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/owner-action-center.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/operations-schedules.integration.cjs
+          INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/report-schedules.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/chat-message-requests.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/workspace-storage.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/inbound-returns.integration.cjs
@@ -113,6 +116,7 @@ jobs:
       - run: bash scripts/test-deploy-primary.sh scripts/deploy-primary.sh
         working-directory: .
       - run: python3 scripts/test-file-backups.py
+      - run: python3 scripts/test-recovery-audit.py
         working-directory: .
       - name: Deploy backend (zero-downtime blue/green on OCI VM)
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -130,8 +134,9 @@ jobs:
           if [ -d backend/templates ]; then cp -r backend/templates .release-pkg/templates; fi
           cp backend/package.json backend/package-lock.json .release-pkg/
           cp scripts/check-production-config.cjs scripts/backup-db.sh .release-pkg/scripts/
-          cp scripts/backup-files.py scripts/run-file-backup.sh .release-pkg/scripts/
-          cp scripts/systemd/indnet-files-backup.{service,timer} .release-pkg/scripts/
+          cp scripts/backup-files.py scripts/run-file-backup.sh scripts/audit-recovery.py scripts/restore-drill.sh .release-pkg/scripts/
+          mkdir -p .release-pkg/scripts/systemd
+          cp scripts/systemd/indnet-{backup,files-backup,recovery-audit}.{service,timer} .release-pkg/scripts/systemd/
           ITEMS=(dist package.json package-lock.json scripts)
           if [ -d .release-pkg/templates ]; then ITEMS+=(templates); fi
           tar -czf backend-release.tgz -C .release-pkg "${ITEMS[@]}"
@@ -197,9 +202,6 @@ jobs:
     if: always() && (github.event_name == 'pull_request' || needs.backend.result == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    concurrency:
-      group: ci-deploy-frontend-${{ github.ref }}
-      cancel-in-progress: false
     defaults:
       run:
         working-directory: frontend

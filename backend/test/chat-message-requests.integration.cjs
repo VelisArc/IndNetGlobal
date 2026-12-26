@@ -37,8 +37,11 @@ const { Inquiry } = require('../dist/subscription/entities/subscription.entity')
         await new ChatDirectPairs20261227220000().up(runner);
       } finally { await runner.release(); }
       const pair = [sender.id, recipient.id].sort().join(':');
-      assert.equal((await repo(Conversation).findOneByOrFail({ id: legacy.id })).direct_pair_key, pair);
-      assert.equal((await repo(Conversation).findOneByOrFail({ id: duplicate.id })).direct_pair_key, null);
+      const readPair = id => repo(Conversation).findOneOrFail({
+        where: { id }, select: { id: true, direct_pair_key: true },
+      });
+      assert.equal((await readPair(legacy.id)).direct_pair_key, pair);
+      assert.equal((await readPair(duplicate.id)).direct_pair_key, null);
     }
     const conversation = await repo(Conversation).save({ type: 'group', organization_id: org.id, created_by: sender.id });
     await repo(ConversationParticipant).save([

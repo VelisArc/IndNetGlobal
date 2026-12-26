@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily IndNetGlobal recovery snapshot audit
+
+[Timer]
+OnCalendar=*-*-* 22:00:00 UTC
+Persistent=true
+RandomizedDelaySec=300
+Unit=indnet-recovery-audit.service
+
+[Install]
+WantedBy=timers.target

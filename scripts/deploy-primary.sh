@@ -6,6 +6,7 @@
 # the clean active version remains on disk.
 set -euo pipefail
 umask 077
+SYSTEMD_DIR="${SYSTEMD_DIR:-/etc/systemd/system}"
 
 OPT_DIR="${OPT_DIR:-/opt/indnetglobal}"
 RELEASES_DIR="${RELEASES_DIR:-$OPT_DIR/releases}"
@@ -195,6 +196,7 @@ rm -rf -- "$stage/.npm-cache"
 # Require release gates even when an artifact is missing its scripts.
 [ -f "$stage/scripts/check-production-config.cjs" ] || fail 'production configuration validator missing'
 [ -f "$stage/scripts/backup-db.sh" ] || fail 'database backup script missing'
+[ -f "$stage/scripts/audit-recovery.py" ] || fail 'recovery audit script missing'
 node "$stage/scripts/check-production-config.cjs" "$SHARED_DIR/.env"
 
 # A verified snapshot is required before the new slot can start.
@@ -205,18 +207,19 @@ sudo -n install -m 755 "$stage/scripts/backup-db.sh" "$SCRIPTS_DIR/backup-db.sh"
 sudo -n -u postgres env DB_NAME="$backup_database" BACKUP_DIR="$DB_BACKUP_DIR" \
   bash "$SCRIPTS_DIR/backup-db.sh"
 
-# Install the file backup tooling alongside the database backup tooling.
-# The timer is enabled only after the new application slot is healthy.
-if [ -f "$stage/scripts/backup-files.py" ]; then
-  sudo -n install -d -m 755 "$SCRIPTS_DIR"
-  for file in backup-files.py run-file-backup.sh; do
-    sudo -n install -m 755 "$stage/scripts/$file" "$SCRIPTS_DIR/$file"
-  done
-  for unit in indnet-files-backup.service indnet-files-backup.timer; do
-    sudo -n install -m 644 "$stage/scripts/$unit" "/etc/systemd/system/$unit"
-  done
-  sudo -n systemctl daemon-reload
-fi
+# Install recovery tooling and units before removing the release scripts.
+# Enable timers only after the new application slot is healthy.
+for file in backup-files.py run-file-backup.sh audit-recovery.py restore-drill.sh; do
+  [ -f "$stage/scripts/$file" ] || fail "recovery tool missing: $file"
+  sudo -n install -m 755 "$stage/scripts/$file" "$SCRIPTS_DIR/$file"
+done
+for unit in indnet-backup.service indnet-backup.timer \
+  indnet-files-backup.service indnet-files-backup.timer \
+  indnet-recovery-audit.service indnet-recovery-audit.timer; do
+  [ -f "$stage/scripts/systemd/$unit" ] || fail "recovery unit missing: $unit"
+  sudo -n install -m 644 "$stage/scripts/systemd/$unit" "$SYSTEMD_DIR/$unit"
+done
+sudo -n systemctl daemon-reload
 
 # Remove scripts dir from runtime release dir (not needed at runtime).
 rm -rf -- "$stage/scripts"
@@ -300,10 +303,9 @@ sudo -n systemctl enable "indnet-backend@$next_slot" >/dev/null 2>&1 || true
 # Mark healthy so trap won't roll back the live slot.
 healthy=1
 
-if [ -f /etc/systemd/system/indnet-files-backup.timer ]; then
-  sudo -n systemctl enable --now indnet-files-backup.timer ||
-    log 'file backup timer could not be enabled; check systemd'
-fi
+for timer in indnet-backup.timer indnet-files-backup.timer indnet-recovery-audit.timer; do
+  sudo -n systemctl enable --now "$timer" || fail "$timer could not be enabled; new slot is live, check systemd"
+done
 
 # Drain in-flight HTTP/WS connections on the previous instance before stopping it.
 if [ "$drain_seconds" -gt 0 ]; then

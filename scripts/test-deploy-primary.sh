@@ -71,6 +71,14 @@ if (process.env.SCENARIO === 'config_fail') process.exit(1);
 console.log(process.argv.includes('--local-backup-target') ? 'indnet_test' : 'configuration valid');
 JS
 printf '#!/usr/bin/env bash\nexit 0\n' > "$scratch/artifact/scripts/backup-db.sh"
+for file in backup-files.py run-file-backup.sh audit-recovery.py restore-drill.sh; do
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$scratch/artifact/scripts/$file"
+done
+mkdir -p "$scratch/artifact/scripts/systemd"
+for unit in indnet-backup.service indnet-backup.timer indnet-files-backup.service \
+  indnet-files-backup.timer indnet-recovery-audit.service indnet-recovery-audit.timer; do
+  printf '[Unit]\nDescription=Test fixture\n' > "$scratch/artifact/scripts/systemd/$unit"
+done
 tar -czf "$scratch/release.tgz" -C "$scratch/artifact" dist package.json package-lock.json scripts
 sha="$(sha256sum "$scratch/release.tgz" | cut -d' ' -f1)"
 tar -czf "$scratch/no-backup.tgz" -C "$scratch/artifact" dist package.json package-lock.json scripts/check-production-config.cjs
@@ -86,6 +94,8 @@ for SCENARIO in ${DEPLOY_TEST_SCENARIOS:-legacy_migration blue_to_green green_to
   export CURRENT_LINK="$OPT_DIR/current"
   export UPSTREAM_CONF="$scratch/$SCENARIO/indnet-upstream.conf"
   export SCRIPTS_DIR="$OPT_DIR/scripts"
+  export SYSTEMD_DIR="$OPT_DIR/systemd"
+  mkdir -p "$SYSTEMD_DIR"
   export LOCK_FILE="$scratch/$SCENARIO/deploy.lock"
   export DEPLOY_LOG="$scratch/$SCENARIO/log"
   export PROBE_COMMIT="$commit"

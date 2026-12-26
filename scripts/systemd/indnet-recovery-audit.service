@@ -1,0 +1,18 @@
+[Unit]
+Description=IndNetGlobal recovery snapshot integrity audit
+After=local-fs.target
+
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+EnvironmentFile=-/etc/indnetglobal/database-backup.env
+EnvironmentFile=-/etc/indnetglobal/file-backup.env
+EnvironmentFile=-/etc/indnetglobal/recovery-audit.env
+ExecStart=/usr/bin/python3 /opt/indnetglobal/scripts/audit-recovery.py
+Nice=10
+IOSchedulingClass=idle

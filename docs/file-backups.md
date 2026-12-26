@@ -30,8 +30,9 @@ administrators.
 Provision an encrypted, separately hosted filesystem and mount it before
 setting `FILE_BACKUP_REPLICA_MOUNT` to its mount point. Replication verifies
 the copied snapshot and refuses the local filesystem or an unmounted path.
-The mount must be protected from other users. Remote retention and database
-replication remain the storage operator's responsibility. Without this
+The mount must be protected from other users. Remote retention remains the
+storage operator's responsibility. Database replication is configured separately
+as described in [database backups](BACKUP.md). Without this
 configuration, backups remain on the VM.
 
 ```bash

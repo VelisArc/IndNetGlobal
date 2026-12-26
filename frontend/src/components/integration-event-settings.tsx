@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { apiGet, apiPatch, apiPost, apiErrorMessage } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 
-type Subscription = { id: string; api_key_id: string; topic: string; enabled: boolean; pending: number; oldest_pending: string | null };
+type Subscription = { id: string; api_key_id: string; topic: string; enabled: boolean; pending: number; dead_lettered: number; oldest_pending: string | null };
 type Configuration = {
   subscriptions: Subscription[];
   topics: Array<{ topic: string; scope: string }>;
@@ -42,6 +42,16 @@ export function IntegrationEventSettings() {
     } catch (error) { toast.error(apiErrorMessage(error, 'Could not change subscription')); }
     finally { setBusy(false); }
   };
+  const requeue = async (sub: Subscription) => {
+    if (!window.confirm('Requeue up to 1,000 failed deliveries? Consumers may receive an event again.')) return;
+    setBusy(true);
+    try {
+      const result = await apiPost<{ requeued: number }>('/private/integrations/subscriptions/' + sub.id + '/requeue', {});
+      toast.success(`Requeued ${result.requeued} deliveries`);
+      await load();
+    } catch (error) { toast.error(apiErrorMessage(error, 'Could not requeue deliveries')); }
+    finally { setBusy(false); }
+  };
   const eligibleTopics = config?.topics.filter(t => config.keys.find(k => k.id === key)?.scopes.includes(t.scope)) || [];
   return <section className="space-y-3 border border-slate-200 bg-white p-5">
     <h2 className="text-lg font-semibold">Business event subscriptions</h2>
@@ -67,7 +77,9 @@ export function IntegrationEventSettings() {
       <div className="divide-y">
         {config.subscriptions.map(sub => <div key={sub.id} className="flex items-center justify-between gap-3 py-2 text-sm">
           <span>{config.keys.find(k => k.id === sub.api_key_id)?.name || sub.api_key_id} · {sub.topic} · {sub.enabled ? 'Active' : 'Paused'} · {sub.pending} pending
+            {sub.dead_lettered > 0 && ` · ${sub.dead_lettered} failed`}
             {sub.oldest_pending && ` · Oldest ${new Date(sub.oldest_pending).toLocaleString()}`}</span>
+          {sub.dead_lettered > 0 && <Button variant="outline" size="sm" disabled={busy} onClick={() => void requeue(sub)}>Requeue</Button>}
           <Button variant="outline" size="sm" disabled={busy} onClick={() => void toggle(sub)}>{sub.enabled ? 'Pause' : 'Resume'}</Button>
         </div>)}
       </div>

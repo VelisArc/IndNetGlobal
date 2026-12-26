@@ -36,6 +36,12 @@ export class IntegrationDeliveryController {
     return this.service.setEnabled(req.user.organization_id, req.user.id, id, body?.enabled);
   }
 
+  @Post('subscriptions/:id/requeue')
+  requeue(@Req() req: any, @Param('id') id: string) {
+    this.session(req);
+    return this.service.requeue(req.user.organization_id, req.user.id, id);
+  }
+
   @Post('events/claim')
   claim(@Req() req: any, @Body() body: any) {
     return this.service.claim(req.user.organization_id, this.key(req), parseBoundedInt(body?.limit, 50, 1, 100));

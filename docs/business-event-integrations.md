@@ -26,16 +26,22 @@ Send the workspace key in the `x-api-key` header over HTTPS.
    delivery `id`, topic, action, resource identifiers, timestamp and attempt.
 3. POST `/api/v1/private/integrations/events/settle` with the lease token,
    an array of delivery IDs and `"outcome":"acknowledge"`. Use
-   `"outcome":"retry"` to release the lease immediately. Acknowledgment
+   `"outcome":"retry"` to release the lease with exponential backoff, starting
+   at five seconds and capped at one hour. Acknowledgment
    retries with the same token are idempotent. Expired leases must be claimed
-   again. Leases last 60 seconds and delivery is at least once.
+   again. Leases last 60 seconds and delivery is at least once. After ten
+   attempts, a retry or expired lease moves the delivery to the failed queue.
 
 Pausing stops capture of new events for that subscription. Existing pending
 deliveries remain available after resume. Revoking, disabling, expiring or
 removing a required scope from a key prevents further claims. The settings
-view reports pending counts and oldest pending timestamps. Acknowledged
+view reports pending and failed counts and oldest pending timestamps. An
+administrator can requeue up to 1,000 failed deliveries per action after
+correcting the consumer. Requeue resets attempts and can deliver an event
+again. Acknowledged
 deliveries are removed after 90 days by the retention sweep. Unacknowledged
 deliveries are retained until acknowledged.
 
 Apply `IntegrationDeliveries20270101090000` before starting the release.
+Apply `IntegrationDeliveryRecovery20270102100000` for retry and recovery state.
 Rollback refuses to remove populated subscription or delivery history.

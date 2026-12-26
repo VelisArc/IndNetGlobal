@@ -8,6 +8,9 @@ import { IntegrationSubscription } from './entities/integration-subscription.ent
 import { IntegrationDelivery } from './entities/integration-delivery.entity';
 import { INTEGRATION_TOPICS, IntegrationTopic, isIntegrationTopic } from './integration-events.policy';
 
+const MAX_ATTEMPTS = 10;
+const retryDelay = (attempt: number) => Math.min(3600000, 5000 * 2 ** Math.max(0, attempt - 1));
+
 @Injectable()
 export class IntegrationDeliveryService {
   constructor(private readonly db: DataSource, private readonly audit: AuditService) {}
@@ -35,11 +38,13 @@ export class IntegrationDeliveryService {
     const stats = subscriptions.length ? await this.db.getRepository(IntegrationDelivery).createQueryBuilder('d')
       .select('d.subscription_id', 'subscription_id')
       .addSelect('SUM(CASE WHEN d.acknowledged_at IS NULL THEN 1 ELSE 0 END)', 'pending')
+      .addSelect('SUM(CASE WHEN d.dead_lettered_at IS NOT NULL THEN 1 ELSE 0 END)', 'dead_lettered')
       .addSelect('MIN(CASE WHEN d.acknowledged_at IS NULL THEN d.occurred_at ELSE NULL END)', 'oldest_pending')
       .where('d.organization_id = :org AND d.subscription_id IN (:...ids)', { org, ids: subscriptions.map(s => s.id) })
       .groupBy('d.subscription_id').getRawMany() : [];
     const byId = new Map<string, any>(stats.map(s => [s.subscription_id, s] as [string, any]));
     return { subscriptions: subscriptions.map(s => ({ ...s, pending: Number(byId.get(s.id)?.pending || 0),
+      dead_lettered: Number(byId.get(s.id)?.dead_lettered || 0),
       oldest_pending: byId.get(s.id)?.oldest_pending || null })),
       topics: Object.entries(INTEGRATION_TOPICS).map(([topic, p]) => ({ topic, scope: p.scope })),
       keys: keys.filter(k => k.scopes?.includes('integrations:write') && (!k.expires_at || +new Date(k.expires_at) > Date.now()))
@@ -101,13 +106,21 @@ export class IntegrationDeliveryService {
       const rows = await repo.createQueryBuilder('d')
         .where('d.organization_id = :org AND d.api_key_id = :key', { org, key: keyId })
         .andWhere('d.topic IN (:...topics)', { topics })
-        .andWhere('d.acknowledged_at IS NULL AND (d.lease_until IS NULL OR d.lease_until <= :now)', { now })
+        .andWhere('d.acknowledged_at IS NULL AND d.dead_lettered_at IS NULL AND d.available_at <= :now', { now })
+        .andWhere('(d.lease_until IS NULL OR d.lease_until <= :now)', { now })
         .orderBy('d.created_at', 'ASC').addOrderBy('d.id', 'ASC').limit(limit).getMany();
       if (!rows.length) return { lease_token: null, lease_until: null, events: [] };
       const token = randomUUID(), until = new Date(now.getTime() + 60000);
-      for (const row of rows) { row.lease_token = token; row.lease_until = until; row.attempts++; }
+      for (const row of rows) {
+        if (row.attempts >= MAX_ATTEMPTS) {
+          row.dead_lettered_at = now; row.lease_token = null; row.lease_until = null;
+        } else {
+          row.lease_token = token; row.lease_until = until; row.attempts++;
+        }
+      }
       await repo.save(rows);
-      return { lease_token: token, lease_until: until, events: rows.map(row => ({
+      const leased = rows.filter(row => !row.dead_lettered_at);
+      return { lease_token: leased.length ? token : null, lease_until: leased.length ? until : null, events: leased.map(row => ({
         id: row.id, event_id: row.audit_event_id, topic: row.topic, action: row.action,
         resource_type: row.resource_type, resource_id: row.resource_id, occurred_at: row.occurred_at, attempt: row.attempts,
       })) };
@@ -132,10 +145,35 @@ export class IntegrationDeliveryService {
       for (const row of rows) {
         if (row.acknowledged_at) continue;
         if (outcome === 'acknowledge') row.acknowledged_at = now;
-        else { row.lease_token = null; row.lease_until = null; }
+        else {
+          row.lease_token = null; row.lease_until = null;
+          if (row.attempts >= MAX_ATTEMPTS) row.dead_lettered_at = now;
+          else row.available_at = new Date(now.getTime() + retryDelay(row.attempts));
+        }
       }
       await repo.save(rows);
       return { settled: rows.length };
+    });
+  }
+
+  async requeue(org: string, actor: string, id: string) {
+    requireUuid(id, 'subscription_id');
+    if (!org || !actor) throw new ForbiddenException('Workspace administrator required');
+    return this.db.transaction(async manager => {
+      const subscription = await manager.getRepository(IntegrationSubscription).findOneBy({ id, organization_id: org });
+      if (!subscription) throw new NotFoundException('Subscription not found');
+      await this.lock(manager, org, subscription.api_key_id);
+      const repo = manager.getRepository(IntegrationDelivery);
+      const rows = await repo.createQueryBuilder('d').where('d.organization_id = :org AND d.subscription_id = :id', { org, id })
+        .andWhere('d.dead_lettered_at IS NOT NULL AND d.acknowledged_at IS NULL')
+        .orderBy('d.created_at', 'ASC').addOrderBy('d.id', 'ASC').limit(1000).getMany();
+      if (!rows.length) return { requeued: 0 };
+      await repo.update({ id: In(rows.map(row => row.id)) }, {
+        attempts: 0, dead_lettered_at: null, lease_token: null, lease_until: null, available_at: new Date(),
+      });
+      await this.audit.log({ organization_id: org, actor_user_id: actor, action: 'integration.deliveries_requeued',
+        resource_type: 'integration_subscription', resource_id: id, metadata: { count: rows.length } }, manager);
+      return { requeued: rows.length };
     });
   }
 }

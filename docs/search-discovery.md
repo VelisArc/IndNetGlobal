@@ -24,7 +24,10 @@ is bounded to 12 terms.
 The workspace discovery page searches products and suppliers and lets each
 member save, rerun and remove queries. Saved searches belong to both the
 authenticated user and workspace. Repeated saves of the same query and types
-return the existing entry. Lists show the most recent 100 entries.
+return the existing entry. Lists are ordered by creation time and ID.
+Use `page` and `limit` on the list endpoint to access older entries.
+The default and maximum limit is 100. The response includes the total,
+page and limit.
 
 The API uses `GET` and `POST /private/search/saved` and
 `DELETE /private/search/saved/:id`. The additive

@@ -27,6 +27,14 @@ export class SavedSearchService {
     return rows.map(row => this.present(row));
   }
 
+  async listPage(orgId: string, userId: string, page = 1, limit = 100) {
+    page = Math.min(100000, Math.max(1, Math.trunc(page) || 1));
+    limit = Math.min(100, Math.max(1, Math.trunc(limit) || 100));
+    const [rows, total] = await this.repo.findAndCount({ where: this.owner(orgId, userId),
+      order: { created_at: 'DESC', id: 'DESC' }, take: limit, skip: (page - 1) * limit });
+    return { searches: rows.map(row => this.present(row)), total, page, limit };
+  }
+
   async get(orgId: string, userId: string, id: string) {
     const row = await this.repo.findOneBy({ ...this.owner(orgId, userId), id });
     if (!row) throw new NotFoundException('Saved search not found');

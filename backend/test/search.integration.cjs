@@ -57,6 +57,13 @@ const { NotificationService } = require('../dist/notifications/services/notifica
     assert.equal(first.id, retry.id);
     assert.equal((await saved.list(tenantA, user)).length, 1);
     assert.equal((await saved.list(tenantB, user)).length, 0);
+    const second = await saved.save(tenantA, user, { name: 'Steel products', query: 'steel', types: ['product'] });
+    const pageOne = await saved.listPage(tenantA, user, 1, 1);
+    const pageTwo = await saved.listPage(tenantA, user, 2, 1);
+    assert.equal(pageOne.total, 2);
+    assert.notEqual(pageOne.searches[0].id, pageTwo.searches[0].id);
+    assert.equal((await saved.listPage(tenantB, user, 1, 1)).total, 0);
+    await saved.remove(tenantA, user, second.id);
     await assert.rejects(() => saved.remove(tenantB, user, first.id));
     await assert.rejects(() => saved.save(tenantA, user, { name: 'Invalid', query: 'steel', types: ['invalid'] }));
     await saved.remove(tenantA, user, first.id);

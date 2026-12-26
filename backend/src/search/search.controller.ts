@@ -28,8 +28,9 @@ export class SearchController {
   constructor(private readonly searchService: GlobalSearchService, private readonly savedSearches: SavedSearchService) {}
 
   @Get('private/search/saved')
-  async listSaved(@Req() req: any) {
-    return { searches: await this.savedSearches.list(req.user.organization_id, req.user.id) };
+  listSaved(@Req() req: any, @Query('page') page?: string, @Query('limit') limit?: string) {
+    return this.savedSearches.listPage(req.user.organization_id, req.user.id,
+      parseBoundedInt(page, 1, 1, 100000), parseBoundedInt(limit, 100, 1, 100));
   }
 
   @Post('private/search/saved')

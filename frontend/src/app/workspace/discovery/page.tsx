@@ -36,6 +36,9 @@ export default function DiscoveryPage() {
   const [types, setTypes] = useState<Kind[]>(kinds);
   const [name, setName] = useState('');
   const [saved, setSaved] = useState<Saved[]>([]);
+  const [savedPage, setSavedPage] = useState(1);
+  const [savedTotal, setSavedTotal] = useState(0);
+  const savedSequence = useRef(0);
   const [results, setResults] = useState<Result[]>([]);
   const [searched, setSearched] = useState(false);
   const [historyRevision, setHistoryRevision] = useState(0);
@@ -59,13 +62,23 @@ export default function DiscoveryPage() {
     return () => { live = false; window.clearTimeout(timer); };
   }, [query, searchFocused]);
 
-  const loadSaved = useCallback(async () => {
-    const response = await api.get<{ searches: Saved[] }>('/private/search/saved');
-    setSaved(response.data.searches);
+  const loadSaved = useCallback(async (page = 1) => {
+    const current = ++savedSequence.current;
+    setSavedLoading(true);
+    try {
+      const fetchPage = (p: number) => api.get<{ searches: Saved[]; total: number }>('/private/search/saved', {
+        params: { page: p, limit: 25 },
+      });
+      let response = await fetchPage(page);
+      const lastPage = Math.max(1, Math.ceil(response.data.total / 25));
+      if (page > lastPage) { page = lastPage; response = await fetchPage(page); }
+      if (current === savedSequence.current) {
+        setSaved(response.data.searches); setSavedTotal(response.data.total); setSavedPage(page);
+      }
+    } finally { if (current === savedSequence.current) setSavedLoading(false); }
   }, []);
   useEffect(() => {
-    void loadSaved().catch(e => setError(apiErrorMessage(e, 'Could not load saved searches')))
-      .finally(() => setSavedLoading(false));
+    void loadSaved().catch(e => setError(apiErrorMessage(e, 'Could not load saved searches')));
   }, [loadSaved]);
 
   const search = useCallback(async (term: string, selected: Kind[]) => {
@@ -96,21 +109,21 @@ export default function DiscoveryPage() {
   }
   async function remove(id: string) {
     setError(''); setMessage('');
-    try { await api.delete('/private/search/saved/' + id); await loadSaved(); setMessage('Saved search removed.'); }
+    try { await api.delete('/private/search/saved/' + id); await loadSaved(savedPage); setMessage('Saved search removed.'); }
     catch (e) { setError(apiErrorMessage(e, 'Could not remove search')); }
   }
   async function toggleAlert(item: Saved) {
     setError(''); setMessage('');
     try {
       await api.patch('/private/search/saved/' + item.id + '/alert', { alert_enabled: !item.alert_enabled });
-      await loadSaved(); setMessage(item.alert_enabled ? 'Alert disabled.' : 'Alert enabled. The first check establishes a baseline.');
+      await loadSaved(savedPage); setMessage(item.alert_enabled ? 'Alert disabled.' : 'Alert enabled. The first check establishes a baseline.');
     } catch (e) { setError(apiErrorMessage(e, 'Could not update alert')); }
   }
 
   async function retryAlert(item: Saved) {
     try {
       await api.post('/private/search/saved/' + item.id + '/retry');
-      await loadSaved();
+      await loadSaved(savedPage);
       setMessage('Alert prioritized for the next worker check.');
     } catch { setMessage('Could not prioritize the alert.'); }
   }
@@ -275,6 +288,13 @@ export default function DiscoveryPage() {
             </div>
           </article>)}
         </div>}
+      {savedTotal > 25 && <nav aria-label="Saved search pages" className="flex items-center gap-3 text-sm">
+        <button className={action + ' border border-slate-200'} disabled={savedLoading || savedPage <= 1}
+          onClick={() => void loadSaved(savedPage - 1).catch(e => setError(apiErrorMessage(e, 'Could not load saved searches')))}>Previous</button>
+        <span>Page {savedPage} of {Math.ceil(savedTotal / 25)}</span>
+        <button className={action + ' border border-slate-200'} disabled={savedLoading || savedPage * 25 >= savedTotal}
+          onClick={() => void loadSaved(savedPage + 1).catch(e => setError(apiErrorMessage(e, 'Could not load saved searches')))}>Next</button>
+      </nav>}
     </section>
     </div>
     {view === 'favorites' && <FavoriteProductsSection />}

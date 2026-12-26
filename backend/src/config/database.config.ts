@@ -1,6 +1,7 @@
 import './load-env';
 import { TypeOrmModuleOptions } from '@nestjs/typeorm';
 import { join } from 'path';
+import { IntegrationEventSubscriber } from '../integrations/integration-event.subscriber';
 
 const getDatabaseConfig = (): TypeOrmModuleOptions => {
   const isProduction = process.env.NODE_ENV === 'production';
@@ -10,6 +11,7 @@ const getDatabaseConfig = (): TypeOrmModuleOptions => {
   if (isProduction && !useSqlite) {
     return {
       type: 'postgres',
+      subscribers: [IntegrationEventSubscriber],
       url: databaseUrl,
       host: databaseUrl ? undefined : process.env.DB_HOST || 'localhost',
       port: parseInt(process.env.DB_PORT || '5432', 10),
@@ -66,6 +68,7 @@ const getDatabaseConfig = (): TypeOrmModuleOptions => {
     join(__dirname, '../../data/indnetglobal_dev.sqlite');
   return {
     type: 'better-sqlite3',
+    subscribers: [IntegrationEventSubscriber],
     database: dbPath,
 
     synchronize: true,

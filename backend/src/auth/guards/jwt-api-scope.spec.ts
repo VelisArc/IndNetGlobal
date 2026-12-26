@@ -16,6 +16,14 @@ describe('workspace API key scope routing', () => {
     expect(scope('assistant/search', 'POST')).toBeNull();
   });
 
+  it('limits integration keys to event consumption and keeps management session-only', () => {
+    expect(scope('integrations/events/claim', 'POST')).toBe('integrations:write');
+    expect(scope('integrations/events/settle', 'POST')).toBe('integrations:write');
+    expect(scope('integrations/subscriptions')).toBeNull();
+    expect(scope('integrations/subscriptions', 'POST')).toBeNull();
+    expect(scope('integrations/events/claim')).toBeNull();
+  });
+
   it('keeps analytics, payment and shipment scopes from being shadowed', () => {
     expect(scope('analytics/suppliers/performance')).toBe('analytics:read');
     expect(scope('analytics/inventory')).toBe('analytics:read');

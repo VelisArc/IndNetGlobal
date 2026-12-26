@@ -1,0 +1,76 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import { toast } from 'sonner';
+import { apiGet, apiPatch, apiPost, apiErrorMessage } from '@/lib/api';
+import { Button } from '@/components/ui/button';
+
+type Subscription = { id: string; api_key_id: string; topic: string; enabled: boolean; pending: number; oldest_pending: string | null };
+type Configuration = {
+  subscriptions: Subscription[];
+  topics: Array<{ topic: string; scope: string }>;
+  keys: Array<{ id: string; name: string; scopes: string[] }>;
+  truncated: boolean;
+};
+
+export function IntegrationEventSettings() {
+  const [config, setConfig] = useState<Configuration | null>(null);
+  const [key, setKey] = useState('');
+  const [topic, setTopic] = useState('');
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    try { setConfig(await apiGet<Configuration>('/private/integrations/subscriptions')); }
+    catch (error) { toast.error(apiErrorMessage(error, 'Could not load event subscriptions')); }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+  const subscribe = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!key || !topic) return;
+    setBusy(true);
+    try {
+      await apiPost('/private/integrations/subscriptions', { api_key_id: key, topic });
+      toast.success('Event subscription saved');
+      await load();
+    } catch (error) { toast.error(apiErrorMessage(error, 'Could not save subscription')); }
+    finally { setBusy(false); }
+  };
+  const toggle = async (sub: Subscription) => {
+    setBusy(true);
+    try {
+      await apiPatch('/private/integrations/subscriptions/' + sub.id, { enabled: !sub.enabled });
+      await load();
+    } catch (error) { toast.error(apiErrorMessage(error, 'Could not change subscription')); }
+    finally { setBusy(false); }
+  };
+  const eligibleTopics = config?.topics.filter(t => config.keys.find(k => k.id === key)?.scopes.includes(t.scope)) || [];
+  return <section className="space-y-3 border border-slate-200 bg-white p-5">
+    <h2 className="text-lg font-semibold">Business event subscriptions</h2>
+    <p className="text-sm text-slate-600">Connect an API key to event topics for ERP and warehouse polling. Paused topics do not capture new events.</p>
+    {!config ? <p className="text-sm">Loading subscriptions…</p> : <>
+      <form className="flex flex-wrap items-end gap-3" onSubmit={subscribe}>
+        <label className="text-sm">Integration key
+          <select className="mt-1 block rounded border p-2" value={key} onChange={e => { setKey(e.target.value); setTopic(''); }}>
+            <option value="">Select key</option>
+            {config.keys.map(k => <option key={k.id} value={k.id}>{k.name}</option>)}
+          </select>
+        </label>
+        <label className="text-sm">Topic
+          <select className="mt-1 block rounded border p-2" value={topic} onChange={e => setTopic(e.target.value)}>
+            <option value="">Select topic</option>
+            {eligibleTopics.map(t => <option key={t.topic} value={t.topic}>{t.topic}</option>)}
+          </select>
+        </label>
+        <Button type="submit" disabled={busy || !key || !topic}>Subscribe</Button>
+      </form>
+      {!config.keys.length && <p className="text-sm text-slate-600">Create a workspace key with the Business event consumer template first.</p>}
+      {config.truncated && <p className="text-sm text-amber-700">This view shows the 500 most recent keys and subscriptions.</p>}
+      <div className="divide-y">
+        {config.subscriptions.map(sub => <div key={sub.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+          <span>{config.keys.find(k => k.id === sub.api_key_id)?.name || sub.api_key_id} · {sub.topic} · {sub.enabled ? 'Active' : 'Paused'} · {sub.pending} pending
+            {sub.oldest_pending && ` · Oldest ${new Date(sub.oldest_pending).toLocaleString()}`}</span>
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => void toggle(sub)}>{sub.enabled ? 'Pause' : 'Resume'}</Button>
+        </div>)}
+      </div>
+    </>}
+  </section>;
+}

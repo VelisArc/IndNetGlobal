@@ -301,6 +301,10 @@ export class JwtAuthGuard implements CanActivate {
         : 'write';
     if (keyScope === 'workspace') {
       if (this.isStrictPlatformOnlyPath(path)) return null;
+      if (/\/api\/v1\/private\/integrations(?:\/|$)/i.test(path)) {
+        return method.toUpperCase() === 'POST' && /^\/api\/v1\/private\/integrations\/events\/(claim|settle)\/?$/i.test(path)
+          ? 'integrations:write' : null;
+      }
       const isWorkspaceRoute =
         /\/api\/v1\/(geo(?:\/|$)|me\/|subscription(?:\/|$)|inquiries(?:\/|$)|shipments(?:\/|$)|orgs\/[^/]+\/review(?:\/|$)|auth\/(update-profile|update-address|invite|invitations|sessions|devices|login-history|security|gdpr|sso|2fa\/status)|public\/catalog\/admin(?:\/|$))/i.test(
           path,

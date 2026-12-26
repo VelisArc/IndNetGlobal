@@ -13,6 +13,7 @@ import { EmailVerification } from '../auth/entities/email-verification.entity';
 import { NotificationDeliveryLog } from '../notifications/entities/notification-delivery-log.entity';
 import { NotificationDeliveryJob } from '../notifications/entities/notification-delivery-job.entity';
 import { PrivacyDeletionService } from '../auth/services/privacy-deletion.service';
+import { IntegrationDelivery } from '../integrations/entities/integration-delivery.entity';
 
 const DAY_MS = 86_400_000;
 
@@ -68,6 +69,7 @@ export class RetentionService implements OnModuleInit, OnModuleDestroy {
     email_verifications: number;
     delivery_logs: number;
     delivery_jobs: number;
+    integration_deliveries: number;
     deletions_applied: number;
     accounts_purged: number;
     deletion_otps_pruned: number;
@@ -79,6 +81,7 @@ export class RetentionService implements OnModuleInit, OnModuleDestroy {
       email_verifications: 0,
       delivery_logs: 0,
       delivery_jobs: 0,
+      integration_deliveries: 0,
       deletions_applied: 0,
       accounts_purged: 0,
       deletion_otps_pruned: 0,
@@ -122,6 +125,8 @@ export class RetentionService implements OnModuleInit, OnModuleDestroy {
       await sweep('delivery_jobs', NotificationDeliveryJob, {
         status: In(['sent', 'skipped', 'failed']), completed_at: LessThan(cutoff(90)),
       }, 'completed_at');
+      // Never expire unacknowledged integration events.
+      await sweep('integration_deliveries', IntegrationDelivery, { acknowledged_at: LessThan(cutoff(90)) }, 'acknowledged_at');
       try {
         result.deletions_applied = await this.privacyDeletion.applyScheduledDeletions(now);
       } catch (error) {

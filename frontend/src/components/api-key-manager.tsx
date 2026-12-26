@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { useAuthStore } from '@/stores/auth-store';
 import { formatRoleLabel } from '@/lib/role-labels';
+import { IntegrationEventSettings } from '@/components/integration-event-settings';
 
 type Template = { id: string; name: string; description: string; recommended: boolean; scopes: string[] };
 type ApiKeyRecord = { id: string; name: string; key_prefix: string; template_id: string; scopes: string[]; expires_at: string; revoked_at?: string | null; disabled_at?: string | null; last_used_at?: string | null; created_at: string; is_active: boolean; is_expired?: boolean; previous_valid_until?: string | null };
@@ -16,6 +17,7 @@ type TemplateResponse = { templates: Template[]; available_scopes: string[] };
 type RevealedSecret = { value: string; id: string; name: string; key_prefix: string; scopes: string[]; expires_at: string; created_at: string };
 
 const labels: Record<string, string> = {
+  'integrations:write': 'Consume subscribed business events',
   'inbound:read': 'View expected stock and receipts', 'inbound:write': 'Commit and receive incoming stock',
   'stock-control:read': 'View stocktaking and replenishment', 'stock-control:write': 'Record physical counts and plan follow-ups', 'stock-control:approve': 'Independently review stock reconciliation',
   'operations:read': 'View operations tasks', 'operations:write': 'Manage operations tasks',
@@ -226,6 +228,7 @@ export function ApiKeyManager({ scope }: { scope: 'workspace' | 'platform' }) {
   };
 
   return <div className="space-y-5">
+    {scope === 'workspace' && <IntegrationEventSettings />}
     <div className="border border-slate-200 bg-white p-5">
       <div className="mb-4 flex items-start gap-3"><div className="rounded-md bg-blue-50 p-2 text-blue-700"><KeyRound className="h-5 w-5" /></div><div><h2 className="font-bold text-slate-900">Create an API key</h2><p className="mt-1 text-xs text-slate-500">Choose a task template. Permissions are limited by your {scope === 'workspace' ? 'workspace' : 'platform'} role.</p><p className="mt-2 inline-flex items-center gap-1.5 border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-700"><ShieldCheck className="h-3.5 w-3.5 text-emerald-700" />Current access: {formatRoleLabel(user?.role)} · {availableScopes.length} available permissions</p></div></div>
       <form onSubmit={createKey} className="space-y-4">

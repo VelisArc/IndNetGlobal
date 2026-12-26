@@ -16,6 +16,7 @@ import { CompanyProfile } from '../../public-profile/entities/company-profile.en
 import { resolveOrganizationKind } from '../guards/personal-access';
 
 const WORKSPACE_SCOPES = [
+  'integrations:write',
   'inbound:read',
   'inbound:write',
   'stock-control:read',
@@ -313,6 +314,13 @@ const PLATFORM_ROLE_SCOPES: Record<string, string[]> = {
 
 const TEMPLATE_DEFINITIONS = {
   workspace: [
+    {
+      id: 'integration-events',
+      name: 'Business event consumer',
+      description: 'Consume selected business event topics. Remove unused domain read scopes.',
+      scopes: ['integrations:write', 'orders:read', 'inventory:read', 'shipments:read', 'payments:read'],
+      roles: ['workspace_owner', 'owner', 'super_admin', 'org_admin'],
+    },
     {
       id: 'workspace-read-only',
       name: 'Workspace read-only assistant',

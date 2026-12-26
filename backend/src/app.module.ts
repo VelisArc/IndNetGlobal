@@ -51,6 +51,7 @@ import { StockControlModule } from './stock-control/stock-control.module';
 import { InboundModule } from './inbound/inbound.module';
 import { JobHealthModule } from './observability/job-health.module';
 import { RuntimeReadinessService } from './observability/runtime-readiness.service';
+import { IntegrationsModule } from './integrations/integrations.module';
 
 @Module({
   imports: [
@@ -99,6 +100,7 @@ import { RuntimeReadinessService } from './observability/runtime-readiness.servi
     ApiKeysModule,
     MaintenanceModule,
     ActivityModule,
+    IntegrationsModule,
   ],
   controllers: [AppController, HealthController],
   providers: [

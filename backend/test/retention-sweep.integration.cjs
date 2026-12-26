@@ -9,6 +9,8 @@ const { PasswordReset } = require('../dist/auth/entities/password-reset.entity')
 const { EmailVerification } = require('../dist/auth/entities/email-verification.entity');
 const { NotificationDeliveryLog } = require('../dist/notifications/entities/notification-delivery-log.entity');
 const { NotificationDeliveryJob } = require('../dist/notifications/entities/notification-delivery-job.entity');
+const { IntegrationSubscription } = require('../dist/integrations/entities/integration-subscription.entity');
+const { IntegrationDelivery } = require('../dist/integrations/entities/integration-delivery.entity');
 const { RetentionSweepIndexes20261227232000 } = require('../dist/migrations/20261227232000-RetentionSweepIndexes');
 
 (async () => {
@@ -37,12 +39,20 @@ const { RetentionSweepIndexes20261227232000 } = require('../dist/migrations/2026
       recipient_fingerprint: 'hash', notification_type: 'test', subject: 'test', body: 'test', available_at: old };
     await repo(NotificationDeliveryJob).save([{ ...job, status: 'sent', completed_at: old },
       { ...job, event_id: randomUUID(), status: 'pending', completed_at: null }]);
+    const subscription = await repo(IntegrationSubscription).save({ organization_id: randomUUID(),
+      api_key_id: randomUUID(), topic: 'orders', created_by: randomUUID() });
+    const delivery = { organization_id: subscription.organization_id, subscription_id: subscription.id,
+      api_key_id: subscription.api_key_id, topic: 'orders', action: 'po.create',
+      resource_type: 'purchase_order', resource_id: randomUUID(), occurred_at: old };
+    await repo(IntegrationDelivery).save([{ ...delivery, audit_event_id: randomUUID(), acknowledged_at: old },
+      { ...delivery, audit_event_id: randomUUID(), acknowledged_at: null }]);
     assert.deepEqual(await service.run(now), {
       sessions: 1,
       password_resets: 1001,
       email_verifications: 1,
       delivery_logs: 1,
       delivery_jobs: 1,
+      integration_deliveries: 1,
       deletions_applied: 0,
       accounts_purged: 0,
       deletion_otps_pruned: 0,
@@ -50,6 +60,7 @@ const { RetentionSweepIndexes20261227232000 } = require('../dist/migrations/2026
     });
     assert.equal(await repo(Session).count(), 1);
     assert.equal(await repo(NotificationDeliveryJob).count(), 1);
+    assert.equal(await repo(IntegrationDelivery).count(), 1);
     assert.equal(health.snapshot().find(job => job.name === 'retention').status, 'healthy');
     assert.equal((await service.run(now)).password_resets, 0);
     console.log('Retention sweep passed');

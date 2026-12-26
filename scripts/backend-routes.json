@@ -2989,6 +2989,41 @@
   "roles": "...READ"
  },
  {
+  "file": "backend\\src\\integrations\\integration-delivery.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/integrations/subscriptions",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN"
+ },
+ {
+  "file": "backend\\src\\integrations\\integration-delivery.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/integrations/subscriptions",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN"
+ },
+ {
+  "file": "backend\\src\\integrations\\integration-delivery.controller.ts",
+  "method": "PATCH",
+  "path": "/api/v1/private/integrations/subscriptions/:id",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN"
+ },
+ {
+  "file": "backend\\src\\integrations\\integration-delivery.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/integrations/events/claim",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN"
+ },
+ {
+  "file": "backend\\src\\integrations\\integration-delivery.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/integrations/events/settle",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN"
+ },
+ {
   "file": "backend\\src\\inventory\\inventory.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/inventory/warehouses",

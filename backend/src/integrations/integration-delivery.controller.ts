@@ -1,0 +1,48 @@
+import { Controller, ForbiddenException, Get, Patch, Post, Body, Param, Req, UseGuards } from '@nestjs/common';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { OrgScopeGuard } from '../guards/org-scope.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { Role } from '../auth/dto/login.dto';
+import { parseBoundedInt } from '../utils/validation.util';
+import { IntegrationDeliveryService } from './integration-delivery.service';
+
+@Controller('api/v1/private/integrations')
+@UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
+@Roles(Role.ORG_ADMIN)
+export class IntegrationDeliveryController {
+  constructor(private readonly service: IntegrationDeliveryService) {}
+
+  private session(req: any) {
+    if (req.apiKeyContext) throw new ForbiddenException('A workspace administrator session is required');
+  }
+  private key(req: any): string {
+    if (req.apiKeyContext?.key_scope !== 'workspace') throw new ForbiddenException('A workspace integration key is required');
+    return req.apiKeyContext.id;
+  }
+
+  @Get('subscriptions')
+  configuration(@Req() req: any) { this.session(req); return this.service.configuration(req.user.organization_id); }
+
+  @Post('subscriptions')
+  subscribe(@Req() req: any, @Body() body: any) {
+    this.session(req);
+    return this.service.subscribe(req.user.organization_id, req.user.id, body?.api_key_id, body?.topic);
+  }
+
+  @Patch('subscriptions/:id')
+  update(@Req() req: any, @Param('id') id: string, @Body() body: any) {
+    this.session(req);
+    return this.service.setEnabled(req.user.organization_id, req.user.id, id, body?.enabled);
+  }
+
+  @Post('events/claim')
+  claim(@Req() req: any, @Body() body: any) {
+    return this.service.claim(req.user.organization_id, this.key(req), parseBoundedInt(body?.limit, 50, 1, 100));
+  }
+
+  @Post('events/settle')
+  settle(@Req() req: any, @Body() body: any) {
+    return this.service.settle(req.user.organization_id, this.key(req), body?.lease_token, body?.ids, body?.outcome);
+  }
+}

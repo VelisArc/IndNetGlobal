@@ -103,6 +103,7 @@ jobs:
             test/subscription-payments.integration.cjs
             test/document-sharing.integration.cjs
             test/audit-lifecycle.integration.cjs
+            test/integration-delivery.integration.cjs
             test/api-key-rotation.integration.cjs
             test/notification-delivery-history.integration.cjs
             test/notification-queue.integration.cjs

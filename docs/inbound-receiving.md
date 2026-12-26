@@ -157,7 +157,7 @@ and waives an unissued credit claim. Retries do not restore stock twice.
 Recovery is limited to dispatched or acknowledged supplier returns. Linked
 credit notes, expired or missing lots, closed purchase orders, cancelled plans,
 and replacement quantities already consumed require reconciliation first.
-Partial physical recoveries are not supported by this operation.
+The batch recovery workflow below supports partial physical recoveries.
 
 ### Partial supplier-return recovery
 

@@ -41,7 +41,8 @@ associations and invalid-state attributes; no formal accessibility audit is clai
 Known boundaries: direct adjustments retain their documented existing behavior;
 incoming plans are explicitly created, not inferred from all historical orders.
 Supplier names without a PO/profile link are not guessed. Lot tracking is optional
-at receipt time; retroactive lot allocation and return reversals are not implemented.
+at receipt time. Retroactive allocation and partial supplier-return recovery
+are supported under the constraints in the receiving guide.
 No certification, load-test coverage or signed-in browser QA is claimed.
 
 Current production contract: [release and recovery procedures](production-release.md).
@@ -51,11 +52,9 @@ uploaded file bytes need a separate backup policy. CI/CD runs in
 zero-downtime deployment to the OCI VM and Cloudflare Worker. No full-project
 certification is claimed.
 
-Next valuable frontier: connect immutable inbound receipts to the existing invoice/
-three-way-match machinery; implement controlled supplier returns and receipt
-reversals with lot/reservation safety; extend bulk import/export contracts where
-actual customer workflows justify them. Preserve receiving idempotency and tenant
-boundaries throughout those extensions.
+The receiving guide describes receipt-to-invoice matching, controlled returns,
+lot allocation and recovery. Preserve receiving idempotency and tenant
+boundaries when extending bulk import and export workflows.
 
 ## Scheduled job visibility
 

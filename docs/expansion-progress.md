@@ -51,7 +51,7 @@ boundaries throughout those extensions.
 
 ## Scheduled job visibility
 
-Platform monitoring reports per-instance retention, recurring invoice and operations reminder job status, last success, duration and consecutive failures. Status is process-local and resets on restart. A job is stale after twice its normal interval plus two minutes without completion. Disabled reminders are reported separately. Provider and database failures remain in application logs.
+Platform monitoring reports retention, recurring invoice, operations, search alert and notification delivery job status, last success, duration and consecutive failures. Completed outcomes are stored in the shared database, including across blue/green releases. Running state remains local to the instance serving the monitoring request. If the shared read fails, the response identifies its process-local fallback. A job is stale after twice its normal interval plus two minutes without completion. Disabled jobs are reported separately. Provider and database failures remain in application logs.
 
 ### Scheduled maintenance hardening
 

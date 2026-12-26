@@ -72,7 +72,7 @@ export class SavedSearchAlertsService implements OnModuleInit, OnModuleDestroy {
     } catch (error) {
       failures++;
       this.logger.warn('Saved search alerts failed: ' + (error instanceof Error ? error.message : 'unknown error'));
-    } finally { this.running = false; finish(failures > 0); }
+    } finally { this.running = false; await finish(failures > 0); }
     return { notified, failures };
   }
 }

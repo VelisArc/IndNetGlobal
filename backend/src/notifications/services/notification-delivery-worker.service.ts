@@ -168,7 +168,7 @@ export class NotificationDeliveryWorker implements OnModuleInit, OnModuleDestroy
       return result;
     } finally {
       this.running = false;
-      finishHealth(unhealthy || result.failed > 0);
+      await finishHealth(unhealthy || result.failed > 0);
     }
   }
 

@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
+import { DataSource } from 'typeorm';
 
 const JOBS = {
   retention: 3_600_000,
@@ -10,21 +11,23 @@ const JOBS = {
   notification_deliveries: 30_000,
 } as const;
 type JobName = keyof typeof JOBS;
+type JobState = {
+  running: boolean;
+  last_started_at: number | null;
+  last_finished_at: number | null;
+  last_success_at: number | null;
+  last_failure_at: number | null;
+  consecutive_failures: number;
+  duration_ms: number | null;
+};
 
 @Injectable()
 export class JobHealthService {
+  private readonly logger = new Logger(JobHealthService.name);
   private readonly startedAt = Date.now();
-  private readonly jobs = new Map<JobName, {
-    running: boolean;
-    last_started_at: number | null;
-    last_finished_at: number | null;
-    last_success_at: number | null;
-    last_failure_at: number | null;
-    consecutive_failures: number;
-    duration_ms: number | null;
-  }>();
+  private readonly jobs = new Map<JobName, JobState>();
 
-  constructor() {
+  constructor(@Optional() private readonly db?: DataSource) {
     for (const name of Object.keys(JOBS) as JobName[]) {
       this.jobs.set(name, {
         running: false, last_started_at: null, last_finished_at: null,
@@ -34,12 +37,15 @@ export class JobHealthService {
     }
   }
 
-  begin(name: JobName): (failed?: boolean) => void {
+  begin(name: JobName): (failed?: boolean) => Promise<void> {
     const job = this.jobs.get(name)!;
     const started = Date.now();
     job.running = true;
     job.last_started_at = started;
-    return (failed = false) => {
+    let finished = false;
+    return async (failed = false) => {
+      if (finished) return;
+      finished = true;
       const now = Date.now();
       job.running = false;
       job.last_finished_at = now;
@@ -51,13 +57,58 @@ export class JobHealthService {
         job.last_success_at = now;
         job.consecutive_failures = 0;
       }
+      if (this.db) {
+        const values = [name, started, now, failed ? null : now, failed ? now : null, failed ? 1 : 0, now - started];
+        const placeholders = values.map((_, i) => this.db!.options.type === 'postgres' ? `$${i + 1}` : '?').join(', ');
+        try {
+          await this.db.query(`INSERT INTO scheduled_job_health
+            (name, last_started_at, last_finished_at, last_success_at, last_failure_at, consecutive_failures, duration_ms)
+            VALUES (${placeholders}) ON CONFLICT (name) DO UPDATE SET
+            last_started_at = excluded.last_started_at, last_finished_at = excluded.last_finished_at,
+            last_success_at = COALESCE(excluded.last_success_at, scheduled_job_health.last_success_at),
+            last_failure_at = COALESCE(excluded.last_failure_at, scheduled_job_health.last_failure_at),
+            consecutive_failures = CASE WHEN excluded.consecutive_failures > 0
+              THEN scheduled_job_health.consecutive_failures + 1 ELSE 0 END,
+            duration_ms = excluded.duration_ms
+            WHERE excluded.last_finished_at >= scheduled_job_health.last_finished_at`, values);
+        } catch {
+          // Monitoring must not interrupt the business job.
+          this.logger.warn(`Could not persist scheduled job health for ${name}`);
+        }
+      }
     };
   }
 
-  snapshot() {
+  async sharedSnapshot() {
+    if (!this.db) return this.snapshot();
+    try {
+      const rows: Array<Record<string, string | number | null>> = await this.db.query(
+        'SELECT name, last_started_at, last_finished_at, last_success_at, last_failure_at, consecutive_failures, duration_ms FROM scheduled_job_health',
+      );
+      const shared = new Map<JobName, JobState>();
+      const numberOrNull = (value: string | number | null) => value === null ? null : Number(value);
+      for (const row of rows) {
+        if (!(String(row.name) in JOBS)) continue;
+        const name = String(row.name) as JobName;
+        shared.set(name, {
+          running: this.jobs.get(name)!.running,
+          last_started_at: numberOrNull(row.last_started_at), last_finished_at: numberOrNull(row.last_finished_at),
+          last_success_at: numberOrNull(row.last_success_at), last_failure_at: numberOrNull(row.last_failure_at),
+          consecutive_failures: Number(row.consecutive_failures), duration_ms: numberOrNull(row.duration_ms),
+        });
+      }
+      return this.snapshot(shared).map(job => ({ ...job, persistence_scope: 'shared' as const }));
+    } catch {
+      this.logger.warn('Could not read shared scheduled job health');
+      return this.snapshot().map(job => ({ ...job, persistence_scope: 'process' as const }));
+    }
+  }
+
+  snapshot(shared?: Map<JobName, JobState>) {
     const now = Date.now();
     const iso = (time: number | null) => time === null ? null : new Date(time).toISOString();
-    return [...this.jobs.entries()].map(([name, job]) => {
+    return [...this.jobs.entries()].map(([name, local]) => {
+      const job = shared?.get(name) ?? local;
       const disabled = (name === 'operations_reminders' && process.env.OPERATIONS_REMINDERS_ENABLED === 'false') ||
         (name === 'operations_schedules' && process.env.OPERATIONS_SCHEDULES_ENABLED === 'false') ||
         (name === 'notification_deliveries' && process.env.NOTIFICATION_DELIVERIES_ENABLED === 'false') ||

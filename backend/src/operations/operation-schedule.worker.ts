@@ -42,6 +42,6 @@ export class OperationScheduleWorker implements OnModuleInit, OnModuleDestroy {
     } catch {
       failed = true;
       this.logger.error('Could not load due operations schedules');
-    } finally { finish(failed); this.running = false; }
+    } finally { await finish(failed); this.running = false; }
   }
 }

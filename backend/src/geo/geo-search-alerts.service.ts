@@ -97,9 +97,9 @@ export class GeoSearchAlertsService implements OnModuleInit, OnModuleDestroy {
           }
         }
       }
-      finish(failures > 0); return { notified };
+      await finish(failures > 0); return { notified };
     } catch (error) {
-      finish(true);
+      await finish(true);
       this.logger.warn('Geo search alerts failed: ' + (error instanceof Error ? error.message : 'unknown error'));
       return { notified: 0 };
     } finally { this.running = false; }

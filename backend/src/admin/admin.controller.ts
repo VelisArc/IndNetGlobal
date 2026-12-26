@@ -236,7 +236,7 @@ export class AdminController {
       ecosystem_connections:
         await this.adminService.getConnectionStatusSummary(),
       metrics: this.metricsService.snapshot(),
-      scheduled_jobs: this.jobHealth.snapshot(),
+      scheduled_jobs: await this.jobHealth.sharedSnapshot(),
       monitoring_limits: [
         'Traffic counters and latency are process-local and reset when this instance restarts.',
         'Configured means credentials exist; it does not prove the external provider is reachable.',

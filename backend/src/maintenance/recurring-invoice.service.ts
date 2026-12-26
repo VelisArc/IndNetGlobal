@@ -51,10 +51,10 @@ export class RecurringInvoiceService implements OnModuleInit, OnModuleDestroy {
           `Recurring invoice sweep generated ${result.generated} invoice(s).`,
         );
       }
-      finish();
+      await finish();
       return result;
     } catch (error) {
-      finish(true);
+      await finish(true);
       this.logger.warn(
         `Recurring invoice sweep failed: ${(error as Error)?.message || error}`,
       );

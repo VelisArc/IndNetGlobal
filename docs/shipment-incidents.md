@@ -21,6 +21,12 @@ Unassigned incidents remain visible in Operations Center and receive no personal
 notification. Closed incidents are excluded. Reminder delivery follows the
 existing `OPERATIONS_REMINDERS_ENABLED` setting and runs every minute.
 
+Assignments and reassignments to another active workspace member stage an
+in-app notification and eligible email delivery in the incident transaction.
+The notification links to the incident in the shipment workspace. Self-assignment,
+clearing an assignment and closing an incident send no assignment notification.
+Delivery follows the member's channel preferences.
+
 The private API provides `GET /shipment-incidents`, `GET/PATCH
 /shipment-incidents/:id`, `POST /shipments/:id/incidents` and `POST
 /shipments/:id/reforecast`, relative to `/api/v1/private`. List accepts

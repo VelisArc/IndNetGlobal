@@ -563,22 +563,24 @@ export default function WorkspaceGeoPage() {
         </div>
       )}
 
-      {/* Header */}
-      <section className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div>
-          <span className="eyebrow"><Globe2 className="w-3.5 h-3.5" /> Geo Commerce</span>
-          <h1 className="text-2xl font-bold text-text mt-3">Location Intelligence & Coordinate Tracking</h1>
-          <p className="text-sm text-text-muted mt-1 max-w-2xl">
-            Track company locations, measure distances, detect GPS coordinates - full ecosystem map powered by OpenLayers.
-          </p>
+      <header className="relative overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 px-5 py-7 text-white shadow-lg sm:px-8 sm:py-9">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(37,99,235,0.42),transparent_55%)]" />
+        <div className="relative flex flex-col justify-between gap-5 xl:flex-row xl:items-end">
+          <div>
+            <span className="inline-flex items-center gap-2 rounded-full border border-blue-300/25 bg-blue-400/10 px-3 py-1 text-xs font-semibold tracking-wide text-blue-200"><Globe2 className="h-4 w-4" /> Geo Commerce</span>
+            <h1 className="mt-3 font-display text-3xl font-bold tracking-tight sm:text-4xl">Location intelligence</h1>
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-300 sm:text-base">Explore company locations, discover nearby partners and manage location enquiries from one workspace.</p>
+          </div>
+          {mode !== 'pick-coordinate' && <nav aria-label="Geo Commerce sections" className="flex flex-wrap gap-2">
+            <a href="#geo-map" className="rounded-lg bg-white px-4 py-2.5 text-sm font-semibold text-slate-900 hover:bg-blue-50">Explore map</a>
+            <a href="#geo-operations" className="rounded-lg border border-white/25 px-4 py-2.5 text-sm font-semibold text-white hover:bg-white/10">Manage listings</a>
+          </nav>}
         </div>
-      </section>
-
-      {mode !== 'pick-coordinate' && <GeoLeadInbox />}
-      {mode !== 'pick-coordinate' && <WorkspaceGeoListings />}
+      </header>
 
       {/* Controls Bar */}
-      <Card variant="premium" className="relative z-20">
+      <Card variant="premium" className="relative z-20 rounded-2xl border-slate-200 shadow-card">
+        <div className="mb-4 flex items-center gap-3"><span className="rounded-lg bg-blue-50 p-2.5 text-blue-700"><Search className="h-5 w-5" /></span><div><h2 className="text-lg font-bold text-slate-900">Explore locations</h2><p className="text-sm text-slate-600">Search a place or use coordinates to set your company location.</p></div></div>
         <div className="grid gap-3 lg:grid-cols-[1fr_auto]">
           {/* Search */}
           <div className="relative w-full">
@@ -720,9 +722,10 @@ export default function WorkspaceGeoPage() {
       </Card>
 
       {/* Main Grid */}
-      <div className="grid gap-5 lg:grid-cols-[minmax(18rem,0.75fr)_minmax(32rem,1.25fr)]">
-        {/* Left: Company Directory */}
-        <div className="space-y-4">
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(17rem,0.8fr)]">
+        {/* Company directory */}
+        <div className="order-2 space-y-4">
+          <div><h2 className="text-xl font-bold text-slate-900">Company directory</h2><p className="mt-1 text-sm text-slate-600">Select a company to locate it on the map.</p></div>
           {/* Quick Stats */}
           <div className="grid grid-cols-3 gap-2">
             <Card variant="premium" className="text-center">
@@ -842,11 +845,12 @@ export default function WorkspaceGeoPage() {
         </div>
 
         {/* Right: Map */}
-        <Card variant="premium" className="p-3">
-          <div className="mb-3 flex items-center justify-between">
+        <div id="geo-map" className="order-1 scroll-mt-20">
+        <Card variant="premium" className="rounded-2xl border-slate-200 p-3 shadow-card sm:p-5">
+          <div className="mb-4 flex items-center justify-between">
             <div>
-              <p className="eyebrow">OpenLayers</p>
-              <h2 className="mt-2 font-semibold text-text">Ecosystem Map</h2>
+              <p className="text-xs font-semibold uppercase tracking-wider text-blue-700">Interactive map</p>
+              <h2 className="mt-1 text-xl font-bold text-slate-900">Ecosystem map</h2>
             </div>
             <div className="flex items-center gap-2">
               {gpsError && (
@@ -860,7 +864,7 @@ export default function WorkspaceGeoPage() {
             selectedId={selectedId}
             onSelect={(loc) => setSelectedId(loc.id)}
             onMapClick={handleMapClick}
-            heightClassName="h-[34rem]"
+            heightClassName="h-[26rem] sm:h-[34rem]"
             gpsPosition={gpsPosition}
             gpsAccuracy={gpsAccuracy}
             setLocationMode={locationMode}
@@ -877,7 +881,16 @@ export default function WorkspaceGeoPage() {
             <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-slate-400 inline-block ring-2 ring-slate-200" /> Showcase</span>
           </div>
         </Card>
+        </div>
       </div>
+      {mode !== 'pick-coordinate' && <section id="geo-operations" className="scroll-mt-20 space-y-4">
+        <div className="border-t border-slate-200 pt-5"><p className="text-xs font-semibold uppercase tracking-wider text-blue-700">Workspace operations</p>
+          <h2 className="mt-1 text-2xl font-bold text-slate-900">Listings and enquiries</h2>
+          <p className="mt-1 text-sm text-slate-600">Manage published locations and follow up with interested buyers.</p>
+        </div>
+        <WorkspaceGeoListings />
+        <GeoLeadInbox />
+      </section>}
     </div>
   );
 }

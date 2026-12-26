@@ -3,8 +3,8 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Heart, Trash2, MapPin, Package, Building2 } from 'lucide-react';
-import { apiGet, apiPost } from '@/lib/api';
-import { logger } from '@/lib/logger';
+import { apiGet, apiErrorMessage } from '@/lib/api';
+import { useFavorites } from '@/stores/favorites-store';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -12,98 +12,34 @@ import { Toaster, toast } from 'sonner';
 import type { Product } from '@/lib/types';
 
 export default function FavoritesPage() {
+  const favorites = useFavorites();
   const [products, setProducts] = useState<Product[]>([]);
+  const [unavailable, setUnavailable] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
-  const [favIds, setFavIds] = useState<string[]>([]);
-
-  const syncFavoritesToServer = async (ids: string[]) => {
-    try {
-      await apiPost('/private/favorites/sync', { product_ids: ids });
-    } catch {
-      // Server sync is best-effort; localStorage is fallback
-    }
-  };
+  const { ids, ready } = favorites;
 
   useEffect(() => {
-    const loadFavorites = async () => {
-      setLoading(true);
-      let localIds: string[] = [];
-      try {
-        const saved = localStorage.getItem('favorites');
-        const parsed = saved ? JSON.parse(saved) : [];
-        if (Array.isArray(parsed)) localIds = parsed;
-      } catch (e) {
-        logger.error('Failed to parse favorites from localStorage', e);
-      }
-
-      try {
-        const serverData = await apiGet<{ product_ids: string[] }>('/private/favorites');
-        const serverIds = Array.isArray(serverData?.product_ids)
-          ? serverData.product_ids
-          : [];
-        // Merge guest favourites with the server copy on first login and
-        // persist the union so nothing is lost.
-        const merged = Array.from(new Set([...serverIds, ...localIds]));
-        setFavIds(merged);
-        localStorage.setItem('favorites', JSON.stringify(merged));
-        if (merged.length !== serverIds.length) {
-          await syncFavoritesToServer(merged);
-        }
-      } catch {
-        // Server unavailable: localStorage is the fallback.
-        setFavIds(localIds);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    loadFavorites();
-  }, []);
-
-  useEffect(() => {
-    if (favIds.length === 0) {
-      setProducts([]);
-      setLoading(false);
-      return;
-    }
-
-    const fetchFavorites = async () => {
-      setLoading(true);
-      try {
-        const fetchPromises = favIds.map(async (id) => {
-          try {
-            return await apiGet<Product>(`/public/catalog/products/${id}`);
-          } catch {
-            return null;
-          }
-        });
-
-        const results = await Promise.all(fetchPromises);
-        const activeProducts = results.filter((p): p is Product => p !== null);
-
-        const activeIds = activeProducts.map((p) => p.id);
-        if (activeIds.length !== favIds.length) {
-          localStorage.setItem('favorites', JSON.stringify(activeIds));
-          syncFavoritesToServer(activeIds);
-        }
-
-        setProducts(activeProducts);
-      } catch (err) {
-        toast.error('Failed to load favorite products');
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchFavorites();
-  }, [favIds]);
+    if (!ready) return;
+    let live = true;
+    setLoading(true);
+    Promise.all(ids.map(async id => {
+      try { return { id, product: await apiGet<Product>(`/public/catalog/products/${encodeURIComponent(id)}`) }; }
+      catch { return { id, product: null }; }
+    })).then(rows => {
+      if (!live) return;
+      setProducts(rows.flatMap(row => row.product ? [row.product] : []));
+      setUnavailable(rows.filter(row => !row.product).map(row => row.id));
+    }).finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+  }, [ids, ready]);
 
   const removeFavorite = async (productId: string, name: string) => {
-    const next = favIds.filter((id) => id !== productId);
-    setFavIds(next);
-    localStorage.setItem('favorites', JSON.stringify(next));
-    await syncFavoritesToServer(next);
-    toast.success(`"${name}" removed from favorites`);
+    try {
+      await favorites.toggle(productId);
+      toast.success(`"${name}" removed from favorites`);
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Could not remove favorite'));
+    }
   };
 
   return (
@@ -115,11 +51,15 @@ export default function FavoritesPage() {
         <span className="eyebrow flex items-center gap-1.5"><Heart className="w-3.5 h-3.5 text-red-500 fill-red-500" /> Marketplace</span>
         <h1 className="text-2xl font-bold text-text mt-3">Favorite Products</h1>
         <p className="text-sm text-text-muted mt-1 max-w-2xl">
-          Quickly access and manage all the B2B products you have marked as favorites.
+          Your saved products are linked to your account and available across devices.
         </p>
       </div>
 
-      {loading ? (
+      {favorites.status === 'error' ? (
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+          Could not load your account favorites. <button className="font-semibold underline" onClick={() => void favorites.retry()}>Try again</button>
+        </div>
+      ) : !ready || loading ? (
         <div className="workspace-product-list grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
           {[1, 2, 3, 4].map((i) => (
             <Card key={i} padding={false} className="p-0 overflow-hidden rounded-none border border-slate-200 bg-white">
@@ -134,7 +74,7 @@ export default function FavoritesPage() {
             </Card>
           ))}
         </div>
-      ) : products.length === 0 ? (
+      ) : products.length === 0 && unavailable.length === 0 ? (
         <EmptyState
           icon={<Heart className="w-12 h-12 text-slate-300" />}
           title="No favorite products yet"
@@ -146,6 +86,11 @@ export default function FavoritesPage() {
         />
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+          {unavailable.map(id => <div key={id} className="rounded-lg border border-slate-200 bg-white p-4">
+            <p className="font-semibold">Product unavailable</p>
+            <p className="mt-1 text-xs text-slate-600">This product could not be loaded. It remains saved in your account.</p>
+            <button disabled={favorites.saving} className="mt-3 text-sm font-semibold text-red-700 underline" onClick={() => void removeFavorite(id, 'Product')}>Remove favorite</button>
+          </div>)}
           {products.map((product) => {
             const org = product.organization as any;
             return (
@@ -164,6 +109,8 @@ export default function FavoritesPage() {
                       removeFavorite(product.id, product.name);
                     }}
                     className="absolute top-2 right-2 z-10 p-2 bg-white/95 hover:bg-red-50 hover:text-red-650 text-slate-500 rounded-full shadow-sm transition-all border border-slate-200"
+                    disabled={favorites.saving}
+                    aria-label={`Remove ${product.name} from favorites`}
                     title="Remove from favorites"
                   >
                     <Trash2 className="w-4 h-4" />

@@ -7,6 +7,7 @@ import { ArrowLeft, Star, Package, Shield, Building2, Share2, Heart, Send, Globe
 import { apiErrorMessage, apiDelete, apiGet, apiPost } from '@/lib/api';
 import { submitInquiry } from '@/lib/submit-inquiry';
 import { useAuthStore } from '@/stores/auth-store';
+import { useFavorites } from '@/stores/favorites-store';
 import { Avatar } from '@/components/ui/avatar';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -46,7 +47,7 @@ export default function ProductDetailPage() {
   const [activeTab, setActiveTab] = useState('specs');
   const [selectedImage, setSelectedImage] = useState(0);
   const [quoteOpen, setQuoteOpen] = useState(false);
-  const [favorites, setFavorites] = useState<string[]>([]);
+  const favorites = useFavorites();
   const [quoteSending, setQuoteSending] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState<string>('not_connected');
   const [connectionId, setConnectionId] = useState<string>('');
@@ -246,8 +247,6 @@ export default function ProductDetailPage() {
     (!user || !buySellerId || user.organization_id !== buySellerId);
 
   useEffect(() => {
-    const saved = localStorage.getItem('favorites');
-    if (saved) { try { setFavorites(JSON.parse(saved)); } catch {} }
     // Sequence guard: navigating product A → B reuses this component, so a
     // slow A response must never overwrite B, and A must not stay visible
     // without a spinner while B loads.
@@ -303,14 +302,21 @@ export default function ProductDetailPage() {
     };
   }, [productId]);
 
-  const isFav = product ? favorites.includes(product.id) : false;
+  const isFav = favorites.ready && product ? favorites.ids.includes(product.id) : false;
 
-  const toggleFav = () => {
+  const toggleFav = async () => {
     if (!product) return;
-    const next = isFav ? favorites.filter((id) => id !== product.id) : [...favorites, product.id];
-    setFavorites(next);
-    localStorage.setItem('favorites', JSON.stringify(next));
-    toast.success(isFav ? 'Removed from favorites' : 'Added to favorites');
+    try {
+      const added = await favorites.toggle(product.id);
+      toast.success(added ? 'Added to Favorite Products' : 'Removed from favorites', {
+        description: added && !favorites.signedIn ? 'Saved in this browser. Sign in to sync to your account.' : undefined,
+        action: added && favorites.signedIn
+          ? { label: 'View favorites', onClick: () => router.push('/workspace/favorites') }
+          : undefined,
+      });
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Could not update favorites. Please try again.'));
+    }
   };
 
   const handleConnect = async () => {
@@ -1096,10 +1102,13 @@ export default function ProductDetailPage() {
                   Request sourcing
                 </Button>
               )}
-              <Button className="w-full" variant="ghost" size="sm" onClick={toggleFav}
+              <Button className="w-full" variant="ghost" size="sm" onClick={() => void toggleFav()}
+                disabled={!favorites.ready || favorites.saving}
                 leftIcon={<Heart className={`w-4 h-4 ${isFav ? 'fill-red-500 text-red-500' : ''}`} />}>
-                {isFav ? 'Saved' : 'Save to Favorites'}
+                {isFav ? 'Saved to Favorites' : 'Save to Favorites'}
               </Button>
+              {favorites.status === 'error' && <button type="button" className="text-xs text-red-700 underline" onClick={() => void favorites.retry()}>Retry loading favorites</button>}
+              {isFav && favorites.signedIn && <Link href="/workspace/favorites" className="block text-center text-xs font-semibold text-blue-700 hover:underline">View Favorite Products</Link>}
             </div>
 
             {product.organization?.verification_status === 'verified' && (

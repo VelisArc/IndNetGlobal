@@ -37,3 +37,11 @@ the schedule and run tables and their indexes. SQLite development uses schema
 synchronization; PostgreSQL deployment requires migrations. The focused check is
 `node test/report-schedules.integration.cjs` from the backend after building.
 The optional PostgreSQL mode uses the isolated integration database helper.
+
+Archive all schedules for a definition before deleting the definition. Scheduled
+snapshots are retained with their run history and cannot be deleted through the
+report API. Deleting an unscheduled snapshot remains available. Report deletion
+and its audit entry commit together.
+
+Apply migration ReportLifecycleLookupIndexes20261231110000 for indexed
+schedule and snapshot deletion checks on PostgreSQL.

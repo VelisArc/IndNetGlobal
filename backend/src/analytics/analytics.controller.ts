@@ -76,7 +76,7 @@ export class AnalyticsController {
   @Delete('reports/:id')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async deleteReport(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
-    await this.analyticsService.deleteReport(id, req.user.organization_id);
+    await this.analyticsService.deleteReport(id, req.user.organization_id, req.user.id);
     return { deleted: true };
   }
 

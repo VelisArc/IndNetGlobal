@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
@@ -15,6 +16,7 @@ import {
 } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import { Report, Dashboard, KPI } from './entities';
+import { ReportSchedule, ReportScheduleRun } from './entities/report-schedule.entity';
 import { PurchaseOrder } from '../procurement/entities/purchase-order.entity';
 import { Quote } from '../procurement/entities/quote.entity';
 import { QuoteRequest } from '../procurement/entities/quote-request.entity';
@@ -214,9 +216,33 @@ export class AnalyticsService {
     return report;
   }
 
-  async deleteReport(id: string, organizationId: string): Promise<void> {
-    const report = await this.getReport(id, organizationId);
-    await this.reportRepo.remove(report);
+  async deleteReport(id: string, organizationId: string, actorId?: string): Promise<void> {
+    if (!organizationId) throw new BadRequestException('Workspace required');
+    await this.reportRepo.manager.transaction(async manager => {
+      const reports = manager.getRepository(Report);
+      const report = await reports.findOne({
+        where: { id, organization_id: organizationId },
+        ...(manager.connection.options.type === 'postgres'
+          ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+      });
+      if (!report) throw new NotFoundException('Report not found');
+      if (report.status === 'saved') {
+        const schedules = await manager.getRepository(ReportSchedule).countBy({
+          organization_id: organizationId, definition_id: id, archived: false,
+        });
+        if (schedules) throw new ConflictException('Archive report schedules before deleting this definition');
+      } else if (report.status === 'generated') {
+        const runs = await manager.getRepository(ReportScheduleRun).countBy({
+          organization_id: organizationId, snapshot_id: id,
+        });
+        if (runs) throw new ConflictException('Scheduled snapshots are retained with their run history');
+      }
+      await reports.remove(report);
+      await this.auditService.log({ organization_id: organizationId, actor_user_id: actorId,
+        action: 'report.deleted', resource_type: 'analytics_report', resource_id: id,
+        metadata: { status: report.status, definition_id: report.definition_id },
+      }, manager);
+    });
   }
 
   async getReports(orgId: string, type?: string, summary = false): Promise<Report[]> {

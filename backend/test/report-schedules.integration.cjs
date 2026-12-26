@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { openIsolatedDatabase } = require('./support/isolated-database.cjs');
 const { ReportScheduleService } = require('../dist/analytics/report-schedule.service');
+const { AnalyticsService } = require('../dist/analytics/analytics.service');
 const { ReportSchedule, ReportScheduleRun } = require('../dist/analytics/entities/report-schedule.entity');
 const { Report } = require('../dist/analytics/entities');
 const { User } = require('../dist/iam/entities/user.entity');
@@ -61,9 +62,21 @@ const { Notification } = require('../dist/notifications/entities/notification.en
     current = await repo(ReportSchedule).findOneByOrFail({ id: schedule.id });
     assert.equal(current.enabled, false);
     assert.match(current.last_error, /authorized/);
+    const analytics = Object.assign(Object.create(AnalyticsService.prototype), {
+      reportRepo: repo(Report), auditService: { log: async () => { if (failAudit) throw new Error('audit unavailable'); } },
+    });
+    await assert.rejects(analytics.deleteReport(definition.id, org.id, user.id), e => e.status === 409);
     await service.archive(org.id, user.id, schedule.id, current.version);
     assert.equal((await service.list(org.id, definition.id)).total, 0);
     assert.equal((await service.history(org.id, schedule.id, 1, 25)).total, 1);
+    await assert.rejects(analytics.deleteReport(snapshot.id, other.id, user.id), e => e.status === 404);
+    await assert.rejects(analytics.deleteReport(snapshot.id, org.id, user.id), e => e.status === 409);
+    failAudit = true;
+    await assert.rejects(analytics.deleteReport(definition.id, org.id, user.id), /audit unavailable/);
+    assert.ok(await repo(Report).findOneBy({ id: definition.id }));
+    failAudit = false;
+    await analytics.deleteReport(definition.id, org.id, user.id);
+    assert.ok(await repo(Report).findOneBy({ id: snapshot.id }));
     console.log('Report schedules integration passed');
   } finally { await close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

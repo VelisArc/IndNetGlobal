@@ -67,7 +67,11 @@ export class ReportScheduleService {
         return existing;
       }
       this.future(input.next_due_at);
-      const report = await manager.getRepository(Report).findOneBy({ id: definition, organization_id: org, status: 'saved' });
+      // Serialize creation with definition deletion. A shared lock permits concurrent creators.
+      const report = await manager.getRepository(Report).findOne({
+        where: { id: definition, organization_id: org, status: 'saved' },
+        ...(this.db.options.type === 'postgres' ? { lock: { mode: 'pessimistic_read' as const } } : {}),
+      });
       if (!report) throw new NotFoundException('Saved report definition not found');
       // A unique request key also resolves concurrent retries across instances.
       const insertQuery = repo.createQueryBuilder().insert().values({ ...input, organization_id: org, definition_id: definition,

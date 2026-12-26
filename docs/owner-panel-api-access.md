@@ -25,3 +25,9 @@ to prevent integration keys from issuing or rotating credentials.
 Route metadata and automated tests do not establish production provider health,
 tenant data access, or successful business transactions. Verify those separately
 with authorized test accounts and a staging environment.
+
+For an authorized read-only API smoke check, configure `QA_PLATFORM_TOKEN` or
+`QA_PLATFORM_API_KEY` in the environment or untracked `.qa.env`, then run
+`node scripts/smoke-owner-panel.mjs`. The script checks overview queues and,
+for an owner or platform administrator, registered static GET routes permitted
+by the role. It prints statuses without response bodies or credentials.

@@ -10,6 +10,7 @@ import {
 @Entity('api_keys')
 @Index('IDX_api_keys_owner_scope', ['owner_user_id', 'key_scope'])
 @Index('IDX_api_keys_prefix', ['key_prefix'])
+@Index('IDX_api_keys_workspace_listing', ['organization_id', 'key_scope', 'created_at', 'id'])
 @Index('UQ_api_keys_secret_hash', ['secret_hash'], { unique: true })
 export class ApiKey {
   @PrimaryGeneratedColumn('uuid') id: string;

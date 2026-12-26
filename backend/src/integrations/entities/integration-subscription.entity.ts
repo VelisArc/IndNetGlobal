@@ -3,6 +3,7 @@ import type { IntegrationTopic } from '../integration-events.policy';
 
 @Entity('integration_subscriptions')
 @Index('UQ_integration_subscription_key_topic', ['organization_id', 'api_key_id', 'topic'], { unique: true })
+@Index('IDX_integration_subscription_listing', ['organization_id', 'created_at', 'id'])
 export class IntegrationSubscription {
   @PrimaryGeneratedColumn('uuid') id: string;
   @Column() organization_id: string;

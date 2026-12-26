@@ -45,6 +45,10 @@ again. Acknowledged
 deliveries are removed after 90 days by the retention sweep. Unacknowledged
 deliveries are retained until acknowledged.
 
+The subscription configuration endpoint accepts `page`, `key_page` and
+`limit` parameters. Subscription and eligible key pages advance independently.
+The settings view provides controls for both lists.
+
 Workspace administrators can inspect delivery history in the settings view or
 with GET `/api/v1/private/integrations/subscriptions/:id/deliveries`.
 The optional `state` filter accepts pending, leased, retrying, failed, or
@@ -58,4 +62,5 @@ the entire selection if any ID is no longer failed in that subscription.
 Apply `IntegrationDeliveries20270101090000` before starting the release.
 Apply `IntegrationDeliveryRecovery20270102100000` for retry and recovery state.
 Apply `IntegrationDeliveryHistory20270103100000` for the history lookup index.
+Apply `IntegrationConfigurationListing20270105100000` for configuration listing indexes.
 Rollback refuses to remove populated subscription or delivery history.

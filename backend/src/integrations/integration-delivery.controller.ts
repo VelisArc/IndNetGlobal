@@ -22,7 +22,12 @@ export class IntegrationDeliveryController {
   }
 
   @Get('subscriptions')
-  configuration(@Req() req: any) { this.session(req); return this.service.configuration(req.user.organization_id); }
+  configuration(@Req() req: any, @Query() query: any) {
+    this.session(req);
+    const { page, limit } = parsePagination(query, { defaultLimit: 50, maxLimit: 100 });
+    const keyPage = parseBoundedInt(query.key_page, 1, 1, 1000000);
+    return this.service.configuration(req.user.organization_id, page, keyPage, limit);
+  }
 
   @Post('subscriptions')
   subscribe(@Req() req: any, @Body() body: any) {

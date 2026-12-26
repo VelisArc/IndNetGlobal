@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { DataSource, EntityManager, In, IsNull } from 'typeorm';
+import { DataSource, EntityManager, In } from 'typeorm';
 import { ApiKey } from '../auth/entities/api-key.entity';
 import { AuditService } from '../audit/audit.service';
 import { requireUuid } from '../utils/validation.util';
@@ -27,15 +27,25 @@ export class IntegrationDeliveryService {
       key.scopes?.includes('integrations:write') && key.scopes.includes(INTEGRATION_TOPICS[topic].scope) ? key : null;
   }
 
-  async configuration(org: string) {
+  async configuration(org: string, page = 1, keyPage = 1, limit = 50) {
     if (!org) throw new ForbiddenException('Workspace required');
+    if (![page, keyPage, limit].every(Number.isInteger) || page < 1 || keyPage < 1 ||
+        page > 1000000 || keyPage > 1000000 || limit < 1 || limit > 100)
+      throw new BadRequestException('Invalid configuration pagination');
     const [subscriptions, subscriptionCount] = await this.db.getRepository(IntegrationSubscription).findAndCount({
-      where: { organization_id: org }, order: { created_at: 'DESC', id: 'DESC' }, take: 500,
+      where: { organization_id: org }, order: { created_at: 'DESC', id: 'DESC' }, skip: (page - 1) * limit, take: limit,
     });
-    const [keys, keyCount] = await this.db.getRepository(ApiKey).findAndCount({
-      where: { organization_id: org, key_scope: 'workspace', revoked_at: IsNull(), disabled_at: IsNull() },
-      order: { created_at: 'DESC' }, take: 500,
-    });
+    const [keys, keyCount] = await this.db.getRepository(ApiKey).createQueryBuilder('k')
+      .where('k.organization_id = :org AND k.key_scope = :scope', { org, scope: 'workspace' })
+      .andWhere('k.revoked_at IS NULL AND k.disabled_at IS NULL AND (k.expires_at IS NULL OR k.expires_at > :now)', { now: new Date() })
+      .andWhere('k.scopes LIKE :permission', { permission: '%"integrations:write"%' })
+      .orderBy('k.created_at', 'DESC').addOrderBy('k.id', 'DESC')
+      .skip((keyPage - 1) * limit).take(limit).getManyAndCount();
+    const linkedKeys = subscriptions.length ? await this.db.getRepository(ApiKey).find({
+      where: { organization_id: org, id: In([...new Set(subscriptions.map(s => s.api_key_id))]) },
+      select: { id: true, name: true },
+    }) : [];
+    const keyNames = new Map(linkedKeys.map(k => [k.id, k.name]));
     const stats = subscriptions.length ? await this.db.getRepository(IntegrationDelivery).createQueryBuilder('d')
       .select('d.subscription_id', 'subscription_id')
       .addSelect('SUM(CASE WHEN d.acknowledged_at IS NULL AND d.dead_lettered_at IS NULL THEN 1 ELSE 0 END)', 'pending')
@@ -44,13 +54,15 @@ export class IntegrationDeliveryService {
       .where('d.organization_id = :org AND d.subscription_id IN (:...ids)', { org, ids: subscriptions.map(s => s.id) })
       .groupBy('d.subscription_id').getRawMany() : [];
     const byId = new Map<string, any>(stats.map(s => [s.subscription_id, s] as [string, any]));
-    return { subscriptions: subscriptions.map(s => ({ ...s, pending: Number(byId.get(s.id)?.pending || 0),
+    return { subscriptions: subscriptions.map(s => ({ ...s, key_name: keyNames.get(s.api_key_id) || null,
+      pending: Number(byId.get(s.id)?.pending || 0),
       dead_lettered: Number(byId.get(s.id)?.dead_lettered || 0),
       oldest_pending: byId.get(s.id)?.oldest_pending || null })),
       topics: Object.entries(INTEGRATION_TOPICS).map(([topic, p]) => ({ topic, scope: p.scope })),
-      keys: keys.filter(k => k.scopes?.includes('integrations:write') && (!k.expires_at || +new Date(k.expires_at) > Date.now()))
-        .map(k => ({ id: k.id, name: k.name, scopes: k.scopes })), limit: 500,
-      truncated: subscriptionCount > 500 || keyCount > 500 };
+      keys: keys.map(k => ({ id: k.id, name: k.name, scopes: k.scopes })), limit,
+      subscriptionPage: { page, total: subscriptionCount, totalPages: Math.max(1, Math.ceil(subscriptionCount / limit)) },
+      keyPage: { page: keyPage, total: keyCount, totalPages: Math.max(1, Math.ceil(keyCount / limit)) },
+      truncated: subscriptionCount > limit || keyCount > limit };
   }
 
   async subscribe(org: string, actor: string, keyId: string, topic: unknown) {

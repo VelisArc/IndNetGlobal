@@ -15,6 +15,7 @@ const { Organization } = require('../dist/iam/entities/organization.entity');
 const { IntegrationDeliveries20270101090000 } = require('../dist/migrations/20270101090000-IntegrationDeliveries');
 const { IntegrationDeliveryRecovery20270102100000 } = require('../dist/migrations/20270102100000-IntegrationDeliveryRecovery');
 const { IntegrationDeliveryHistory20270103100000 } = require('../dist/migrations/20270103100000-IntegrationDeliveryHistory');
+const { IntegrationConfigurationListing20270105100000 } = require('../dist/migrations/20270105100000-IntegrationConfigurationListing');
 
 (async () => {
   const { db, close } = await openIsolatedDatabase({ prefix: 'integration_events' });
@@ -29,6 +30,8 @@ const { IntegrationDeliveryHistory20270103100000 } = require('../dist/migrations
         await new IntegrationDeliveryRecovery20270102100000().up(runner);
         await new IntegrationDeliveryHistory20270103100000().up(runner);
         await new IntegrationDeliveryHistory20270103100000().up(runner);
+        await new IntegrationConfigurationListing20270105100000().up(runner);
+        await new IntegrationConfigurationListing20270105100000().up(runner);
       } finally { await runner.release(); }
     }
     const repo = e => db.getRepository(e);
@@ -145,6 +148,20 @@ const { IntegrationDeliveryHistory20270103100000 } = require('../dist/migrations
     assert.equal(Number(taxed.total_amount), 101);
     assert.equal(Number(taxed.amount_remaining), 71);
     assert.equal((await service.history(org, invoiceSub.id, 1, 25)).total, 5);
+    await repo(ApiKey).save({ owner_user_id: actor, organization_id: org, key_scope: 'workspace',
+      name: 'Warehouse', template_id: 'integration-events', key_prefix: 'test2', secret_hash: 'b'.repeat(64),
+      scopes: ['integrations:write', 'inventory:read'] });
+    await repo(ApiKey).save({ owner_user_id: actor, organization_id: other, key_scope: 'workspace',
+      name: 'Other', template_id: 'integration-events', key_prefix: 'test3', secret_hash: 'c'.repeat(64),
+      scopes: ['integrations:write', 'inventory:read'] });
+    const listing = await service.configuration(org, 2, 2, 1);
+    assert.equal(listing.subscriptionPage.total, 2);
+    assert.equal(listing.keyPage.total, 2);
+    assert.equal(listing.subscriptions.length, 1);
+    assert.equal(listing.keys.length, 1);
+    assert.ok(listing.subscriptions[0].key_name);
+    assert.notEqual(listing.keys[0].name, 'Other');
+    await assert.rejects(service.configuration(org, 0, 1, 1));
     console.log('Integration delivery lifecycle passed');
   } finally { await close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

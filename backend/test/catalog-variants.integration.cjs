@@ -11,6 +11,7 @@ const { ProductVariant } = require('../dist/catalog/entities/product-variant.ent
 const { Organization } = require('../dist/iam/entities/organization.entity');
 const { User } = require('../dist/iam/entities/user.entity');
 const { CompanyProfile } = require('../dist/public-profile/entities/company-profile.entity');
+const { Notification } = require('../dist/notifications/entities/notification.entity');
 
 (async () => {
   const { db, close } = await openIsolatedDatabase({ prefix: 'catalog_variants' });
@@ -26,6 +27,8 @@ const { CompanyProfile } = require('../dist/public-profile/entities/company-prof
       logo_url: '/logo', latitude: 1, longitude: 1, description: 'Supplier' });
     await db.getRepository(User).save({ id: actor, organization_id: buyer, email: 'buyer@example.com',
       first_name: 'Buyer', last_name: 'User', password_hash: 'unused' });
+    const sellerUser = await db.getRepository(User).save({ organization_id: seller, email: 'seller@example.com',
+      first_name: 'Seller', last_name: 'User', password_hash: 'unused', role: 'org_admin', status: 'active' });
     const productRepo = db.getRepository(Product);
     const product = await productRepo.save({ organization_id: seller, name: 'Steel', status: 'active',
       visibility: 'public', base_price: 100, moq: 1 });
@@ -52,12 +55,15 @@ const { CompanyProfile } = require('../dist/public-profile/entities/company-prof
     assert.equal(replay.order.id, result.order.id);
     assert.equal(replay.order.request_fingerprint, undefined);
     await assert.rejects(market.createOrder(user, { ...request, quantity: 2 }), e => e.status === 409);
+    const notifications = db.getRepository(Notification);
+    assert.equal(await notifications.countBy({ user_id: sellerUser.id, type: 'marketplace_order' }), 1);
     assert.equal(result.order.unit_price, 125);
     assert.equal(result.order.variant_name, 'Large');
     assert.equal((await db.getRepository(ProductVariant).findOneByOrFail({ id: variant.id })).stock_quantity, 2);
     await assert.rejects(catalog.replaceVariants(seller, product.id, actor, saved.variants, saved.revision), e => e.status === 409);
     await assert.rejects(market.createOrder(user, { ...order, variant_id: variant.id, quantity: 3 }), e => e.status === 409);
     await market.cancelOrder(user, result.order.id);
+    assert.equal(await notifications.countBy({ user_id: sellerUser.id, type: 'marketplace_order', title: 'Order cancelled' }), 1);
     assert.equal((await db.getRepository(ProductVariant).findOneByOrFail({ id: variant.id })).stock_quantity, 5);
     assert.equal((await market.createOrder(user, request)).order.status, 'cancelled');
     await assert.rejects(market.cancelOrder(user, result.order.id), e => e.status === 400);

@@ -1,6 +1,7 @@
 # Transactional workspace notifications
 
-Marketplace order creation, procurement order creation and approval requests, and operations task
+Marketplace order creation, cancellation, seller status changes and payment
+confirmation, procurement order creation and approval requests, and operations task
 assignment persist notifications and verified-email delivery jobs in the same
 database transaction as the business change. Bulk task assignments follow the
 same rule. A rollback removes both the business change and its staged delivery

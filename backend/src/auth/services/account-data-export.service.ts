@@ -47,10 +47,10 @@ export class AccountDataExportService {
       query.andWhere('record.organization_id = :org', { org });
     }
     if (section === 'chat-drafts' || section === 'chat-messages') {
-      // Message sender IDs are text while participant IDs are UUIDs in PostgreSQL.
-      // Separate parameters let PostgreSQL infer each column's type independently.
+      // Legacy chat columns can differ in type across schemas.
+      // Separate parameters let PostgreSQL infer each owner's column type independently.
       query.innerJoin(ConversationParticipant, 'participant',
-        'participant.conversation_id = record.conversation_id AND participant.user_id = :participantUser AND participant.is_active = :active',
+        'CAST(participant.conversation_id AS text) = CAST(record.conversation_id AS text) AND participant.user_id = :participantUser AND participant.is_active = :active',
         { participantUser: user, active: true });
     }
     if (section === 'chat-messages') query.andWhere('record.is_deleted = :deleted', { deleted: false });

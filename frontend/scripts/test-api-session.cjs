@@ -65,6 +65,10 @@ function client(post, options = {}) {
   } }), { code: 'ERR_CANCELED' });
   assert.equal(rotations, 1, 'an old request must not refresh or replay under another account');
   assert.equal(values.get('refresh_token'), 'other-refresh');
+  await assert.rejects(tabA.responseError({ response: { status: 401 }, config: {
+    method: 'post', url: '/private/example', headers: {},
+  } }), { code: 'ERR_CANCELED' });
+  assert.equal(rotations, 1, 'a guest request must not replay after login');
   values.clear();
   await assert.rejects(tabA.responseError({ response: { status: 401 }, config: {
     url: '/private/example', headers: { Authorization: 'Bearer ' + jwt('old') },

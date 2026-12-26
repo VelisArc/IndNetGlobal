@@ -369,8 +369,8 @@ api.interceptors.response.use(
         const sent = originalRequest.headers?.Authorization;
         const sentToken = typeof sent === 'string' ? sent.replace(/^Bearer\s+/i, '') : null;
         const currentToken = safeReadStorage('access_token');
-        if (sentToken && currentToken !== sentToken &&
-          (!currentToken || !sameTokenIdentity(sentToken, currentToken))) {
+        if (currentToken !== sentToken &&
+          (!sentToken || !currentToken || !sameTokenIdentity(sentToken, currentToken))) {
           return Promise.reject(new axios.CanceledError('Session changed during request'));
         }
         // Guests hitting public endpoints should simply receive the error;

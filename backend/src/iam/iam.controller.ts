@@ -27,7 +27,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../auth/dto/login.dto';
 import { Public } from '../auth/decorators/public.decorator';
 import { ApiKeyService } from '../auth/services/api-key.service';
-import { workspaceWebhook } from '../notifications/workspace-webhook';
+import { WorkspaceWebhookConfigService } from '../notifications/services/workspace-webhook-config.service';
 import {
   requireNumber,
   parseBoundedInt,
@@ -38,7 +38,7 @@ import {
 @Controller('api/v1')
 @UsePipes(new ValidationPipe({ whitelist: true, transform: true }))
 export class IamController {
-  constructor(private readonly iamService: IamService) {}
+  constructor(private readonly iamService: IamService, private readonly webhookConfig: WorkspaceWebhookConfigService) {}
 
   // ============================================================
   // Organization endpoints (public discoverability + admin CRUD)
@@ -366,9 +366,36 @@ export class IamController {
 
   @Get('private/settings/webhook-status')
   @UseGuards(JwtAuthGuard)
-  getWebhookStatus(@Req() req: any) {
-    return { configured: !!workspaceWebhook(req.user.organization_id),
+  async getWebhookStatus(@Req() req: any) {
+    return { ...await this.webhookConfig.status(req.user.organization_id),
       canManage: ['org_admin', 'workspace_owner'].includes(req.user.role) && !req.apiKeyContext };
+  }
+
+  private assertWebhookManager(req: any) {
+    if (!req.user.organization_id || req.apiKeyContext || !['org_admin', 'workspace_owner'].includes(req.user.role))
+      throw new ForbiddenException('A workspace administrator session is required');
+  }
+
+  @Put('private/settings/webhook')
+  @UseGuards(JwtAuthGuard, OrgScopeGuard)
+  async configureWebhook(@Req() req: any, @Body() body: { url?: unknown }) {
+    this.assertWebhookManager(req);
+    if (typeof body?.url !== 'string') throw new BadRequestException('A webhook URL is required');
+    return this.webhookConfig.update(req.user.organization_id, req.user.id, body.url);
+  }
+
+  @Delete('private/settings/webhook')
+  @UseGuards(JwtAuthGuard, OrgScopeGuard)
+  async disableWebhook(@Req() req: any) {
+    this.assertWebhookManager(req);
+    return this.webhookConfig.update(req.user.organization_id, req.user.id, null);
+  }
+
+  @Post('private/settings/webhook/rotate-key')
+  @UseGuards(JwtAuthGuard, OrgScopeGuard)
+  async rotateWebhookKey(@Req() req: any) {
+    this.assertWebhookManager(req);
+    return this.webhookConfig.rotate(req.user.organization_id, req.user.id);
   }
 
   @Post('private/settings/preferences')

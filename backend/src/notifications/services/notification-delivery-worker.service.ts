@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash, randomUUID } from 'node:crypto';
 import { MoreThan, Repository } from 'typeorm';
@@ -9,6 +9,7 @@ import { NotificationDeliveryJob } from '../entities/notification-delivery-job.e
 import { workspaceNotificationChannels } from '../notification-channel-policy';
 import { deliverWorkspaceWebhook, webhookAdminEnabled, webhookFingerprint, workspaceWebhook } from '../workspace-webhook';
 import { NotificationService } from './notification.service';
+import { WorkspaceWebhookConfigService } from './workspace-webhook-config.service';
 
 const INTERVAL_MS = 30_000;
 const LEASE_MS = 5 * 60_000;
@@ -29,6 +30,7 @@ export class NotificationDeliveryWorker implements OnModuleInit, OnModuleDestroy
     private readonly notifications: NotificationService,
     private readonly health: JobHealthService,
     private readonly audit: AuditService,
+    @Optional() private readonly webhookConfig?: WorkspaceWebhookConfigService,
   ) {}
 
   onModuleInit() {
@@ -80,7 +82,7 @@ export class NotificationDeliveryWorker implements OnModuleInit, OnModuleDestroy
       select: ['id', 'email', 'email_verified', 'preferences', 'role'],
     });
     if (job.channel === 'webhook') {
-      const url = workspaceWebhook(job.recipient_org_id);
+      const url = this.webhookConfig ? await this.webhookConfig.resolve(job.recipient_org_id) : workspaceWebhook(job.recipient_org_id);
       if (!user || !webhookAdminEnabled(user) || !url || webhookFingerprint(url) !== job.recipient_fingerprint) {
         await this.finish(job, { status: 'skipped', completed_at: now, last_error: 'webhook_unavailable_or_opted_out' });
         await this.notifications.recordWebhookDelivery(job, 'skipped');

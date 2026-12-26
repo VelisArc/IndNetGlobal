@@ -1015,7 +1015,7 @@ export class NotificationService {
             !channels || typeof channels !== 'object' || Array.isArray(channels)) {
           throw new BadRequestException(`per_type.${type} must be an object`);
         }
-        const next = { email: true, sms: false, push: true, in_app: true, ...(merged[type] || {}) };
+        const next = { email: type !== 'saved_search_alert', sms: false, push: true, in_app: true, ...(merged[type] || {}) };
         for (const channel of ['email', 'sms', 'push', 'in_app']) {
           if (channel in channels) {
             if (typeof channels[channel] !== 'boolean') throw new BadRequestException(`${type}.${channel} must be boolean`);
@@ -1203,7 +1203,7 @@ export class NotificationService {
     manager: EntityManager,
     orgId: string,
     notification: WorkspaceNotification,
-    audience: { userId?: string; roles?: string[]; excludeUserId?: string } = {},
+    audience: { userId?: string; roles?: string[]; excludeUserId?: string; workspaceWebhook?: boolean } = {},
   ): Promise<StagedNotifications> {
     if (!orgId || !/^[a-z][a-z0-9_]{0,99}$/.test(notification.type || '') ||
         !notification.title || !notification.body) {
@@ -1255,7 +1255,8 @@ export class NotificationService {
       if (page.length < 250) break;
     }
     // One privacy-preserving summary per event, even when several admins opt in.
-    const webhook = this.webhookConfig ? await this.webhookConfig.resolve(orgId, manager) : workspaceWebhook(orgId);
+    const webhook = audience.workspaceWebhook === false ? null :
+      this.webhookConfig ? await this.webhookConfig.resolve(orgId, manager) : workspaceWebhook(orgId);
     if (webhook) {
       const admins = await users.createQueryBuilder('u')
         .select(['u.id', 'u.role', 'u.preferences'])

@@ -43,7 +43,10 @@ The worker checks up to 50 searches every five minutes. A failed search keeps
 its previous baseline for the next attempt. Disable processing with
 `SAVED_SEARCH_ALERTS_ENABLED=false`; job health is available in platform
 monitoring. Apply `SavedSearchAlerts20261227200000` before deployment. Alerts
-are opt-in and do not send email.
+are opt-in. Discovery alert email requires an additional explicit per-type
+opt-in in notification settings and a verified address. Delivery uses the
+workspace queue and rechecks current preferences before sending. Private search
+alerts are never forwarded to workspace webhooks.
 
 Failed checks retain the last successful baseline and rotate behind other work.
 The discovery page displays consecutive failures and can prioritize a retry for

@@ -8,10 +8,12 @@ import { GlobalSearchService } from './global-search.service';
 import { SearchController } from './search.controller';
 import { Product } from '../catalog/entities/product.entity';
 import { SupplierProfile } from '../public-profile/entities/supplier-profile.entity';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 @Global()
 @Module({
   imports: [
+    NotificationsModule,
     TypeOrmModule.forFeature([
       SearchSynonym,
       SearchHistory,

@@ -82,6 +82,7 @@ jobs:
             test/inbound.integration.cjs
             test/discovery.integration.cjs
             test/search.integration.cjs
+            test/spend-cube.integration.cjs
             test/catalog-variants.integration.cjs
             test/marketplace-variant-returns.integration.cjs
             test/user-lifecycle.integration.cjs

@@ -1040,53 +1040,84 @@ export class AnalyticsService {
     orgId: string,
     startDate?: Date,
     endDate?: Date,
+    currency?: string,
+    page = 1,
+    limit = 50,
   ): Promise<any> {
-    try {
-      const start = startDate || new Date(Date.now() - 365 * 86400000);
-      const end = endDate || new Date();
-      const result = await this.runRawQuery(
-        `SELECT 
-          po.id, po.po_number, po.supplier_name, po.total_amount,
-          COALESCE(q.total_amount, po.total_amount) as budget_estimate,
-          po.created_at,
-          (COALESCE(q.total_amount, po.total_amount) - po.total_amount) as savings
-         FROM procurement_purchase_orders po
-         LEFT JOIN procurement_quotes q ON po.quote_id = q.id::text
-         WHERE po.organization_id = $1 AND po.created_at BETWEEN $2 AND $3`,
-        [orgId, start.toISOString(), end.toISOString()],
-      );
-      const totalSavings = result.reduce(
-        (sum: number, r: any) => sum + (Number(r.savings) || 0),
-        0,
-      );
-      const totalSpend = result.reduce(
-        (sum: number, r: any) => sum + Number(r.total_amount || 0),
-        0,
-      );
-      const totalBudget = result.reduce(
-        (sum: number, r: any) => sum + Number(r.budget_estimate || 0),
-        0,
-      );
-      return {
-        total_savings: totalSavings,
-        total_spend: totalSpend,
-        total_budget: totalBudget,
-        savings_rate:
-          totalBudget > 0 ? Math.round((totalSavings / totalBudget) * 100) : 0,
-        orders_with_savings: result.filter((r: any) => Number(r.savings) > 0)
-          .length,
-        details: result.slice(0, 100),
-      };
-    } catch (err) {
-      this.logger.error(`Savings report error: ${err.message}`);
-      return {
-        total_savings: 0,
-        total_spend: 0,
-        total_budget: 0,
-        savings_rate: 0,
-        details: [],
-      };
+    const { sql, params, start, end } = this.savingsSource(orgId, startDate, endDate, currency);
+    if (!Number.isSafeInteger(page) || page < 1 || page > 1000000 ||
+        !Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+      throw new BadRequestException('Invalid savings pagination');
     }
+    const groups = await this.runRawQuery(`${sql}
+      SELECT currency, COUNT(*) AS order_count, COUNT(quoted_amount) AS comparable_count,
+        COALESCE(SUM(total_amount), 0) AS total_spend,
+        COALESCE(SUM(CASE WHEN quoted_amount IS NOT NULL THEN total_amount ELSE 0 END), 0) AS comparable_spend,
+        COALESCE(SUM(quoted_amount), 0) AS quoted_total,
+        COALESCE(SUM(CASE WHEN quoted_amount > total_amount THEN quoted_amount - total_amount ELSE 0 END), 0) AS gross_savings,
+        COALESCE(SUM(CASE WHEN total_amount > quoted_amount THEN total_amount - quoted_amount ELSE 0 END), 0) AS overruns,
+        COUNT(CASE WHEN quoted_amount > total_amount THEN 1 END) AS orders_with_savings
+      FROM comparable GROUP BY currency ORDER BY currency`, params);
+    const byCurrency = groups.map((row: any) => ({ ...row,
+      order_count: Number(row.order_count), comparable_count: Number(row.comparable_count),
+      orders_with_savings: Number(row.orders_with_savings),
+      savings_rate: Number(row.quoted_total) > 0
+        ? Math.round((Number(row.gross_savings) - Number(row.overruns)) / Number(row.quoted_total) * 10000) / 100 : null,
+    }));
+    const details = await this.runRawQuery(`${sql}
+      SELECT *, CASE WHEN quoted_amount IS NOT NULL THEN quoted_amount - total_amount ELSE NULL END AS savings
+      FROM comparable ORDER BY created_at DESC, id DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+    [...params, limit, (page - 1) * limit]);
+    const total = byCurrency.reduce((sum: number, row: any) => sum + row.order_count, 0);
+    const single = byCurrency.length === 1 ? byCurrency[0] : undefined;
+    return { start: start.toISOString(), end: end.toISOString(), by_currency: byCurrency,
+      total, page, limit, total_pages: Math.max(1, Math.ceil(total / limit)), details,
+      // Legacy scalar fields are meaningful only when the result has one currency.
+      total_savings: single ? Number(single.gross_savings) - Number(single.overruns) : null,
+      total_spend: single ? Number(single.total_spend) : null,
+      total_budget: single ? Number(single.quoted_total) : null,
+      savings_rate: single?.savings_rate ?? null, orders_with_savings: single?.orders_with_savings ?? null };
+  }
+
+  private savingsSource(orgId: string, startDate?: Date, endDate?: Date, currency?: string) {
+    if (!orgId || (currency !== undefined && !/^[A-Z]{3}$/.test(currency))) {
+      throw new BadRequestException('Invalid workspace or currency');
+    }
+    const start = startDate || new Date(Date.now() - 365 * 86400000);
+    const end = endDate || new Date();
+    if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || start > end) {
+      throw new BadRequestException('Invalid savings period');
+    }
+    const pg = this.reportRepo.manager.connection.options.type === 'postgres';
+    const cast = pg ? '::text' : '';
+    const normalized = `COALESCE(NULLIF(UPPER(TRIM(po.currency)), ''), 'UNSPECIFIED')`;
+    const params: any[] = [orgId, start.toISOString(), end.toISOString()];
+    const currencyFilter = currency ? ` AND ${normalized} = $4` : '';
+    if (currency) params.push(currency);
+    const sql = `WITH comparable AS (
+      SELECT po.id, po.po_number, po.supplier_name, po.total_amount, po.created_at,
+        ${normalized} AS currency,
+        CASE WHEN q.total_amount >= 0 AND po.total_amount >= 0 THEN q.total_amount ELSE NULL END AS quoted_amount
+      FROM procurement_purchase_orders po
+      LEFT JOIN procurement_quotes q ON po.quote_id${cast} = q.id${cast}
+        AND UPPER(TRIM(q.currency)) = UPPER(TRIM(po.currency)) AND NULLIF(TRIM(po.currency), '') IS NOT NULL
+        AND (q.organization_id${cast} = po.organization_id${cast}
+          OR EXISTS (SELECT 1 FROM procurement_quote_requests qr WHERE qr.id${cast} = q.quote_request_id${cast} AND qr.organization_id${cast} = po.organization_id${cast})
+          OR EXISTS (SELECT 1 FROM inquiries i WHERE i.id${cast} = q.inquiry_id${cast} AND i.buyer_org_id${cast} = po.organization_id${cast}))
+      WHERE po.organization_id = $1 AND po.created_at BETWEEN $2 AND $3
+        AND LOWER(COALESCE(po.status, '')) NOT IN ('draft', 'cancelled', 'canceled', 'rejected')${currencyFilter}
+    )`;
+    return { sql, params, start, end };
+  }
+
+  async exportSavingsReport(orgId: string, start?: Date, end?: Date, currency?: string) {
+    const { sql, params } = this.savingsSource(orgId, start, end, currency);
+    const rows = await this.runRawQuery(`${sql}
+      SELECT *, CASE WHEN quoted_amount IS NOT NULL THEN quoted_amount - total_amount ELSE NULL END AS savings
+      FROM comparable ORDER BY created_at DESC, id DESC LIMIT 10001`, params);
+    if (rows.length > 10000) throw new BadRequestException('Export exceeds 10,000 orders. Narrow the date range or currency.');
+    const keys = ['po_number', 'supplier_name', 'currency', 'created_at', 'total_amount', 'quoted_amount', 'savings'];
+    return serializeCsv(keys.map(key => ({ header: key, key })), rows);
   }
 
   // ============================================================

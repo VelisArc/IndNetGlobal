@@ -38,11 +38,15 @@ export function productionConfigurationErrors(
           'DATABASE_URL must identify a PostgreSQL host and database',
         );
       const sslModes = url.searchParams.getAll('sslmode');
+      const localDatabase = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
       if (sslModes.length > 1)
         errors.push('DATABASE_URL must specify sslmode at most once');
-      if (sslModes.some((mode) => !['require', 'verify-ca', 'verify-full'].includes(mode.toLowerCase())))
+      if (sslModes.some((mode) => !(
+        ['require', 'verify-ca', 'verify-full'].includes(mode.toLowerCase()) ||
+        (localDatabase && ['disable', 'allow', 'prefer'].includes(mode.toLowerCase()))
+      )))
         errors.push(
-          'DATABASE_URL sslmode must require TLS or certificate verification',
+          'DATABASE_URL sslmode must require TLS or certificate verification for remote hosts',
         );
     } catch {
       errors.push('DATABASE_URL is invalid');

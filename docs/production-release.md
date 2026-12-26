@@ -11,6 +11,8 @@ the primary deploy command use the same policy. Invalid port/pool/timeout values
 and insecure explicit CORS origins fail without displaying their values.
 `DB_SSL=true` verifies server certificates. Provision the appropriate trusted CA
 for private database infrastructure rather than disabling verification.
+Explicit non-TLS PostgreSQL modes are accepted only for loopback hosts used by
+the primary deployment. Remote hosts require TLS when an sslmode is specified.
 
 `SHUTDOWN_DRAIN_MS` controls the shutdown discovery window (production default
 1500 ms, maximum 10000 ms). Readiness and new API requests return 503 during

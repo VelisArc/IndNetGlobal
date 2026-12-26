@@ -45,4 +45,17 @@ describe('production configuration release gate', () => {
       DATABASE_URL: 'postgres://user:password@db/app?sslmode=verify-full',
     })).toEqual([]);
   });
+
+  it('permits local PostgreSQL transport while requiring TLS for remote hosts', () => {
+    for (const host of ['localhost', '127.0.0.1', '[::1]']) {
+      expect(productionConfigurationErrors({
+        ...baseline(), DATABASE_URL: `postgres://user:password@${host}/app?sslmode=disable`,
+      })).toEqual([]);
+    }
+    for (const mode of ['disable', 'allow', 'prefer', 'no-verify']) {
+      expect(productionConfigurationErrors({
+        ...baseline(), DATABASE_URL: `postgres://user:password@db.example/app?sslmode=${mode}`,
+      }).join(' ')).toMatch(/must require TLS/);
+    }
+  });
 });

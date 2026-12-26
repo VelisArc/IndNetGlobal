@@ -61,18 +61,23 @@ describe('PaymentGatewayService PayU webhook hardening', () => {
     expect(repo.save).not.toHaveBeenCalled();
   });
 
-  it('does not capture when the signed amount mismatches the order', async () => {
+  it.each(['500.00', '999.99', '1000.001'])('does not capture a mismatched amount %s', async (amount) => {
     const order = makeOrder();
     repo.findOne.mockResolvedValue(order);
     await service.handlePayUWebhookStatus('tx_1', 'success', {
-      amount: '500.00',
+      amount,
       mihpayid: 'm_1',
     });
     expect(order.status).toBe('created');
-    expect(order.metadata.payu_amount_mismatch).toEqual({
-      paid: 500,
-      expected: 1000,
-    });
+    expect(order.metadata.payu_amount_mismatch.expected).toBe(1000);
+  });
+
+  it('ignores orders belonging to a different provider', async () => {
+    const order = makeOrder({ provider: 'razorpay' });
+    repo.findOne.mockResolvedValue(order);
+    await service.handlePayUWebhookStatus('tx_1', 'success', { amount: '1000.00' });
+    expect(order.status).toBe('created');
+    expect(qb.execute).not.toHaveBeenCalled();
   });
 
   it('captures a matching success and records the payment id', async () => {

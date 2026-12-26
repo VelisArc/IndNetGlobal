@@ -38,6 +38,8 @@ import {
 import { PLAN_FEATURES, PLAN_LIMITS } from './plan-catalog';
 import { PLATFORM_ORGANIZATION_ID } from '../admin/platform-team.constants';
 import { workspaceStorageMb } from '../entitlements/workspace-storage';
+import { subscriptionPayUCallback } from '../utils/subscription-checkout-policy';
+import { matchesPayUAmount } from '../payment/payu-amount';
 
 function inquiryRequestHash(value: unknown): string {
   const canonical = (item: any): any => {
@@ -1483,6 +1485,8 @@ export class SubscriptionService implements OnModuleInit {
   ): Promise<any> {
     const interval = data.interval === 'yearly' ? 'yearly' : 'monthly';
     const targetPlan = this.getActivePlan(data.plan_id || 'premium');
+    if ((targetPlan.currency || 'INR').toUpperCase() !== 'INR')
+      throw new BadRequestException('PayU checkout requires an INR plan');
     if (targetPlan.contact_only) {
       throw new BadRequestException(
         'Enterprise plans are arranged with our sales team. Please use the Contact page.',
@@ -1658,8 +1662,8 @@ export class SubscriptionService implements OnModuleInit {
         firstname: order.metadata?.firstname,
         email: order.metadata?.email,
         phone: order.metadata?.phone,
-        surl: order.metadata?.surl,
-        furl: order.metadata?.furl,
+        surl: subscriptionPayUCallback(order.metadata?.surl),
+        furl: subscriptionPayUCallback(order.metadata?.surl),
         hash: order.metadata?.hash,
         udf1: order.metadata?.udf1 || '',
         udf2: order.metadata?.udf2 || '',
@@ -1717,6 +1721,10 @@ export class SubscriptionService implements OnModuleInit {
     }
 
     try {
+      if (status === 'success' && (!orderId || !paymentId)) {
+        await completeWebhookReceipt(this.webhookEventRepo, receipt.id, 'rejected');
+        return { status: 'rejected', message: 'PayU payment reference is missing' };
+      }
       if (orderId) {
         await this.paymentGatewayService.handlePayUWebhookStatus(
           orderId,
@@ -1726,23 +1734,35 @@ export class SubscriptionService implements OnModuleInit {
         );
       }
 
+      if (status === 'success' && !orgId) {
+        await completeWebhookReceipt(this.webhookEventRepo, receipt.id, 'rejected');
+        return { status: 'rejected', message: 'PayU subscription workspace is missing' };
+      }
       if (status === 'success' && orgId) {
-        const sub = await this.getSubscription(orgId).catch(() => null);
+        const sub = await this.subRepo.findOne({ where: { organization_id: orgId } });
+        if (!sub) {
+          await completeWebhookReceipt(this.webhookEventRepo, receipt.id, 'rejected');
+          return { status: 'rejected', message: 'PayU subscription workspace was not found' };
+        }
         if (sub) {
           const pendingPayment = sub.billing?.pending_payment;
           const alreadyApplied =
-            sub.billing?.last_payment?.payment_id === paymentId;
+            sub.billing?.last_payment?.payment_id === paymentId &&
+            sub.billing?.last_payment?.order_id === orderId &&
+            sub.billing?.last_payment?.provider === 'payu';
+          if (!alreadyApplied && (pendingPayment?.order_id !== orderId || pendingPayment?.provider !== 'payu')) {
+            await this.auditService.log({ organization_id: orgId, action: 'subscription.payu_unmatched_payment',
+              resource_type: 'payu_webhook', resource_id: paymentId || orderId,
+              metadata: { order_id: orderId, payment_id: paymentId } });
+            await completeWebhookReceipt(this.webhookEventRepo, receipt.id, 'rejected');
+            return { status: 'rejected', message: 'PayU payment does not match the pending subscription' };
+          }
           if (pendingPayment?.order_id === orderId && !alreadyApplied) {
             // The signed amount must match what the server quoted. PayU signs
             // the payload, but a provider-side or checkout manipulation should
             // never activate a larger plan for a smaller payment.
             const expectedAmount = Number(pendingPayment.amount);
-            const paidAmount = Number(data.amount);
-            if (
-              !Number.isFinite(paidAmount) ||
-              !Number.isFinite(expectedAmount) ||
-              Math.abs(paidAmount - expectedAmount) > 0.01
-            ) {
+            if (!matchesPayUAmount(data.amount, expectedAmount, pendingPayment.amount_subunits)) {
               await this.auditService.log({
                 organization_id: orgId,
                 action: 'subscription.payu_webhook_amount_mismatch',
@@ -1866,7 +1886,7 @@ export class SubscriptionService implements OnModuleInit {
       };
     } catch (error) {
       return {
-        status: status || 'failed',
+        status: 'failed',
         verified: false,
         message: (error as Error)?.message || 'PayU verification failed',
       };

@@ -15,6 +15,9 @@ frontend/.wrangler/
 *.tsbuildinfo
 
 # Environment files
+/secrets/
+*.private-backup.zip
+*.backup-password.txt
 .env
 .env.local
 .env.production

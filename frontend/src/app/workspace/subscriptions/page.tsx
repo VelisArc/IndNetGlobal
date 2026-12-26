@@ -13,13 +13,14 @@ import {
   ShieldCheck,
   Download,
 } from "lucide-react";
-import { apiGet, apiPost } from "@/lib/api";
+import { apiErrorMessage, apiGet, apiPost } from "@/lib/api";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
 import { Toaster, toast } from "sonner";
 import { COUNTRY_CODES } from "@/lib/country-codes";
+import { canUseSubscriptionPayU } from "@/lib/subscription-payment-policy";
 
 interface Plan {
   id: string;
@@ -75,7 +76,19 @@ interface RazorpaySuccessResponse {
 
 interface RazorpayInstance {
   open: () => void;
-  on: (event: "payment.failed", handler: (response: any) => void) => void;
+  on: (event: "payment.failed", handler: (response: { error?: { description?: string } }) => void) => void;
+}
+
+interface PaymentHistoryItem {
+  id: string;
+  order_id: string;
+  created_at?: string;
+  provider: string;
+  payment_id?: string;
+  metadata?: { captured_payment_id?: string; txnid?: string };
+  amount: number | string;
+  currency?: string;
+  status: string;
 }
 
 interface RazorpayOptions {
@@ -119,14 +132,14 @@ const limitText = (key: string, value: number) =>
     : key === "max_storage_mb"
       ? `${value} MB`
       : String(value);
-const getErrorMessage = (error: any, fallback: string) => {
-  const message =
-    error?.response?.data?.message ||
-    error?.response?.data?.error ||
-    error?.message ||
-    fallback;
-  if (Array.isArray(message)) return message.join(", ");
-  return typeof message === "string" && message.trim() ? message : fallback;
+const getErrorMessage = apiErrorMessage;
+const checkoutAmount = (plan: Plan, interval: "monthly" | "yearly") => {
+  const amount = interval === "yearly" ? Math.round(Number(plan.price) * 10) : Number(plan.price);
+  try {
+    return new Intl.NumberFormat("en-IN", { style: "currency", currency: plan.currency || "INR" }).format(amount);
+  } catch {
+    return `${amount.toLocaleString("en-IN")} ${plan.currency}`;
+  }
 };
 const formatDate = (value?: string) => {
   if (!value) return "";
@@ -187,10 +200,12 @@ export default function SubscriptionsPage() {
   const [loading, setLoading] = useState(true);
   const [acting, setActing] = useState("");
   const [selectedPlanForPayment, setSelectedPlanForPayment] = useState<Plan | null>(null);
-  const [selectedGateway, setSelectedGateway] = useState<"payu" | "razorpay">("payu");
+  const [selectedGateway, setSelectedGateway] = useState<"payu" | "razorpay">("razorpay");
+  const [payuAvailableHere, setPayuAvailableHere] = useState(false);
+  const [paymentMethods, setPaymentMethods] = useState<{ payu: boolean; razorpay: boolean } | null>(null);
   const [customerPhone, setCustomerPhone] = useState("");
   const [countryDialCode, setCountryDialCode] = useState("+91");
-  const [paymentHistory, setPaymentHistory] = useState<any[]>([]);
+  const [paymentHistory, setPaymentHistory] = useState<PaymentHistoryItem[]>([]);
   const [historyOffset, setHistoryOffset] = useState<number | null>(null);
   const [historyError, setHistoryError] = useState("");
   const [loadingHistory, setLoadingHistory] = useState(false);
@@ -233,7 +248,7 @@ export default function SubscriptionsPage() {
     setLoadingHistory(true);
     setHistoryError("");
     try {
-      const page = await apiGet<{ payments: any[]; next_offset: number | null }>(
+      const page = await apiGet<{ payments: PaymentHistoryItem[]; next_offset: number | null }>(
         `/subscription/payment-history?offset=${historyOffset}`,
       );
       setPaymentHistory(current => {
@@ -256,7 +271,7 @@ export default function SubscriptionsPage() {
         apiGet<Subscription>("/subscription"),
         apiGet<{ plans: Plan[] }>("/plans"),
         apiGet<UsageResponse>("/subscription/usage"),
-        apiGet<{ payments: any[]; next_offset: number | null }>("/subscription/payment-history")
+        apiGet<{ payments: PaymentHistoryItem[]; next_offset: number | null }>("/subscription/payment-history")
           .catch(error => {
             setHistoryError(error?.response?.status === 403
               ? "Payment receipts are available to workspace administrators."
@@ -264,6 +279,9 @@ export default function SubscriptionsPage() {
             return { payments: [], next_offset: null };
           }),
       ]);
+      void apiGet<{ payu: boolean; razorpay: boolean }>("/subscription/payment-methods", undefined, { silentStatuses: [403] })
+        .then(setPaymentMethods)
+        .catch(() => setPaymentMethods({ payu: false, razorpay: false }));
       setSubscription(sub);
       // Inactive plans stay visible in the admin console, but tenants must
       // never be offered a plan that has been disabled.
@@ -283,12 +301,15 @@ export default function SubscriptionsPage() {
     loadBilling();
 
     if (typeof window !== "undefined") {
+      const available = canUseSubscriptionPayU(window.location, process.env.NODE_ENV !== "production");
+      setPayuAvailableHere(available);
+      if (available) setSelectedGateway("payu");
       const params = new URLSearchParams(window.location.search);
       const paymentStatus = params.get("payment");
       const provider = params.get("provider");
       if (paymentStatus === "success" || paymentStatus === "processing") {
         if (paymentStatus === "success") {
-          toast.success("Payment confirmed — your plan is now active.");
+          toast.info("Payment return received. Checking your subscription status.");
         } else {
           toast.info(
             provider === "payu"
@@ -309,10 +330,16 @@ export default function SubscriptionsPage() {
     }
   }, []);
 
+  useEffect(() => {
+    if (paymentMethods) {
+      setSelectedGateway(payuAvailableHere && paymentMethods.payu ? "payu" : "razorpay");
+    }
+  }, [payuAvailableHere, paymentMethods]);
+
   const runAction = async (
     name: string,
     url: string,
-    body?: any,
+    body?: unknown,
     success?: string,
   ) => {
     setActing(name);
@@ -330,13 +357,6 @@ export default function SubscriptionsPage() {
   const startPayUCheckout = async (plan: Plan) => {
     setActing(plan.id);
     try {
-      const currentOrigin =
-        typeof window !== "undefined"
-          ? window.location.origin
-          : "https://indnetglobal.com";
-      const surl = `${currentOrigin}/payment/payu/callback`;
-      const furl = `${currentOrigin}/payment/payu/callback`;
-
       const rawDigits = customerPhone.replace(/\D/g, "");
       const formattedPhone = rawDigits
         ? (countryDialCode === "+91" ? rawDigits.slice(-10) : `${countryDialCode}${rawDigits}`)
@@ -351,8 +371,6 @@ export default function SubscriptionsPage() {
         plan_id: plan.id,
         interval,
         customer_phone: formattedPhone,
-        surl,
-        furl,
       });
 
       if (!checkout?.action_url || !checkout?.params) {
@@ -815,13 +833,9 @@ export default function SubscriptionsPage() {
                 </div>
                 <div className="text-right">
                   <span className="text-xl font-bold text-slate-900">
-                    ₹
-                    {(
-                      (selectedPlanForPayment.price || 0) *
-                      (interval === "yearly" ? 10 : 1)
-                    ).toLocaleString()}
+                    {checkoutAmount(selectedPlanForPayment, interval)}
                   </span>
-                  <span className="text-xs text-slate-500"> + GST</span>
+                  <span className="block text-xs text-slate-500">Total payable</span>
                 </div>
               </div>
             </div>
@@ -831,10 +845,13 @@ export default function SubscriptionsPage() {
                 Choose Payment Gateway
               </label>
 
-              {/* PayU Option */}
-              <div
+              {/* PayU returns to the India site for signed verification. */}
+              {payuAvailableHere && paymentMethods?.payu ? (
+              <button
+                type="button"
+                aria-pressed={selectedGateway === "payu"}
                 onClick={() => setSelectedGateway("payu")}
-                className={`flex items-center justify-between p-4 rounded-xl border-2 cursor-pointer transition-all ${
+                className={`flex w-full text-left items-center justify-between p-4 rounded-xl border-2 cursor-pointer transition-all ${
                   selectedGateway === "payu"
                     ? "border-emerald-600 bg-emerald-50/50 shadow-sm ring-1 ring-emerald-600/20"
                     : "border-slate-200 hover:border-slate-300 bg-white"
@@ -860,17 +877,29 @@ export default function SubscriptionsPage() {
                       </span>
                     </div>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      UPI, Credit/Debit Cards, NetBanking (Official MID: 13836343)
+                      UPI, Credit/Debit Cards and NetBanking
                     </p>
                   </div>
                 </div>
                 <Badge variant="success">Recommended</Badge>
-              </div>
+              </button>
+              ) : !payuAvailableHere ? (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
+                  <p>PayU checkout is available on indnet.in.</p>
+                  <a className="font-semibold text-primary-700 underline" href="https://indnet.in/workspace/subscriptions">
+                    Switch to indnet.in for PayU
+                  </a>
+                  <p className="text-xs text-slate-500">You may need to sign in again on the India site.</p>
+                </div>
+              ) : <p className="text-sm text-slate-600">PayU is currently unavailable.</p>}
 
               {/* Razorpay Option */}
-              <div
+              <button
+                type="button"
+                aria-pressed={selectedGateway === "razorpay"}
+                disabled={!paymentMethods?.razorpay}
                 onClick={() => setSelectedGateway("razorpay")}
-                className={`flex items-center justify-between p-4 rounded-xl border-2 cursor-pointer transition-all ${
+                className={`flex w-full text-left items-center justify-between p-4 rounded-xl border-2 cursor-pointer transition-all ${
                   selectedGateway === "razorpay"
                     ? "border-blue-600 bg-blue-50/50 shadow-sm ring-1 ring-blue-600/20"
                     : "border-slate-200 hover:border-slate-300 bg-white"
@@ -900,8 +929,8 @@ export default function SubscriptionsPage() {
                     </p>
                   </div>
                 </div>
-                <Badge variant="info">Active</Badge>
-              </div>
+                <Badge variant="info">{paymentMethods?.razorpay ? "Active" : "Unavailable"}</Badge>
+              </button>
             </div>
 
             <div>
@@ -942,7 +971,7 @@ export default function SubscriptionsPage() {
               <Button
                 variant="primary"
                 className="flex-1"
-                disabled={Boolean(acting)}
+                disabled={Boolean(acting) || !paymentMethods?.[selectedGateway] || (selectedGateway === "payu" && !payuAvailableHere)}
                 isLoading={Boolean(acting)}
                 onClick={() => {
                   const targetPlan = selectedPlanForPayment;

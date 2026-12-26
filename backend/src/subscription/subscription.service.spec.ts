@@ -125,7 +125,7 @@ describe('SubscriptionService Razorpay webhook idempotency', () => {
       expect(webhookRepo.update).not.toHaveBeenCalled();
     });
 
-    it('processes successful PayU webhook and updates status', async () => {
+    it('rejects a successful PayU event without a subscription workspace', async () => {
       webhookRepo.insert.mockResolvedValue({});
 
       const res = await service.handlePayUWebhook({
@@ -136,7 +136,7 @@ describe('SubscriptionService Razorpay webhook idempotency', () => {
         amount: '1000.00',
       });
 
-      expect(res).toEqual({ status: 'success' });
+      expect(res).toEqual({ status: 'rejected', message: 'PayU subscription workspace is missing' });
       expect(gateway.handlePayUWebhookStatus).toHaveBeenCalledWith(
         'tx_999',
         'success',
@@ -145,11 +145,11 @@ describe('SubscriptionService Razorpay webhook idempotency', () => {
       );
       expect(webhookRepo.update).toHaveBeenCalledWith(
         { id: expect.any(String), status: 'processing' },
-        expect.objectContaining({ status: 'processed' }),
+        expect.objectContaining({ status: 'rejected' }),
       );
     });
 
-    it('rejects a success webhook whose signed amount is below the quoted price', async () => {
+    it.each(['10.00', '2998.99'])('rejects a signed amount %s below the quoted price', async (amount) => {
       subRepo.findOne.mockResolvedValue({
         id: 'sub-1',
         organization_id: 'org-1',
@@ -184,7 +184,7 @@ describe('SubscriptionService Razorpay webhook idempotency', () => {
         udf1: 'org-1',
         status: 'success',
         hash: 'validhash',
-        amount: '10.00',
+        amount,
       });
 
       expect(res).toEqual({
@@ -201,6 +201,18 @@ describe('SubscriptionService Razorpay webhook idempotency', () => {
           action: 'subscription.payu_webhook_amount_mismatch',
         }),
       );
+    });
+
+    it('does not report success for a payment without a matching pending checkout', async () => {
+      subRepo.findOne.mockResolvedValue({ id: 'sub-3', organization_id: 'org-3', plan: 'free',
+        status: 'active', billing: { pending_payment: { provider: 'razorpay', order_id: 'other' } } });
+      const activate = jest.spyOn(service as any, 'activatePaidSubscription').mockResolvedValue(undefined);
+      const result = await service.verifyPayUBrowserResponse({ txnid: 'tx_unmatched', mihpayid: 'payu_unmatched',
+        udf1: 'org-3', status: 'success', hash: 'validhash', amount: '2999.00' });
+      expect(result).toEqual(expect.objectContaining({ verified: false, status: 'failed' }));
+      expect(activate).not.toHaveBeenCalled();
+      expect(webhookRepo.update).toHaveBeenCalledWith(
+        { id: expect.any(String), status: 'processing' }, expect.objectContaining({ status: 'rejected' }));
     });
 
     it('activates the quoted plan when the signed amount matches', async () => {
@@ -448,6 +460,7 @@ describe('SubscriptionService PayU browser verification', () => {
   let service: SubscriptionService;
   let webhookRepo: any;
   let gateway: any;
+  let subRepo: any;
 
   beforeEach(() => {
     process.env.PAYU_MERCHANT_SALT = 'test-salt';
@@ -461,8 +474,9 @@ describe('SubscriptionService PayU browser verification', () => {
       verifyPayUWebhookHash: jest.fn().mockReturnValue(true),
       handlePayUWebhookStatus: jest.fn().mockResolvedValue(undefined),
     };
+    subRepo = { findOne: jest.fn().mockResolvedValue(null) };
     service = new SubscriptionService(
-      { findOne: jest.fn().mockResolvedValue(null) } as any,
+      subRepo,
       {} as any,
       webhookRepo,
       {} as any,
@@ -496,14 +510,20 @@ describe('SubscriptionService PayU browser verification', () => {
       hash: 'forged',
     });
     expect(res.verified).toBe(false);
-    expect(res.status).toBe('success');
+    expect(res.status).toBe('failed');
     expect(gateway.handlePayUWebhookStatus).not.toHaveBeenCalled();
   });
 
   it('verifies a signed success response and activates idempotently', async () => {
+    subRepo.findOne.mockResolvedValue({ plan: 'free', billing: { pending_payment: {
+      provider: 'payu', order_id: 'tx_3', plan_id: 'premium', interval: 'monthly',
+      amount: 2999, amount_subunits: 299900,
+    } } });
+    jest.spyOn(service as any, 'activatePaidSubscription').mockResolvedValue(undefined);
     const res = await service.verifyPayUBrowserResponse({
       txnid: 'tx_3',
       mihpayid: 'payu_3',
+      udf1: 'org-3',
       status: 'success',
       hash: 'validhash',
       amount: '2999.00',
@@ -514,7 +534,7 @@ describe('SubscriptionService PayU browser verification', () => {
       'tx_3',
       'success',
       expect.any(Object),
-      undefined,
+      'org-3',
     );
   });
 

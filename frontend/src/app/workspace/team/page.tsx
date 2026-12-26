@@ -229,11 +229,11 @@ export default function TeamActivityPage() {
     } finally {
       setLoadingActivity(false);
     }
-  }, [page, selectedMember, action, resourceType, appliedSearch, startDate, endDate, refreshKey]);
+  }, [page, selectedMember, action, resourceType, appliedSearch, startDate, endDate]);
 
   useEffect(() => {
     loadActivity();
-  }, [loadActivity]);
+  }, [loadActivity, refreshKey]);
 
   const resetFilters = () => {
     setSelectedMember('');

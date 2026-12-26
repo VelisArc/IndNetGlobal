@@ -98,17 +98,17 @@ export default function AdminUsersPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, appliedSearch, role, status, refreshKey]);
+  }, [page, appliedSearch, role, status]);
 
   useEffect(() => {
     load();
-  }, [load]);
+  }, [load, refreshKey]);
 
   useEffect(() => {
     setPage(1);
   }, [appliedSearch, role, status]);
 
-  const patchUser = async (target: AdminUser, patch: Record<string, any>, success: string) => {
+  const patchUser = async (target: AdminUser, patch: Record<string, unknown>, success: string) => {
     setBusyId(target.id);
     try {
       const updated = await apiPatch<AdminUser>(`/private/admin/users/${target.id}`, patch);

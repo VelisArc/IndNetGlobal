@@ -14,14 +14,14 @@ import {
 } from '@tanstack/react-table';
 import { ChevronDown, ChevronUp, ChevronsUpDown, ChevronLeft, ChevronRight, Search } from 'lucide-react';
 
-interface DataTableProps<T extends Record<string, any>> {
+interface DataTableProps<T extends Record<string, unknown>> {
   data: T[];
   columns: {
     id: string;
     header: string;
     accessorKey?: string;
-    accessorFn?: (row: T) => any;
-    cell?: (info: { getValue: () => any; row: { original: T } }) => React.ReactNode;
+    accessorFn?: (row: T) => unknown;
+    cell?: (info: { getValue: () => unknown; row: { original: T } }) => React.ReactNode;
     enableSorting?: boolean;
     enableFiltering?: boolean;
   }[];
@@ -35,7 +35,7 @@ interface DataTableProps<T extends Record<string, any>> {
   isLoading?: boolean;
 }
 
-export function DataTable<T extends Record<string, any>>({
+export function DataTable<T extends Record<string, unknown>>({
   data,
   columns: columnDefs,
   searchable = true,

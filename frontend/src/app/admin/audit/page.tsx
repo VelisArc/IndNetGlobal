@@ -27,7 +27,7 @@ interface AuditEntry {
   action: string;
   resource_type: string;
   resource_id: string;
-  metadata?: Record<string, any> | null;
+  metadata?: Record<string, unknown> | null;
   created_at: string;
 }
 
@@ -83,11 +83,11 @@ export default function AdminAuditPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, appliedSearch, action, refreshKey]);
+  }, [page, appliedSearch, action]);
 
   useEffect(() => {
     load();
-  }, [load]);
+  }, [load, refreshKey]);
 
   useEffect(() => {
     setPage(1);

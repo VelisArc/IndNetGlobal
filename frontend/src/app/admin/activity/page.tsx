@@ -117,11 +117,11 @@ export default function AdminActivityPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, organizationId, action, resourceType, appliedSearch, startDate, endDate, refreshKey]);
+  }, [page, organizationId, action, resourceType, appliedSearch, startDate, endDate]);
 
   useEffect(() => {
     load();
-  }, [load]);
+  }, [load, refreshKey]);
 
   return (
     <div className="space-y-4">

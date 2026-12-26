@@ -16,6 +16,8 @@ import { GatewayRefund } from './entities/gateway-refund.entity';
 import { GatewayRefundLedger } from './gateway-refund-ledger';
 import { GatewayRefundReviewStore, VerifiedRefundEvent } from './gateway-refund-review-store';
 import { resolvePayUCallbackUrl } from '../utils/frontend-url.util';
+import { subscriptionPayUCallback } from '../utils/subscription-checkout-policy';
+import { matchesPayUAmount } from './payu-amount';
 
 export interface PaymentProvider {
   id: string;
@@ -499,8 +501,9 @@ export class PaymentGatewayService {
     // default (`APP_BASE_URL` or a hard-coded domain) could send payers to a
     // domain this deployment does not serve, and a request-supplied URL was
     // trusted verbatim.
-    const surl = resolvePayUCallbackUrl(data.metadata?.surl);
-    const furl = resolvePayUCallbackUrl(
+    const subscription = data.metadata?.purpose === 'subscription';
+    const surl = subscription ? subscriptionPayUCallback(data.metadata?.surl) : resolvePayUCallbackUrl(data.metadata?.surl);
+    const furl = subscription ? surl : resolvePayUCallbackUrl(
       data.metadata?.furl || data.metadata?.surl,
     );
 
@@ -1270,7 +1273,7 @@ export class PaymentGatewayService {
     const order = await this.gatewayOrderRepo.findOne({
       where: { order_id: txnid },
     });
-    if (!order) return;
+    if (!order || order.provider !== 'payu') return;
     if (
       expectedOrganizationId &&
       order.organization_id !== expectedOrganizationId
@@ -1295,11 +1298,7 @@ export class PaymentGatewayService {
           ? NaN
           : Number(rawAmt);
       const expectedAmount = Number(order.amount);
-      if (
-        !Number.isFinite(paidAmount) ||
-        !Number.isFinite(expectedAmount) ||
-        Math.abs(paidAmount - expectedAmount) > 0.01
-      ) {
+      if (!matchesPayUAmount(rawAmt, expectedAmount)) {
         this.logger.warn(
           `PayU webhook amount mismatch for ${txnid}: paid=${String(rawAmt)} expected=${expectedAmount}; order not captured`,
         );

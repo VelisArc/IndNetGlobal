@@ -25,6 +25,7 @@ import { OrgScopeGuard } from '../guards/org-scope.guard';
 import { ProfileCompleteGuard } from '../auth/guards/profile-complete.guard';
 import { requireFields, requireString } from '../utils/validation.util';
 import { resolveFrontendOrigin } from '../utils/frontend-url.util';
+import { PAYU_SUBSCRIPTION_ORIGIN, subscriptionPayUOrigin, subscriptionPaymentMethods } from '../utils/subscription-checkout-policy';
 
 @Controller('api/v1')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -47,6 +48,7 @@ export class SubscriptionController {
     @Req() req: any,
     @Body() body: { interval?: 'monthly' | 'yearly' },
   ) {
+    if (!subscriptionPaymentMethods().razorpay) throw new BadRequestException('Razorpay checkout is unavailable');
     return this.subscriptionService.createRazorpayCheckout(
       req.user.organization_id,
       req.user.id,
@@ -125,6 +127,7 @@ export class SubscriptionController {
     @Req() req: any,
     @Body() body: { plan_id?: string; interval?: 'monthly' | 'yearly' },
   ) {
+    if (!subscriptionPaymentMethods().razorpay) throw new BadRequestException('Razorpay checkout is unavailable');
     return this.subscriptionService.createRazorpayCheckout(
       req.user.organization_id,
       req.user.id,
@@ -166,17 +169,27 @@ export class SubscriptionController {
     },
   ) {
     const user = req.user || {};
+    if (!subscriptionPaymentMethods().payu) throw new BadRequestException('PayU checkout is unavailable');
+    const callbackOrigin = subscriptionPayUOrigin(req.headers?.origin);
     return this.subscriptionService.createPayUCheckout(
       user.organization_id,
       user.id,
       {
         ...body,
+        surl: callbackOrigin,
+        furl: callbackOrigin,
         customer_email:
           body.customer_email || user.email || 'billing@indnetglobal.com',
         customer_name: body.customer_name || user.first_name || 'Admin',
         customer_phone: body.customer_phone || user.phone || '9876543210',
       },
     );
+  }
+
+  @Get('subscription/payment-methods')
+  @Roles(Role.ORG_ADMIN)
+  getSubscriptionPaymentMethods() {
+    return subscriptionPaymentMethods();
   }
 
   @Public()
@@ -229,7 +242,7 @@ export class SubscriptionController {
     // redirect. The deployment's own configured frontend is the only target.
     const redirectUrl = new URL(
       '/workspace/subscriptions',
-      resolveFrontendOrigin(),
+      process.env.NODE_ENV === 'production' ? PAYU_SUBSCRIPTION_ORIGIN : resolveFrontendOrigin(),
     );
     const isSuccess = status === 'success' && processed;
     redirectUrl.searchParams.set('payment', isSuccess ? 'success' : 'failed');

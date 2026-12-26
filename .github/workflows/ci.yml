@@ -215,6 +215,7 @@ jobs:
           NEXT_BUILD_MAX_OLD_SPACE_MB: "4096"
           NODE_OPTIONS: --max-old-space-size=4096
       - run: npm run test:session
+      - run: npm run test:subscription-payments
       - run: npm run test:realtime
       - run: npm run test:proxy
       - run: npm run test:workspace-preferences

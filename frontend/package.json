@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "test:session": "node scripts/test-api-session.cjs",
+    "test:subscription-payments": "node --test scripts/test-subscription-payments.cjs",
     "test:realtime": "node scripts/test-realtime.cjs",
     "test:proxy": "node scripts/test-api-proxy.cjs",
     "test:workspace-preferences": "node scripts/test-workspace-preferences.cjs",

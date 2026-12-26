@@ -11,7 +11,7 @@ export function ChatMessageActions({ message, mine, conversationId, pinned, onUp
   mine: boolean;
   conversationId: string;
   pinned: boolean;
-  onUpdated: (message: any) => void;
+  onUpdated: (message: unknown) => void;
   onPinChanged: () => void;
   getName: (id: string) => string;
 }) {

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { subscriptionReturnOrigin } from '@/lib/subscription-payment-policy';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -41,7 +42,7 @@ function backendApiBase(): string {
  * subscriptions page via GET, reflecting the verified result.
  */
 export async function POST(req: NextRequest) {
-  const origin = req.nextUrl.origin;
+  const origin = subscriptionReturnOrigin(req.nextUrl.origin, process.env.NODE_ENV === 'production');
   let status = '';
   let txnid = '';
   const fields: Record<string, string> = {};
@@ -99,7 +100,7 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
-  const origin = req.nextUrl.origin;
+  const origin = subscriptionReturnOrigin(req.nextUrl.origin, process.env.NODE_ENV === 'production');
   return NextResponse.redirect(
     new URL('/workspace/subscriptions', origin).toString(),
     303,

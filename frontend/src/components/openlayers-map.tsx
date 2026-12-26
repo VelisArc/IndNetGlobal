@@ -153,14 +153,6 @@ const corridorStyle = new Style({
   }),
 });
 
-const distanceLineStyle = new Style({
-  stroke: new Stroke({
-    color: 'rgba(239, 68, 68, 0.7)',
-    width: 2.5,
-    lineDash: [6, 6],
-  }),
-});
-
 function getMarkerStyle(location: OpenLayersLocation, isActive: boolean) {
   const kind = location.markerKind || 'default';
   const color = kindColors[kind] || statusColors[location.status || ''] || '#2563eb';
@@ -291,9 +283,6 @@ export function OpenLayersMap({
     onMapClickRef.current = onMapClick;
   }, [onMapClick]);
 
-  // Distance measurement state
-  const distancePointsRef = useRef<[number, number][]>([]);
-
   // Map customization
   const [mapTileSetting, setMapTileSetting] = useState('osm');
   const [zoomSetting, setZoomSetting] = useState(zoom);
@@ -302,7 +291,7 @@ export function OpenLayersMap({
   // view, so later data changes never re-create the map.
   const initialLocationsRef = useRef(locations);
 
-  const loadMapConfig = () => {
+  const loadMapConfig = useCallback(() => {
     if (typeof window !== 'undefined') {
       try {
         const theme = localStorage.getItem('indnet_map_theme') || localStorage.getItem('indnet_geo_tile') || 'standard';
@@ -319,7 +308,7 @@ export function OpenLayersMap({
         // localStorage not available
       }
     }
-  };
+  }, [zoom]);
 
   useEffect(() => {
     loadMapConfig();
@@ -330,7 +319,7 @@ export function OpenLayersMap({
     };
     window.addEventListener('indnet-ecosystem-update', handleUpdate);
     return () => window.removeEventListener('indnet-ecosystem-update', handleUpdate);
-  }, []);
+  }, [loadMapConfig]);
 
   // Sync selectedId
   useEffect(() => {

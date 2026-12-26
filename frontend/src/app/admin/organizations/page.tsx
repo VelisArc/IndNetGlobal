@@ -125,11 +125,11 @@ export default function AdminOrganizationsPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, appliedSearch, type, status, verification, refreshKey]);
+  }, [page, appliedSearch, type, status, verification]);
 
   useEffect(() => {
     load();
-  }, [load]);
+  }, [load, refreshKey]);
 
   useEffect(() => {
     setPage(1);

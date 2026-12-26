@@ -66,9 +66,9 @@ export default function AdminCatalogPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, appliedSearch, status, visibility, refreshKey]);
+  }, [page, appliedSearch, status, visibility]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(); }, [load, refreshKey]);
 
   const moderate = async (product: CatalogProduct, action: 'approve' | 'reject' | 'activate' | 'deactivate') => {
     const changes = action === 'approve'

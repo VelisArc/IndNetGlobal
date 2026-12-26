@@ -71,11 +71,11 @@ export default function AdminSynonymsPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, appliedSearch, scope, refreshKey]);
+  }, [page, appliedSearch, scope]);
 
   useEffect(() => {
     load();
-  }, [load]);
+  }, [load, refreshKey]);
 
   useEffect(() => {
     setPage(1);

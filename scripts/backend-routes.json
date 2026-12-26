@@ -5412,6 +5412,13 @@
  },
  {
   "file": "backend\\src\\subscription\\subscription.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/subscription/payment-methods",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN"
+ },
+ {
+  "file": "backend\\src\\subscription\\subscription.controller.ts",
   "method": "POST",
   "path": "/api/v1/webhooks/razorpay",
   "pub": true,

@@ -101,6 +101,15 @@ if (command === 'next') {
   }
   spawnCommand = process.execPath;
   spawnArgs = [`--max-old-space-size=${heapMb}`, cliEntry, ...commandArgs];
+} else if (command === 'eslint') {
+  // Invoke the JavaScript entry point directly to preserve arguments on Windows.
+  const cliEntry = join(projectRoot, 'node_modules', 'eslint', 'bin', 'eslint.js');
+  if (!existsSync(cliEntry)) {
+    console.error('with-heap: ESLint is not installed. Run npm ci first.');
+    process.exit(1);
+  }
+  spawnCommand = process.execPath;
+  spawnArgs = [`--max-old-space-size=${heapMb}`, cliEntry, ...commandArgs];
 } else {
   const localBin = resolveLocalBin(command);
   if (localBin) {

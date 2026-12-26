@@ -100,11 +100,11 @@ export default function AdminVerificationsPage() {
     } finally {
       setLoading(false);
     }
-  }, [status, refreshKey]);
+  }, [status]);
 
   useEffect(() => {
     load();
-  }, [load]);
+  }, [load, refreshKey]);
 
   const queueCount = useMemo(
     () => cases.filter((item) => ['pending', 'in_review'].includes(item.status)).length,

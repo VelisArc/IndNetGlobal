@@ -55,11 +55,12 @@ export default function AdminGeoPage() {
   const [form, setForm] = useState<Record<string, any>>({});
 
   const parent = path.length > 0 ? path[path.length - 1] : null;
+  const parentId = parent?.id;
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await apiGet<GeoEntity[]>('/geo/hierarchy', parent ? { parentId: parent.id } : undefined);
+      const data = await apiGet<GeoEntity[]>('/geo/hierarchy', parentId ? { parentId } : undefined);
       setItems(Array.isArray(data) ? data : []);
     } catch (error) {
       toast.error(errorMessage(error, 'Failed to load geo hierarchy'));
@@ -67,11 +68,11 @@ export default function AdminGeoPage() {
     } finally {
       setLoading(false);
     }
-  }, [parent?.id, refreshKey]);
+  }, [parentId]);
 
   useEffect(() => {
     load();
-  }, [load]);
+  }, [load, refreshKey]);
 
   const openCreate = () => {
     setEditing(null);

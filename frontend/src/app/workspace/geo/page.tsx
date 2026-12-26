@@ -104,28 +104,6 @@ export default function WorkspaceGeoPage() {
   const [nearbyRadiusUsed, setNearbyRadiusUsed] = useState(100);
   const [showNearby, setShowNearby] = useState(false);
 
-  // Map config
-  const [config, setConfig] = useState({ geoTile: 'osm', geoThickness: 2 });
-
-  const loadConfig = () => {
-    if (typeof window !== 'undefined') {
-      setConfig({
-        geoTile: localStorage.getItem('indnet_geo_tile') || 'osm',
-        geoThickness: Number(localStorage.getItem('indnet_geo_thickness') || 2),
-      });
-    }
-  };
-
-  useEffect(() => {
-    loadConfig();
-    const handler = (e: Event) => {
-      const ce = e as CustomEvent;
-      if (ce.detail?.reset || ['geoTile', 'geoThickness'].includes(ce.detail?.key)) loadConfig();
-    };
-    window.addEventListener('indnet-ecosystem-update', handler);
-    return () => window.removeEventListener('indnet-ecosystem-update', handler);
-  }, []);
-
   // ============================================================
   // Fetch map data from backend
   // ============================================================

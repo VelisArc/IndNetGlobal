@@ -15,19 +15,26 @@ test('production releases share one non-cancelling workflow lock', () => {
   assert.deepEqual(workflow.jobs.frontend.needs, ['backend']);
   assert.deepEqual(workflow.jobs['verify-production'].needs, ['backend', 'frontend']);
 });
-const { isCurrentRelease } = require('./check-release-head.cjs');
+const { isEligibleRelease } = require('./check-release-head.cjs');
 
-test('release head check rejects invalid input and detects stale releases', () => {
-  const sha = 'a'.repeat(40);
-  assert.equal(isCurrentRelease(sha, sha + '\trefs/heads/main\n'), true);
-  assert.equal(isCurrentRelease(sha, 'b'.repeat(40) + '\trefs/heads/main\n'), false);
-  assert.throws(() => isCurrentRelease('short', sha + '\trefs/heads/main'));
-  assert.throws(() => isCurrentRelease(sha, sha + '\trefs/heads/other'));
+test('release eligibility advances along main without rolling production back', () => {
+  const [a, b, c, other] = ['a', 'b', 'c', 'd'].map(x => x.repeat(40));
+  const ancestry = (older, newer) => older === newer || [a + b, a + c, b + c].includes(older + newer);
+  const check = (expected, head, live, mode = 'backend') =>
+    isEligibleRelease({ expected, head, live, mode }, ancestry);
+  assert.equal(check(b, c, a), true);
+  assert.equal(check(a, c, b), false);
+  assert.equal(check(other, c, a), false);
+  assert.equal(check(b, c, other), false);
+  assert.equal(check(b, c, b, 'frontend'), true);
+  assert.equal(check(b, c, c, 'frontend'), false);
+  assert.throws(() => check('short', c, a));
+  assert.throws(() => check(b, c, a, 'invalid'));
 });
 
-test('each production deployment checks the current main head', () => {
-  for (const job of [workflow.jobs.backend, workflow.jobs.frontend]) {
-    const check = job.steps.find(step => step.run === 'node scripts/check-release-head.cjs');
+test('each production deployment checks release eligibility', () => {
+  for (const [mode, job] of [['backend', workflow.jobs.backend], ['frontend', workflow.jobs.frontend]]) {
+    const check = job.steps.find(step => step.run === 'node scripts/check-release-head.cjs ' + mode);
     assert.equal(check.id, 'release_head');
     assert.equal(job.outputs.release_current, "${{ steps.release_head.outputs.current }}");
     const deploy = job.steps.find(step => step.name?.startsWith('Deploy '));

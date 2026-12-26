@@ -140,12 +140,14 @@ work beyond the focused checks recorded for this cycle.
 
 ## Superseded workflows
 
-Before each production deployment, CI resolves the current `main` head and
-compares it with the workflow SHA. Superseded runs skip deployment and live
-verification. A failed branch lookup stops deployment. The workflow lock
-serializes releases, while the head check prevents rerunning an old workflow
-from rolling back a newer release. A commit can still arrive after the check;
-the next successful workflow deploys that commit.
+Before each deployment, CI checks that the workflow SHA remains on `main`.
+The backend can advance production to a validated ancestor of the current head
+when the live commit is its ancestor. This allows progress during frequent
+pushes while preventing an old workflow from rolling production back. The
+frontend deploys only when the live backend already reports the workflow SHA.
+Failed branch, ancestry or health lookups stop deployment. The workflow lock
+serializes the complete release, and later successful runs advance to newer
+commits.
 # Report schedule migration compatibility
 
 The report schedule migration adds request keys and lifecycle fields to legacy

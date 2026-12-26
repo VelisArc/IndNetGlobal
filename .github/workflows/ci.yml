@@ -136,7 +136,7 @@ jobs:
         id: release_head
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         working-directory: .
-        run: node scripts/check-release-head.cjs
+        run: node scripts/check-release-head.cjs backend
       - name: Deploy backend (zero-downtime blue/green on OCI VM)
         if: steps.release_head.outputs.current == 'true'
         working-directory: .
@@ -252,7 +252,7 @@ jobs:
         id: release_head
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         working-directory: .
-        run: node scripts/check-release-head.cjs
+        run: node scripts/check-release-head.cjs frontend
       - name: Deploy OpenNext Worker to Cloudflare
         if: steps.release_head.outputs.current == 'true'
         env:

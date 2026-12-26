@@ -1,5 +1,13 @@
 # Expansion continuity
 
+## Signing, receiving and discovery recovery
+
+The current cycle adds private document signing request management and review
+downloads, partial supplier-return recovery with idempotent movement records,
+and saved-search alert failure tracking and orderly shutdown. Signing checks
+file ownership again at submission. See the linked workflow guides for the
+individual API contracts and operational limits.
+
 ## Transactional workspace notifications
 
 Marketplace and procurement order creation and operations assignments now stage

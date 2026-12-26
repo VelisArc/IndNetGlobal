@@ -76,6 +76,8 @@ export class PartialReturnRecovery20261229210000 implements MigrationInterface {
 
   async down(runner: QueryRunner) {
     if (runner.connection.options.type !== 'postgres') return;
+    const [{ schema }] = await runner.query('SELECT current_schema() AS schema');
+    const ns = '"' + String(schema).replace(/"/g, '""') + '"';
     const [{ count }] = await runner.query('SELECT COUNT(*) AS count FROM inbound_return_recoveries');
     const [{ partial }] = await runner.query("SELECT COUNT(*) AS partial FROM inbound_rma_returns WHERE recovered_quantity > 0 AND status <> 'recovered'");
     if (Number(count) || Number(partial)) throw new Error('Recovery history must be reconciled before rollback');

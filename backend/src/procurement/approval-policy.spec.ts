@@ -69,14 +69,14 @@ describe('purchase order approval policies', () => {
     service.dataSource = { options: { type: 'better-sqlite3' }, transaction: async fn => fn(manager) };
     service.ALLOWED_PO_TRANSITIONS = { pending_approval: ['pending_acknowledgement', 'rejected'] };
     service.notificationService = { publishStaged: jest.fn() };
-    await expect(service.decideDualPurchaseOrderApproval('org-1', 'approval', { status: 'approved' }, 'requester'))
+    await expect(service.decidePurchaseOrderApproval('org-1', 'approval', { status: 'approved' }, 2, 'requester'))
       .rejects.toBeInstanceOf(ForbiddenException);
-    await service.decideDualPurchaseOrderApproval('org-1', 'approval', { status: 'approved' }, 'reviewer-1');
+    await service.decidePurchaseOrderApproval('org-1', 'approval', { status: 'approved' }, 2, 'reviewer-1');
     expect(approval.status).toBe('pending');
     expect(orders.save).not.toHaveBeenCalled();
-    await expect(service.decideDualPurchaseOrderApproval('org-1', 'approval', { status: 'approved' }, 'reviewer-1'))
+    await expect(service.decidePurchaseOrderApproval('org-1', 'approval', { status: 'approved' }, 2, 'reviewer-1'))
       .rejects.toBeInstanceOf(ConflictException);
-    await service.decideDualPurchaseOrderApproval('org-1', 'approval', { status: 'approved' }, 'reviewer-2');
+    await service.decidePurchaseOrderApproval('org-1', 'approval', { status: 'approved' }, 2, 'reviewer-2');
     expect(approval.status).toBe('approved');
     expect(po.status).toBe('pending_acknowledgement');
     expect(audit.save).toHaveBeenCalledTimes(2);

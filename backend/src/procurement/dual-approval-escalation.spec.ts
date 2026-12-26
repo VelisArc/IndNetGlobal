@@ -19,7 +19,7 @@ describe('escalated dual purchase order approvals', () => {
 
   it('records a vote on an escalated approval', async () => {
     const { service, approvals, audit } = setup('escalated');
-    const result = await service.decideDualPurchaseOrderApproval('org', 'approval', { status: 'approved' }, 'approver');
+    const result = await service.decidePurchaseOrderApproval('org', 'approval', { status: 'approved' }, 2, 'approver');
     expect(result.metadata.approval_votes).toEqual([expect.objectContaining({ user_id: 'approver' })]);
     expect(approvals.save).toHaveBeenCalledTimes(1);
     expect(audit.save).toHaveBeenCalledTimes(1);
@@ -27,7 +27,7 @@ describe('escalated dual purchase order approvals', () => {
 
   it('rejects a duplicate vote after escalation', async () => {
     const { service, approvals } = setup('escalated', [{ user_id: 'approver' }]);
-    await expect(service.decideDualPurchaseOrderApproval('org', 'approval', { status: 'approved' }, 'approver'))
+    await expect(service.decidePurchaseOrderApproval('org', 'approval', { status: 'approved' }, 2, 'approver'))
       .rejects.toBeInstanceOf(ConflictException);
     expect(approvals.save).not.toHaveBeenCalled();
   });

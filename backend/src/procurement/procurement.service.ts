@@ -1432,6 +1432,7 @@ export class ProcurementService {
       where: { id: approvalId, organization_id: orgId },
     });
     if (!approval) throw new NotFoundException('Approval not found');
+    if (!isOpenApproval(approval.status)) return approval;
     if (approval.resource_type === 'purchase_order' || approval.resource_type === 'po') {
       let policy: ApprovalPolicy | null = null;
       if (approval.policy_id) {
@@ -1453,7 +1454,7 @@ export class ProcurementService {
       }
       const required = Math.max(Number(approval.metadata?.required_approvers ?? 1), Number(policy?.rules?.required_approvers ?? 1));
       if (![1, 2].includes(required)) throw new ConflictException('Unsupported approval policy');
-      if (required === 2) return this.decideDualPurchaseOrderApproval(orgId, approvalId, dto, actorId);
+      return this.decidePurchaseOrderApproval(orgId, approvalId, dto, required as 1 | 2, actorId);
     }
     if (!isOpenApproval(approval.status)) {
       // Idempotent: a repeated decision must not re-run side effects such as
@@ -1611,7 +1612,7 @@ export class ProcurementService {
     return saved;
   }
 
-  private async decideDualPurchaseOrderApproval(orgId: string, id: string, dto: DecideApprovalDto, actorId?: string): Promise<Approval> {
+  private async decidePurchaseOrderApproval(orgId: string, id: string, dto: DecideApprovalDto, required: 1 | 2, actorId?: string): Promise<Approval> {
     if (!actorId) throw new ForbiddenException('An authenticated approver is required');
     const result = await this.dataSource.transaction(async manager => {
       const approvals = manager.getRepository(Approval);
@@ -1624,10 +1625,10 @@ export class ProcurementService {
         ? approval.metadata.approval_votes : [];
       if (votes.some(vote => vote.user_id === actorId)) throw new ConflictException('Your approval has already been recorded');
       const staged: StagedNotifications[] = [];
-      const metadata = { ...(approval.metadata || {}), required_approvers: 2 };
+      const metadata = { ...(approval.metadata || {}), required_approvers: required };
       if (dto.status === 'approved') votes.push({ user_id: actorId, at: new Date().toISOString(), comment: dto.comment });
       approval.metadata = { ...metadata, approval_votes: votes };
-      if (dto.status === 'rejected' || votes.length >= 2) {
+      if (dto.status === 'rejected' || votes.length >= required) {
         const orders = manager.getRepository(PurchaseOrder);
         const po = await orders.findOne({ where: { id: approval.resource_id, organization_id: orgId }, ...(lock ? { lock } : {}) });
         if (!po) throw new NotFoundException('Purchase order not found');
@@ -1653,8 +1654,8 @@ export class ProcurementService {
       }
       const saved = await approvals.save(approval);
       await manager.getRepository(AuditLog).save({ organization_id: orgId, actor_user_id: actorId,
-        action: dto.status === 'approved' ? 'approval.vote' : 'approval.rejected', resource_type: 'approval', resource_id: id,
-        metadata: { decision: dto.status, comment: dto.comment, votes: votes.length, required_approvers: 2 } });
+        action: dto.status === 'approved' && required === 2 ? 'approval.vote' : 'approval.' + dto.status, resource_type: 'approval', resource_id: id,
+        metadata: { decision: dto.status, comment: dto.comment, votes: votes.length, required_approvers: required } });
       return { approval: saved, staged };
     });
     await this.notificationService.publishStaged(result.staged);

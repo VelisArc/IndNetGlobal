@@ -43,6 +43,11 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci --no-audit
+      - name: Audit workspace and admin routes
+        working-directory: .
+        run: |
+          node scripts/audit-panel-links.cjs
+          node scripts/audit-panel-routes.cjs
       - run: npm audit --omit=dev --audit-level=moderate
       - run: npm test
       - run: npm run test:e2e -- --runInBand

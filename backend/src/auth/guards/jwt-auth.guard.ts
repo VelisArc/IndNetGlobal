@@ -304,6 +304,9 @@ export class JwtAuthGuard implements CanActivate {
         [/procurement\//i, 'orders'],
         [/payment/i, 'payments'],
         [/feedback/i, 'feedback'],
+        // Specific modules take precedence over the generic search endpoint.
+        [/\/chat\//i, 'chat'],
+        [/\/assistant\//i, 'assistant'],
         [/\/search(?:\/|$)/i, 'products'],
         [
           /auth\/(?:sessions|devices|login-history|security|gdpr|sso\/providers|2fa\/status)/i,
@@ -323,9 +326,7 @@ export class JwtAuthGuard implements CanActivate {
         [/settings/i, 'settings'],
         [/favorites/i, 'favorites'],
         [/\/geo\//i, 'geo'],
-        [/\/chat\//i, 'chat'],
         [/\/notifications(?:\/|$)/i, 'notifications'],
-        [/\/assistant\//i, 'assistant'],
         [/\/audit\//i, 'audit'],
         [/\/activity(?:\/|$)/i, 'audit'],
         [/subscription(?:\/|$)/i, 'subscription'],

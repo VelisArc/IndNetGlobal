@@ -9,6 +9,8 @@ const { NotificationDeliveryJob } = require('../dist/notifications/entities/noti
 const { NotificationDeliveryLog } = require('../dist/notifications/entities/notification-delivery-log.entity');
 const { User } = require('../dist/iam/entities/user.entity');
 const { Organization } = require('../dist/iam/entities/organization.entity');
+const { ProcurementService } = require('../dist/procurement/procurement.service');
+const { Approval } = require('../dist/procurement/entities/approval.entity');
 
 (async () => {
   const { db, close } = await openIsolatedDatabase({ prefix: 'notify_queue' });
@@ -25,7 +27,7 @@ const { Organization } = require('../dist/iam/entities/organization.entity');
     const b = await makeUser('bravo', org.id, true, false);
     await makeUser('charlie', org.id, false);
     const d = await makeUser('delta', org.id, true);
-    await makeUser('outsider', other.id, true);
+    const outsider = await makeUser('outsider', other.id, true);
     const notifications = new NotificationService(repo(Notification), repo(User), repo(NotificationDeliveryLog), { emitNotification() {} });
     await assert.rejects(notifications.broadcast('', { type: 'quote_received', title: 'Quote', body: 'Review' }));
     assert.deepEqual(await notifications.broadcast(org.id, { type: 'quote_received', title: 'Quote', body: 'Review' }),
@@ -67,6 +69,35 @@ const { Organization } = require('../dist/iam/entities/organization.entity');
     assert.equal(page.total, 3);
     assert.equal('body' in page.items[0], false);
     assert.equal('recipient_fingerprint' in page.items[0], false);
+    const before = await repo(Notification).count();
+    const beforeJobs = await jobs.count();
+    await assert.rejects(db.transaction(async manager => {
+      await notifications.stageWorkspaceNotification(manager, org.id,
+        { type: 'marketplace_order', title: 'Order', body: 'Review order' }, { userId: a.id });
+      throw new Error('rollback fixture');
+    }), /rollback fixture/);
+    assert.equal(await repo(Notification).count(), before);
+    assert.equal(await jobs.count(), beforeJobs);
+    const staged = await db.transaction(manager => notifications.stageWorkspaceNotification(manager, org.id,
+      { type: 'marketplace_order', title: 'Order', body: 'Review order' }, { userId: a.id }));
+    assert.equal(staged.rows.length, 1);
+    assert.equal(staged.queued, 1);
+    await notifications.publishStaged([staged]);
+    const isolated = await db.transaction(manager => notifications.stageWorkspaceNotification(manager, org.id,
+      { type: 'marketplace_order', title: 'Order', body: 'Review order' }, { userId: outsider.id }));
+    assert.equal(isolated.rows.length, 0);
+    const procurement = Object.assign(Object.create(ProcurementService.prototype), {
+      dataSource: db, notificationService: notifications,
+    });
+    const approval = { resource_type: 'purchase_request', resource_id: randomUUID(), approver_user_id: a.id };
+    await assert.rejects(procurement.requestApproval(org.id, { ...approval, approver_user_id: outsider.id }),
+      error => error.status === 404);
+    const approvalCount = await repo(Approval).count();
+    const savedApproval = await procurement.requestApproval(org.id, approval, a.id);
+    assert.equal(await repo(Approval).count(), approvalCount + 1);
+    assert.equal(await repo(Notification).countBy({ user_id: a.id, type: 'approval_required' }), 1);
+    assert.equal((await repo(Notification).findOneByOrFail({ user_id: a.id, type: 'approval_required' })).action_data.approval_id,
+      savedApproval.id);
     console.log('Notification queue integration passed');
   } finally { await close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

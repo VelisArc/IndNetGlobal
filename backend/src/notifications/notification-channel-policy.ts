@@ -1,6 +1,7 @@
 /** Types surfaced in workspace notification settings. */
 const WORKSPACE_EMAIL_TYPES = new Set([
   'rfq_received', 'quote_received', 'approval_required', 'po_created', 'inquiry_received',
+  'po_received', 'marketplace_order', 'operations_task_assigned',
 ]);
 
 export function workspaceNotificationChannels(preferences: Record<string, any> | null | undefined, type: string) {

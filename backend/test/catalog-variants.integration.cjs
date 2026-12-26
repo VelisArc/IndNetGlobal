@@ -38,6 +38,7 @@ const { CompanyProfile } = require('../dist/public-profile/entities/company-prof
     const market = Object.assign(Object.create(MarketplaceService.prototype), {
       productRepo, orderRepo: db.getRepository(MarketplaceOrder), userRepo: db.getRepository(User),
       profileRepo: db.getRepository(CompanyProfile), auditService, notifyOrderEvent: async () => {},
+      notifications: require('./support/test-notifications.cjs').testNotifications(db),
       closeOpenShippingRequests: async () => {},
     });
     const user = { id: actor, organization_id: buyer };

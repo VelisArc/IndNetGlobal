@@ -30,6 +30,9 @@ export default function SettingsPage() {
     'approval_required',
     'po_created',
     'inquiry_received',
+    'po_received',
+    'marketplace_order',
+    'operations_task_assigned',
   ] as const;
   const [notificationEmail, setNotificationEmail] = useState<Record<string, boolean>>({});
   const [notificationInApp, setNotificationInApp] = useState<Record<string, boolean>>({});
@@ -315,6 +318,9 @@ export default function SettingsPage() {
               { key: 'approval_required', label: 'Approval Requests', desc: 'When something needs your approval' },
               { key: 'po_created', label: 'Purchase Orders', desc: 'When a purchase order is created' },
               { key: 'inquiry_received', label: 'New Inquiries', desc: 'When a sourcing inquiry is received' },
+              { key: 'po_received', label: 'Supplier Orders', desc: 'When your workspace receives a purchase order' },
+              { key: 'marketplace_order', label: 'Marketplace Orders', desc: 'When a marketplace order is placed' },
+              { key: 'operations_task_assigned', label: 'Task Assignments', desc: 'When a task is assigned to you' },
             ].map((n) => (
               <div key={n.key} className="flex flex-wrap items-center justify-between gap-3 py-3 border-b border-border last:border-0">
                 <div>

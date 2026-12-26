@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomBytes } from 'crypto';
-import { In, Repository } from 'typeorm';
+import { EntityManager, In, Repository } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import { Product } from '../catalog/entities/product.entity';
 import { ProductVariant } from '../catalog/entities/product-variant.entity';
@@ -17,7 +17,7 @@ import { CompanyProfile } from '../public-profile/entities/company-profile.entit
 import { isCompanyProfileComplete } from '../public-profile/company-profile-completeness';
 import { Organization } from '../iam/entities/organization.entity';
 import { User } from '../iam/entities/user.entity';
-import { NotificationService } from '../notifications/services/notification.service';
+import { NotificationService, StagedNotifications } from '../notifications/services/notification.service';
 import { PaymentGatewayService } from '../payment/payment-gateway.service';
 import {
   MarketplaceOrder,
@@ -210,7 +210,7 @@ export class MarketplaceService {
     });
     // Variant edits and purchases acquire the same product lock. Stock is
     // deducted in the transaction that creates the order.
-    const saved = await this.orderRepo.manager.transaction(async manager => {
+    const result = await this.orderRepo.manager.transaction(async manager => {
       const locked = await manager.getRepository(Product).findOne({
         where: { id: product.id },
         ...(manager.connection.options.type === 'postgres' ? { lock: { mode: 'pessimistic_write' as const } } : {}),
@@ -258,54 +258,11 @@ export class MarketplaceService {
           shipping_mode: shippingMode, shipping_amount: shippingAmount,
         },
       }, manager);
-      return created;
+      const staged = await this.stageNewOrderNotifications(manager, created);
+      return { order: created, staged };
     });
-
-    if (awaitingShippingQuote) {
-      await this.notifyOrderEvent(
-        saved,
-        'seller',
-        'Order received — shipping quote needed',
-        `${saved.buyer_name} ordered ${saved.product_name}. Request a logistics partner for pickup and delivery before dispatch.`,
-      );
-      await this.notifyOrderEvent(
-        saved,
-        'buyer',
-        'Order placed — shipping quote pending',
-        `Your order for ${saved.product_name} is reserved. ${saved.seller_name} will arrange a logistics partner and share the distance-based shipping quote before payment.`,
-      );
-      return { order: this.toDto(saved), shipping_quote_required: true };
-    }
-
-    if (paymentMethod === 'online') {
-      await this.notifyOrderEvent(
-        saved,
-        'seller',
-        'New order — direct payment pending',
-        `${saved.buyer_name} placed an order for ${saved.product_name}. The buyer will pay you directly using your published payment details; mark the order paid once the amount arrives.`,
-      );
-      await this.notifyOrderEvent(
-        saved,
-        'buyer',
-        'Order placed — pay the seller',
-        `Pay ${saved.seller_name} directly using the UPI id or payment link shown on this order. The seller will confirm receipt before dispatch.`,
-      );
-      return { order: this.toDto(saved) };
-    }
-
-    await this.notifyOrderEvent(
-      saved,
-      'seller',
-      'New order placed',
-      `${saved.buyer_name} placed a pay-on-delivery order for ${saved.product_name}.`,
-    );
-    await this.notifyOrderEvent(
-      saved,
-      'buyer',
-      'Order placed',
-      `Your order for ${saved.product_name} is confirmed. The seller will process it.`,
-    );
-    return { order: this.toDto(saved) };
+    await this.notifications.publishStaged(result.staged);
+    return { order: this.toDto(result.order), ...(awaitingShippingQuote ? { shipping_quote_required: true } : {}) };
   }
 
   async listOrders(
@@ -1356,6 +1313,30 @@ export class MarketplaceService {
       tax_amount: Number(order.tax_amount),
       total_amount: Number(order.total_amount),
     };
+  }
+
+  private async stageNewOrderNotifications(manager: EntityManager, order: MarketplaceOrder): Promise<StagedNotifications[]> {
+    const quote = order.status === 'awaiting_shipping_quote';
+    const online = order.payment_method === 'online';
+    const seller = quote
+      ? { title: 'Order received — shipping quote needed', body: `${order.buyer_name} ordered ${order.product_name}. Request a logistics partner for pickup and delivery before dispatch.` }
+      : online
+        ? { title: 'New order — direct payment pending', body: `${order.buyer_name} placed an order for ${order.product_name}. The buyer will pay you directly using your published payment details; mark the order paid once the amount arrives.` }
+        : { title: 'New order placed', body: `${order.buyer_name} placed a pay-on-delivery order for ${order.product_name}.` };
+    const buyer = quote
+      ? { title: 'Order placed — shipping quote pending', body: `Your order for ${order.product_name} is reserved. ${order.seller_name} will arrange a logistics partner and share the distance-based shipping quote before payment.` }
+      : online
+        ? { title: 'Order placed — pay the seller', body: `Pay ${order.seller_name} directly using the UPI id or payment link shown on this order. The seller will confirm receipt before dispatch.` }
+        : { title: 'Order placed', body: `Your order for ${order.product_name} is confirmed. The seller will process it.` };
+    const sellerNotification = await this.notifications.stageWorkspaceNotification(manager, order.seller_org_id, {
+      ...seller, type: 'marketplace_order', priority: 'normal',
+      metadata: { action: `/workspace/purchases?tab=seller&order=${encodeURIComponent(order.id)}`, order_id: order.id },
+    }, { roles: [...MANAGER_ROLES] });
+    const buyerNotification = await this.notifications.stageWorkspaceNotification(manager, order.buyer_org_id, {
+      ...buyer, type: 'marketplace_order', priority: 'normal',
+      metadata: { action: `/workspace/purchases?order=${encodeURIComponent(order.id)}`, order_id: order.id },
+    }, { userId: order.buyer_user_id });
+    return [sellerNotification, buyerNotification];
   }
 
   private async notifyOrderEvent(

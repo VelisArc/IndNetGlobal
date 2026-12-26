@@ -16,6 +16,7 @@ import { OrganizationConnection } from '../iam/entities/organization-connection.
 import { Session } from '../auth/entities/session.entity';
 import { AuditLog } from '../audit/entities/audit-log.entity';
 import { SearchSynonym } from '../search/entities/search.entity';
+import { GlobalSearchService } from '../search/global-search.service';
 import {
   Inquiry,
   Subscription,
@@ -140,6 +141,7 @@ export class AdminService {
     private readonly realtime: RealtimeGateway,
     private readonly platformFlags: PlatformFlagsService,
     private readonly paymentGateway: PaymentGatewayService,
+    private readonly globalSearch: GlobalSearchService,
   ) {}
 
   async getConnectionStatusSummary(): Promise<
@@ -1101,6 +1103,32 @@ export class AdminService {
       limit,
       totalPages: Math.max(Math.ceil(total / limit), 1),
     };
+  }
+
+  async createSharedSynonym(
+    body: { term?: string; synonyms?: string[]; scope?: string; industry?: string },
+    actor: { id: string; organization_id: string },
+  ) {
+    if (body.scope !== 'global' && body.scope !== 'industry') {
+      throw new BadRequestException('Shared synonyms must use global or industry scope');
+    }
+    const industry = typeof body.industry === 'string' ? body.industry.trim() : '';
+    if (body.scope === 'industry' && (!industry || industry.length > 100)) {
+      throw new BadRequestException('A valid industry is required');
+    }
+    const saved = await this.globalSearch.addSynonym(
+      body.term || '', body.synonyms || [], body.scope,
+      body.scope === 'industry' ? industry : undefined,
+    );
+    await this.auditService.log({
+      organization_id: actor.organization_id,
+      actor_user_id: actor.id,
+      action: 'search.synonym_upsert',
+      resource_type: 'search_synonym',
+      resource_id: saved.id,
+      metadata: { term: saved.term, scope: saved.scope, industry: saved.industry },
+    });
+    return saved;
   }
 
   async deleteSynonym(

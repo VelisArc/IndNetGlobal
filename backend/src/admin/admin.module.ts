@@ -1,4 +1,7 @@
 import { Module } from '@nestjs/common';
+import { DiscoveryModule } from '@nestjs/core';
+import { OwnerCapabilitiesController } from './owner-capabilities.controller';
+import { OwnerCapabilitiesService } from './owner-capabilities.service';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AdminController } from './admin.controller';
 import { AdminService } from './admin.service';
@@ -32,6 +35,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { ChatReport } from '../chat/entities';
 import { NotificationDeliveryLog } from '../notifications/entities/notification-delivery-log.entity';
 import { PlatformBroadcast } from './entities/platform-broadcast.entity';
+import { SearchModule } from '../search/search.module';
 
 @Module({
   imports: [
@@ -39,6 +43,8 @@ import { PlatformBroadcast } from './entities/platform-broadcast.entity';
     AuthModule,
     MetricsModule,
     NotificationsModule,
+    SearchModule,
+    DiscoveryModule,
     TypeOrmModule.forFeature([
       User,
       Organization,
@@ -67,8 +73,8 @@ import { PlatformBroadcast } from './entities/platform-broadcast.entity';
       PlatformBroadcast,
     ]),
   ],
-  controllers: [AdminController],
-  providers: [AdminService],
+  controllers: [AdminController, OwnerCapabilitiesController],
+  providers: [AdminService, OwnerCapabilitiesService],
   exports: [AdminService],
 })
 export class AdminModule {}

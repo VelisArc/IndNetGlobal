@@ -101,7 +101,7 @@ export default function AdminSynonymsPage() {
     }
     setSaving(true);
     try {
-      await apiPost('/private/search/synonyms', {
+      await apiPost('/private/admin/synonyms', {
         term,
         synonyms,
         scope: form.scope,

@@ -543,6 +543,15 @@ export class AdminController {
     });
   }
 
+  @Post('synonyms')
+  @Roles(...PLATFORM_ADMIN_ROLES)
+  createSharedSynonym(@Body() body: any, @Req() req: any) {
+    return this.adminService.createSharedSynonym(body, {
+      id: req.user.id,
+      organization_id: req.user.organization_id,
+    });
+  }
+
   @Get('audit-logs')
   @Roles(...PLATFORM_AUDIT_ROLES)
   async auditLogs(@Query() query: any) {

@@ -1,59 +1,109 @@
 'use client';
 
-import React from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Activity, Bell, Download, Flag, Gauge, MessageSquare, Radio, ShieldAlert, CreditCard, BarChart3 } from 'lucide-react';
-import { AdminPageHeader, AdminSectionCard, ToneChip } from '@/components/admin/admin-ui';
+import { Activity, RefreshCw, Search } from 'lucide-react';
+import { apiErrorMessage, apiGet } from '@/lib/api';
+import { ADMIN_ROLE_PATHS, canAccessAdminPath, PLATFORM_ROLE_LABELS } from '@/lib/admin-access';
+import { useAuthStore } from '@/stores/auth-store';
+import { AdminPageHeader } from '@/components/admin/admin-ui';
 
-const gaps = [
-  { title: 'Chat reports & moderation queue', area: 'Trust and safety', icon: MessageSquare, status: 'Available', note: 'Partners can report a conversation from the chat header; reports persist in the database with reporter/reported organisation, reason and optional details. /admin/chat-moderation resolves, dismisses and reopens reports with an audit trail. Message content stays encrypted by design.' },
-  { title: 'Payment refunds & disputes', area: 'Payments', icon: CreditCard, status: 'Available', note: 'Admin refunds validate the remaining refundable balance, then call the payment provider when the original payment matches a captured gateway order (Razorpay refund API). Other payments are recorded as manual ledger entries. Every refund is a linked ledger row with provider reference and audit trail; failed provider calls abort before any ledger write.' },
-  { title: 'Push, SMS & webhook delivery history', area: 'Notifications', icon: Radio, status: 'Available', note: 'Every outbound attempt across in-app, email, SMS and push is persisted with status (sent/failed/skipped), provider, recipient and error reason, and listed in /admin/monitoring.' },
-  { title: 'CSV exports', area: 'Operations', icon: Download, status: 'Available', note: 'Ecosystem connections, payment transactions, organizations, users, teams and audit logs export every page that matches the active filters.' },
-  { title: 'Feature flag management', area: 'Configuration', icon: Flag, status: 'Available', note: 'The /admin/features switchboard persists flags in the platform database. Enforced flags gate matching API routes (registration, email verification, direct messaging, RFQs, geo search, AI assistant, maintenance mode); advisory flags document planned behaviour.' },
-  { title: 'Rate limit & abuse dashboard', area: 'Trust and safety', icon: Gauge, status: 'Available', note: 'Throttled-request counts, failed sign-ins, open abuse flags and recent security events are shown in /admin/monitoring. Counters are per process and reset on restart.' },
-  { title: 'Per-company subscription override', area: 'Billing', icon: CreditCard, status: 'Available', note: 'The company dossier carries an override form (plan, status, expiry, notes) backed by POST /private/admin/organizations/:id/subscription-override and the audit log.' },
-  { title: 'Organization notification broadcast', area: 'Notifications', icon: Bell, status: 'Available', note: 'Composer at /admin/broadcasts resolves the real audience and dispatches in-app notifications (and email when SMTP is configured). History is stored in platform_broadcasts and pushed to open consoles in real time.' },
-  { title: 'Platform analytics console', area: 'Analytics', icon: BarChart3, status: 'Available', note: 'Cross-platform analytics at /admin/analytics reports non-cancelled GMV, real quotation counts, purchase-order funnel and tenant mix.' },
-  { title: 'Admin impersonation', area: 'Security', icon: ShieldAlert, status: 'Intentionally excluded', note: 'The console uses audited read-only company and user dossiers. Acting as another account is deliberately not enabled.' },
-];
+type Route = { method: string; path: string; registered: boolean; roles: string[] | null; role_guard: boolean };
+type Page = { path: string; label: string; area: string; routes: Route[] };
+type Register = { generated_at: string; pages: Page[] };
+const roleLabels: Record<string, string> = { owner: 'Owner', super_admin: 'Super admin', ...PLATFORM_ROLE_LABELS };
+
+function routeAccess(route: Route, role: string) {
+  if (!route.registered) return 'Missing route';
+  if (!route.roles?.length) return 'No role rule';
+  if (!route.role_guard) return 'Guard unverified';
+  const canonical = (value: string) => value === 'super_admin' ? 'owner' : value;
+  return canonical(role) === 'owner' || route.roles.some(value => canonical(value) === canonical(role))
+    ? 'Role allowed' : 'Role restricted';
+}
 
 export default function AdminCoveragePage() {
-  const availableCount = gaps.filter((g) => g.status === 'Available').length;
-  const partialCount = gaps.filter((g) => g.status === 'Partial').length;
-  const missingCount = gaps.filter((g) => g.status === 'Not built').length;
+  const currentRole = useAuthStore(state => state.user?.role);
+  const [role, setRole] = useState(currentRole || 'owner');
+  const [data, setData] = useState<Register | null>(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState('');
+  const [area, setArea] = useState('');
+  const load = useCallback(async () => {
+    setLoading(true); setError('');
+    try { setData(await apiGet<Register>('/private/admin/capabilities')); }
+    catch (e) { setError(apiErrorMessage(e, 'Could not load API coverage')); }
+    finally { setLoading(false); }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+  const pages = data?.pages || [];
+  const routes = pages.flatMap(page => page.routes);
+  const missing = routes.filter(route => !route.registered).length;
+  const unscoped = routes.filter(route => route.registered && (!route.roles?.length || !route.role_guard)).length;
+  const readMismatches = pages.filter(page => canAccessAdminPath(role, page.path) &&
+    page.routes.some(route => route.method === 'GET' && routeAccess(route, role) === 'Role restricted'));
+  const areas = [...new Set(pages.map(page => page.area))].sort();
+  const visible = useMemo(() => pages.filter(page => (!area || page.area === area) &&
+    [page.label, page.path, page.area, ...page.routes.map(route => route.path)].join(' ').toLowerCase().includes(query.toLowerCase())),
+  [pages, area, query]);
 
-  return (
-    <div className="space-y-4">
-      <AdminPageHeader title="Admin feature coverage" description="A live register of admin tools that are available, partial or intentionally excluded." />
+  return <div className="space-y-4">
+    <AdminPageHeader title="API coverage" description="Registered owner-panel routes and declared role permissions."
+      action={<button type="button" onClick={() => void load()} disabled={loading}
+        className="inline-flex items-center gap-2 border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 disabled:opacity-50">
+        <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
+      </button>} />
+    {error && <p role="alert" className="border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
+    {!data && loading && <p role="status" className="text-sm text-slate-600">Loading registered routes…</p>}
+    {data && <>
       <div className="grid gap-3 sm:grid-cols-3">
-        <div className="border border-slate-200 bg-white p-4">
-          <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Available Modules</p>
-          <p className="mt-1 text-sm font-bold text-emerald-700">{availableCount} of {gaps.length} Operational</p>
-        </div>
-        <div className="border border-slate-200 bg-white p-4">
-          <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Partial</p>
-          <p className="mt-1 text-sm font-bold text-slate-900">{partialCount}</p>
-        </div>
-        <div className="border border-slate-200 bg-white p-4">
-          <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Missing</p>
-          <p className="mt-1 text-sm font-bold text-slate-900">{missingCount}</p>
-        </div>
+        {[['Panel pages', pages.length], ['Registered routes', routes.length - missing], ['Missing routes', missing]].map(([label, value]) =>
+          <div key={label} className="border border-slate-200 bg-white p-4">
+            <p className="text-xs text-slate-500">{label}</p><p className="mt-1 text-2xl font-semibold text-slate-900">{value}</p>
+          </div>)}
       </div>
-      <AdminSectionCard title="Platform Capabilities & Functions Register" icon={<Activity className="h-4 w-4" />} tone="blue" count={gaps.length}>
-        <div className="grid gap-3 xl:grid-cols-2">
-          {gaps.map(({ title, area, icon: Icon, status, note }) => (
-            <article key={title} className="border border-slate-200 bg-white p-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex min-w-0 items-center gap-3"><span className="flex h-9 w-9 shrink-0 items-center justify-center border border-slate-200 bg-slate-50 text-slate-600"><Icon className="h-4 w-4" /></span><div><p className="text-sm font-bold text-slate-900">{title}</p><p className="text-[10px] font-semibold text-slate-500">{area}</p></div></div>
-                <ToneChip tone={status === 'Available' ? 'emerald' : status === 'Not built' ? 'amber' : status === 'Partial' ? 'blue' : 'slate'}>{status}</ToneChip>
-              </div>
-              <p className="mt-3 text-xs leading-5 text-slate-600">{note}</p>
-            </article>
-          ))}
-        </div>
-      </AdminSectionCard>
-      <p className="text-[10px] text-slate-500">The available admin modules are linked in the sidebar. Open <Link href="/admin/organizations" className="font-bold text-slate-800 underline">organizations</Link>, <Link href="/admin/analytics" className="font-bold text-slate-800 underline">analytics</Link>, <Link href="/admin/features" className="font-bold text-slate-800 underline">features</Link>, <Link href="/admin/broadcasts" className="font-bold text-slate-800 underline">broadcasts</Link>, <Link href="/admin/chat-moderation" className="font-bold text-slate-800 underline">chat moderation</Link>, <Link href="/admin/ecosystem" className="font-bold text-slate-800 underline">ecosystem</Link> and <Link href="/admin/payments" className="font-bold text-slate-800 underline">payments</Link>.</p>
-    </div>
-  );
+      <p className="border border-slate-200 bg-slate-50 p-3 text-xs leading-5 text-slate-600">
+        Route registration and role metadata are checked on this server. Service-level permissions, tenant restrictions,
+        provider configuration and successful requests require separate verification. {unscoped} routes have no explicit role rule or guard.
+      </p>
+      {readMismatches.length > 0 && <div role="status" className="border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+        {readMismatches.length} visible page(s) have a read endpoint restricted for the selected role.
+        Review the role access rows below.
+      </div>}
+      <div className="flex flex-wrap gap-2">
+        <label className="flex min-w-48 flex-1 items-center gap-2 border border-slate-200 bg-white px-3">
+          <Search className="h-4 w-4 text-slate-500" />
+          <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search pages or endpoints"
+            className="w-full py-2 text-sm outline-none" />
+        </label>
+        <select aria-label="Area" value={area} onChange={e => setArea(e.target.value)} className="border border-slate-200 bg-white px-3 py-2 text-xs">
+          <option value="">All areas</option>{areas.map(item => <option key={item}>{item}</option>)}
+        </select>
+        <select aria-label="Inspect role" value={role} onChange={e => setRole(e.target.value)} className="border border-slate-200 bg-white px-3 py-2 text-xs">
+          {Object.keys(ADMIN_ROLE_PATHS).map(item => <option key={item} value={item}>{roleLabels[item] || item}</option>)}
+        </select>
+      </div>
+      <div className="grid gap-3 xl:grid-cols-2">
+        {visible.map(page => <section key={page.path} className="border border-slate-200 bg-white p-4">
+          <header className="mb-3 flex items-start justify-between gap-2">
+            <div><p className="text-xs text-slate-500">{page.area}</p><h2 className="text-sm font-semibold text-slate-900">{page.label}</h2></div>
+            {canAccessAdminPath(currentRole, page.path) && <Link href={page.path} className="text-xs text-blue-700 hover:underline">Open page</Link>}
+          </header>
+          <p className="mb-2 text-xs text-slate-500">Page access for selected role · {canAccessAdminPath(role, page.path) ? 'Allowed' : 'Restricted'}</p>
+          <ul className="divide-y divide-slate-100">
+            {page.routes.map(route => {
+              const status = routeAccess(route, role);
+              return <li key={route.method + route.path} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span className="break-all font-mono text-[11px] text-slate-700">{route.method} {route.path}</span>
+                <span className={`text-[11px] ${status === 'Role allowed' ? 'text-emerald-700' : status === 'Missing route' ? 'text-rose-700' : 'text-slate-500'}`}>{status}</span>
+              </li>;
+            })}
+          </ul>
+        </section>)}
+      </div>
+      {!visible.length && <p className="text-sm text-slate-500">No matching pages.</p>}
+      <p className="flex items-center gap-1 text-xs text-slate-500"><Activity className="h-3.5 w-3.5" /> Snapshot {new Date(data.generated_at).toLocaleString()}</p>
+    </>}
+  </div>;
 }

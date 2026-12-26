@@ -74,6 +74,24 @@ const { AuditIntegrityCheckpoint } = require('../dist/audit/entities/audit-integ
     assert.equal((await service.verifyCheckpoint(org, signedId)).verified, true);
     process.env.AUDIT_CHECKPOINT_ACTIVE_KEY = 'missing';
     await assert.rejects(service.verifyImmutability(org, undefined, undefined, 'actor', true));
+    const scanOrg = randomUUID();
+    const scanTime = new Date(Date.now() - 3600000);
+    const scanRows = Array.from({ length: 10063 }, (_, i) => ({
+      id: randomUUID(), organization_id: scanOrg, actor_user_id: i < 10005 ? 'busy' : 'review',
+      action: i < 10005 ? 'orders.update' : i < 10060 ? 'admin.bulk_delete' : 'auth.failed_login',
+      resource_type: 'test', resource_id: String(i), ip_address: '192.0.2.1', created_at: scanTime,
+    }));
+    for (let i = 0; i < scanRows.length; i += 200) await logs.insert(scanRows.slice(i, i + 200));
+    const scan = await service.detectAnomalies(scanOrg, 24);
+    assert.equal(scan.coverage.scanned, 10063);
+    assert.equal(scan.high_frequency_actors[0].count, 10005);
+    assert.equal(scan.high_frequency_actors[0].severity, 'high');
+    assert.equal(scan.bulk_operations.length, 50);
+    assert.equal(scan.coverage.truncated.bulk_operations, true);
+    assert.equal(scan.coverage.truncated.suspicious_actions, true);
+    assert.equal(scan.failed_login_clusters[0].count, 3);
+    assert.equal(scan.failed_login_clusters[0].first_attempt, scan.failed_login_clusters[0].last_attempt);
+    await assert.rejects(service.detectAnomalies(scanOrg, 0));
     console.log('Audit lifecycle integration passed');
   } finally {
     if (previousKeys === undefined) delete process.env.AUDIT_CHECKPOINT_KEYS;

@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Between, MoreThan, EntityManager } from 'typeorm';
+import { Repository, Between, EntityManager } from 'typeorm';
 import * as crypto from 'crypto';
 import { AuditLog } from './entities/audit-log.entity';
 import { AuditIntegrityCheckpoint } from './entities/audit-integrity-checkpoint.entity';
@@ -213,92 +213,60 @@ export class AuditService {
   async detectAnomalies(
     organizationId: string,
     hoursWindow: number = 24,
-  ): Promise<{
-    unusual_hour_activity: any[];
-    high_frequency_actors: any[];
-    bulk_operations: any[];
-    suspicious_actions: any[];
-    failed_login_clusters: any[];
-  }> {
-    const since = new Date(Date.now() - hoursWindow * 3600 * 1000);
-    const logs = await this.auditLogRepository.find({
-      where: { organization_id: organizationId, created_at: MoreThan(since) },
-      take: 10000,
-    });
-    const unusualHourActivity: any[] = [];
-    const actorCounts: Record<string, number> = {};
-    const bulkOps: any[] = [];
-    const suspicious: any[] = [];
-    const failedLogins: any[] = [];
-    for (const log of logs) {
-      const hour = new Date(log.created_at).getHours();
-      if (hour < 6 || hour > 23) {
-        unusualHourActivity.push({
-          actor: log.actor_user_id,
-          action: log.action,
-          at: log.created_at,
-          hour,
-        });
-      }
-      if (log.actor_user_id)
-        actorCounts[log.actor_user_id] =
-          (actorCounts[log.actor_user_id] || 0) + 1;
-      if (log.action?.includes('bulk_'))
-        bulkOps.push({
-          actor: log.actor_user_id,
-          action: log.action,
-          at: log.created_at,
-        });
-      if (
-        log.action?.includes('delete') ||
-        log.action?.includes('permission') ||
-        log.action?.includes('admin')
-      ) {
-        suspicious.push({
-          actor: log.actor_user_id,
-          action: log.action,
-          at: log.created_at,
-        });
-      }
-      if (log.action === 'auth.failed_login')
-        failedLogins.push({
-          actor: log.actor_user_id,
-          ip: log.ip_address,
-          at: log.created_at,
-        });
-    }
-    const highFrequencyActors = Object.entries(actorCounts)
-      .filter(([_, c]) => c > 100)
-      .map(([actor_id, count]) => ({
-        actor_id,
-        count,
-        severity: count > 500 ? 'high' : 'medium',
-      }));
-    const failedLoginClusters = this.clusterFailedLogins(failedLogins);
-    return {
-      unusual_hour_activity: unusualHourActivity.slice(0, 50),
-      high_frequency_actors: highFrequencyActors,
-      bulk_operations: bulkOps.slice(0, 50),
-      suspicious_actions: suspicious.slice(0, 50),
-      failed_login_clusters: failedLoginClusters,
+  ) {
+    if (!organizationId || !Number.isInteger(hoursWindow) || hoursWindow < 1 || hoursWindow > 2160)
+      throw new BadRequestException('Invalid anomaly scan window');
+    const end = new Date();
+    const start = new Date(end.getTime() - hoursWindow * 3600 * 1000);
+    const base = () => this.filteredQuery({ organizationId, startDate: start, endDate: end });
+    const postgres = this.auditLogRepository.manager.connection.options.type === 'postgres';
+    // Audit timestamps are stored in UTC. Match literal substrings consistently on both databases.
+    const hour = postgres ? 'EXTRACT(HOUR FROM log.created_at)' : "CAST(strftime('%H', log.created_at) AS INTEGER)";
+    const contains = (term: string) => postgres
+      ? "strpos(log.action, '" + term + "') > 0"
+      : "instr(log.action, '" + term + "') > 0";
+    const events = (condition: string, withHour = false) => {
+      const query = base().select('log.actor_user_id', 'actor').addSelect('log.action', 'action')
+        .addSelect('log.created_at', 'at').andWhere(condition)
+        .orderBy('log.created_at', 'DESC').addOrderBy('log.id', 'DESC').limit(51);
+      if (withHour) query.addSelect(hour, 'hour');
+      return query.getRawMany();
     };
-  }
-
-  private clusterFailedLogins(failures: any[]): any[] {
-    const clusters: Record<string, any[]> = {};
-    for (const f of failures) {
-      const key = f.ip || f.actor || 'unknown';
-      if (!clusters[key]) clusters[key] = [];
-      clusters[key].push(f);
-    }
-    return Object.entries(clusters)
-      .filter(([_, arr]) => arr.length >= 3)
-      .map(([key, arr]) => ({
-        identifier: key,
-        count: arr.length,
-        first_attempt: arr[0]?.at,
-        last_attempt: arr[arr.length - 1]?.at,
-      }));
+    const identifier = "COALESCE(NULLIF(log.ip_address, ''), NULLIF(log.actor_user_id, ''), 'unknown')";
+    const [total, unusual, actors, bulk, sensitive, failures] = await Promise.all([
+      base().getCount(),
+      events(hour + ' < 6', true),
+      base().select('log.actor_user_id', 'actor_id').addSelect('COUNT(*)', 'count')
+        .andWhere("log.actor_user_id IS NOT NULL AND log.actor_user_id <> ''")
+        .groupBy('log.actor_user_id').having('COUNT(*) > 100')
+        .orderBy('count', 'DESC').addOrderBy('log.actor_user_id', 'ASC').limit(101).getRawMany(),
+      events(contains('bulk_')),
+      events('(' + ['delete', 'permission', 'admin'].map(contains).join(' OR ') + ')'),
+      base().select(identifier, 'identifier').addSelect('COUNT(*)', 'count')
+        .addSelect('MIN(log.created_at)', 'first_attempt').addSelect('MAX(log.created_at)', 'last_attempt')
+        .andWhere('log.action = :failed', { failed: 'auth.failed_login' })
+        .groupBy(identifier).having('COUNT(*) >= 3')
+        .orderBy('count', 'DESC').addOrderBy('identifier', 'ASC').limit(101).getRawMany(),
+    ]);
+    const timestamp = (value: Date | string) => {
+      if (value instanceof Date) return value.toISOString();
+      const normalized = value.replace(' ', 'T');
+      return new Date(/[zZ]|[+-]\d\d:\d\d$/.test(normalized) ? normalized : normalized + 'Z').toISOString();
+    };
+    const event = (row: any) => ({ actor: row.actor, action: row.action, at: timestamp(row.at) });
+    return {
+      unusual_hour_activity: unusual.slice(0, 50).map(row => ({ ...event(row), hour: Number(row.hour) })),
+      high_frequency_actors: actors.slice(0, 100).map(row => ({ actor_id: row.actor_id,
+        count: Number(row.count), severity: Number(row.count) > 500 ? 'high' : 'medium' })),
+      bulk_operations: bulk.slice(0, 50).map(event),
+      suspicious_actions: sensitive.slice(0, 50).map(event),
+      failed_login_clusters: failures.slice(0, 100).map(row => ({ identifier: row.identifier,
+        count: Number(row.count), first_attempt: timestamp(row.first_attempt), last_attempt: timestamp(row.last_attempt) })),
+      coverage: { start: start.toISOString(), end: end.toISOString(), scanned: total, hour_timezone: 'UTC',
+        truncated: { unusual_hour_activity: unusual.length > 50, high_frequency_actors: actors.length > 100,
+          bulk_operations: bulk.length > 50, suspicious_actions: sensitive.length > 50,
+          failed_login_clusters: failures.length > 100 } },
+    };
   }
 
   // ============================================================

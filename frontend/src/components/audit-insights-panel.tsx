@@ -22,6 +22,11 @@ interface AuditAnomalies {
   bulk_operations: Array<{ actor?: string; action?: string; at?: string }>;
   suspicious_actions: Array<{ actor?: string; action?: string; at?: string }>;
   failed_login_clusters: Array<{ identifier: string; count: number; first_attempt?: string; last_attempt?: string }>;
+  coverage?: {
+    scanned: number;
+    hour_timezone: string;
+    truncated: Record<string, boolean>;
+  };
 }
 
 interface AuditLogRow {
@@ -122,7 +127,7 @@ export function AuditInsightsPanel() {
     ? Object.entries(summary.actionsByType).sort((a, b) => b[1] - a[1])[0]
     : null;
   const anomalyTotal = anomalies
-    ? (anomalies.high_frequency_actors?.length || 0) +
+    ? (anomalies.unusual_hour_activity?.length || 0) + (anomalies.high_frequency_actors?.length || 0) +
       (anomalies.failed_login_clusters?.length || 0) +
       (anomalies.suspicious_actions?.length || 0) +
       (anomalies.bulk_operations?.length || 0)
@@ -245,6 +250,38 @@ export function AuditInsightsPanel() {
             <p className="text-xs text-text-muted">No elevated anomalies detected in the selected window.</p>
           ) : (
             <div className="space-y-3 text-xs">
+              {anomalies.coverage && (
+                <p className="text-text-muted">
+                  Scanned {anomalies.coverage.scanned.toLocaleString()} events. Hours use {anomalies.coverage.hour_timezone}.
+                  {Object.values(anomalies.coverage.truncated).some(Boolean) && ' Some lists show only the most recent or highest-count results.'}
+                </p>
+              )}
+              {anomalies.unusual_hour_activity?.length > 0 && (
+                <div>
+                  <p className="mb-1.5 font-semibold text-text">Unusual Hour Activity ({anomalies.unusual_hour_activity.length} shown)</p>
+                  <div className="divide-y divide-border rounded border border-border">
+                    {anomalies.unusual_hour_activity.map((item, idx) => (
+                      <div key={idx} className="flex items-center justify-between px-3 py-1.5">
+                        <span className="font-mono text-text">{item.action}</span>
+                        <span className="text-text-muted">{item.at ? new Date(item.at).toLocaleString() : '—'}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {anomalies.bulk_operations?.length > 0 && (
+                <div>
+                  <p className="mb-1.5 font-semibold text-text">Bulk Operations ({anomalies.bulk_operations.length} shown)</p>
+                  <div className="divide-y divide-border rounded border border-border">
+                    {anomalies.bulk_operations.map((item, idx) => (
+                      <div key={idx} className="flex items-center justify-between px-3 py-1.5">
+                        <span className="font-mono text-text">{item.action}</span>
+                        <span className="text-text-muted">{item.at ? new Date(item.at).toLocaleString() : '—'}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
               {anomalies.failed_login_clusters?.length > 0 && (
                 <div>
                   <p className="mb-1.5 flex items-center gap-1.5 font-semibold text-danger-700">
@@ -281,7 +318,7 @@ export function AuditInsightsPanel() {
                     Sensitive Admin / Delete Actions ({anomalies.suspicious_actions.length})
                   </p>
                   <div className="divide-y divide-border rounded border border-border">
-                    {anomalies.suspicious_actions.slice(0, 10).map((s, idx) => (
+                    {anomalies.suspicious_actions.map((s, idx) => (
                       <div key={idx} className="flex items-center justify-between px-3 py-1.5">
                         <span className="font-mono text-text">{s.action}</span>
                         <span className="text-text-muted">{s.at ? new Date(s.at).toLocaleString() : '—'}</span>

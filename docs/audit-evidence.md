@@ -1,5 +1,13 @@
 # Audit evidence and checkpoints
 
+The administrator anomaly endpoint scans the entire selected window, from 1 to
+2,160 hours, within the requesting workspace. Unusual hours are 00:00 through
+05:59 UTC. Frequency and failed-login clusters are aggregated in the database.
+The response includes the scan range, event count and per-category truncation
+flags. Event lists show up to 50 recent matches and actor and login-cluster
+lists show up to 100 highest-count matches. These heuristics flag activity for
+review and do not establish malicious intent.
+
 Workspace audit summaries and reports aggregate the full filtered range in the database.
 CSV export streams stable pages through the response and escapes spreadsheet formulas.
 The time range is inclusive. Export defaults its end to the request time.

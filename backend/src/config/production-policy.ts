@@ -38,11 +38,19 @@ export function productionConfigurationErrors(
           'DATABASE_URL must identify a PostgreSQL host and database',
         );
       const sslModes = url.searchParams.getAll('sslmode');
+      // The primary deployment backs up a loopback PostgreSQL instance on the
+      // same VM. Never permit a query parameter to redirect a loopback URL.
+      const hostOverride = [...url.searchParams.keys()].some((key) =>
+        ['host', 'hostaddr', 'service'].includes(key.toLowerCase()),
+      );
+      if (hostOverride) errors.push('DATABASE_URL must not override its host in query parameters');
+      const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname.toLowerCase()) && !hostOverride;
       if (sslModes.length > 1)
         errors.push('DATABASE_URL must specify sslmode at most once');
-      if (sslModes.some((mode) => !['require', 'verify-ca', 'verify-full'].includes(mode.toLowerCase())))
+      if (sslModes.some((mode) => !['require', 'verify-ca', 'verify-full'].includes(mode.toLowerCase()) &&
+          !(loopback && mode.toLowerCase() === 'disable')))
         errors.push(
-          'DATABASE_URL sslmode must require TLS or certificate verification',
+          'DATABASE_URL sslmode must require TLS or certificate verification except on loopback',
         );
     } catch {
       errors.push('DATABASE_URL is invalid');

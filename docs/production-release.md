@@ -11,6 +11,9 @@ the primary deploy command use the same policy. Invalid port/pool/timeout values
 and insecure explicit CORS origins fail without displaying their values.
 `DB_SSL=true` verifies server certificates. Provision the appropriate trusted CA
 for private database infrastructure rather than disabling verification.
+The primary VM deployment also supports `sslmode=disable` for a database bound
+to `localhost`, `127.0.0.1` or `::1` on the same host. Remote destinations and
+URL host overrides cannot use this exception.
 
 `SHUTDOWN_DRAIN_MS` controls the shutdown discovery window (production default
 1500 ms, maximum 10000 ms). Readiness and new API requests return 503 during

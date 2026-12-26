@@ -45,4 +45,16 @@ describe('production configuration release gate', () => {
       DATABASE_URL: 'postgres://user:password@db/app?sslmode=verify-full',
     })).toEqual([]);
   });
+
+  it('permits plaintext only for the same-host loopback deployment', () => {
+    for (const host of ['localhost', '127.0.0.1', '[::1]']) {
+      expect(productionConfigurationErrors({ ...baseline(),
+        DATABASE_URL: `postgres://user:password@${host}/app?sslmode=disable`,
+      })).toEqual([]);
+    }
+    for (const target of ['db/app?sslmode=disable', 'localhost/app?sslmode=disable&host=db',
+      'localhost/app?sslmode=prefer']) {
+      expect(productionConfigurationErrors({ ...baseline(), DATABASE_URL: `postgres://user:password@${target}` }).length).toBeGreaterThan(0);
+    }
+  });
 });

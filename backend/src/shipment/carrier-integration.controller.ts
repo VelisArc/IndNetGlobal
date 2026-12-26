@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Headers, Param, ParseUUIDPipe, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Param, ParseUUIDPipe, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { parseBoundedInt } from '../utils/validation.util';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -14,6 +15,12 @@ export class CarrierIntegrationController {
   @Get('private/shipment-carrier-integrations')
   @Roles(Role.ORG_ADMIN)
   list(@Req() req: any) { return this.integrations.list(req.user.organization_id); }
+
+  @Get('private/shipment-carrier-integrations/:id/events')
+  @Roles(Role.ORG_ADMIN)
+  events(@Req() req: any, @Param('id', ParseUUIDPipe) id: string, @Query('page') page?: string) {
+    return this.integrations.listEvents(req.user.organization_id, id, parseBoundedInt(page, 1, 1, 10000));
+  }
 
   @Post('private/shipment-carrier-integrations')
   @Roles(Role.ORG_ADMIN)

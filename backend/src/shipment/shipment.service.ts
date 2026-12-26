@@ -328,7 +328,8 @@ export class ShipmentService {
   }
 
   async updateStatusInTransaction(manager: EntityManager, orgId: string, id: string,
-    status: string, location: string, description: string, actorId?: string): Promise<Shipment> {
+    status: string, location: string, description: string, actorId?: string,
+    options?: { occurredAt: Date; allowForwardJump: boolean }): Promise<Shipment> {
     const repo = manager.getRepository(Shipment);
     const query = repo.createQueryBuilder('s').where('s.id = :id AND s.organization_id = :org', { id, org: orgId });
     if (manager.connection.options.type === 'postgres') query.setLock('pessimistic_write');
@@ -338,18 +339,25 @@ export class ShipmentService {
     // (delivered → pending) or revive a terminal one. Re-posting the same
     // status is allowed so carriers can append location pings.
     const allowedNext = this.ALLOWED_SHIPMENT_TRANSITIONS[s.status] || [];
-    if (s.status !== status && !allowedNext.includes(status)) {
+    const reachable = (from: string, target: string, seen = new Set<string>()): boolean => {
+      if (seen.has(from)) return false;
+      seen.add(from);
+      return (this.ALLOWED_SHIPMENT_TRANSITIONS[from] || []).some(next => next === target || reachable(next, target, seen));
+    };
+    if (s.status !== status && !allowedNext.includes(status) &&
+      !(options?.allowForwardJump && reachable(s.status, status))) {
       throw new BadRequestException(
         `Cannot transition shipment from '${s.status}' to '${status}'`,
       );
     }
     s.status = status;
-    s.tracking_events = [...(s.tracking_events || []), { timestamp: new Date(), status, location, description }];
-    if (status === 'delivered' && !s.actual_delivery) s.actual_delivery = new Date();
+    const timestamp = options?.occurredAt || new Date();
+    s.tracking_events = [...(s.tracking_events || []), { timestamp, status, location, description }];
+    if (status === 'delivered' && !s.actual_delivery) s.actual_delivery = timestamp;
     // Keep the FIRST pickup timestamp; overwriting it on every in_transit
     // ping corrupted carrier-performance averages.
     if ((status === 'picked_up' || status === 'in_transit') && !s.shipped_at)
-      s.shipped_at = new Date();
+      s.shipped_at = timestamp;
     await repo.save(s);
     if (actorId) {
       await this.auditService.log({

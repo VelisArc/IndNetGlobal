@@ -17,9 +17,17 @@ The credential binds updates to one workspace and carrier. A repeated event ID
 with identical data returns the original result. Reusing it with different data
 returns 409. Invalid lifecycle transitions are rejected. Shipment updates, event
 receipts and audit records commit together. Timestamps reflect server receipt
-time. Public tracking continues to omit private text.
+time when the carrier supplies no event timestamp. Public tracking continues to
+omit private text.
+
+An optional `occurred_at` UTC ISO timestamp records the carrier's event time.
+Forward milestones may skip intermediate steps. Events older than the latest
+recorded milestone are retained as stale receipts without changing the shipment.
+Timestamps more than five minutes in the future are rejected. Administrators
+can inspect applied and stale receipts using the Events control.
 
 Apply `20261227230000-ShipmentCarrierIntegrations` before deploying.
+Also apply `20261227231000-CarrierEventTiming`.
 After building the backend, run `node test/carrier-integrations.integration.cjs`.
 This endpoint is a generic integration contract. Carrier-specific adapters must
 translate their own payloads and authenticate using the issued credential.

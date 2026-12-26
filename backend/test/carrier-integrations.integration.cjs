@@ -8,10 +8,11 @@ const { Shipment } = require('../dist/shipment/entities/shipment.entity');
 const { CarrierEvent } = require('../dist/shipment/entities/carrier-integration.entity');
 const { PurchaseOrder } = require('../dist/procurement/entities/purchase-order.entity');
 const { ShipmentCarrierIntegrations20261227230000 } = require('../dist/migrations/20261227230000-ShipmentCarrierIntegrations');
+const { CarrierEventTiming20261227231000 } = require('../dist/migrations/20261227231000-CarrierEventTiming');
 
 (async () => {
   const { db, close } = await openIsolatedDatabase({ prefix: 'carrier_test',
-    migrations: [ShipmentCarrierIntegrations20261227230000] });
+    migrations: [ShipmentCarrierIntegrations20261227230000, CarrierEventTiming20261227231000] });
   try {
     const org = randomUUID(), other = randomUUID(), actor = randomUUID();
     let failAudit = false;
@@ -41,6 +42,18 @@ const { ShipmentCarrierIntegrations20261227230000 } = require('../dist/migration
     assert.equal((await service.receive(auth, event)).duplicate, true);
     await assert.rejects(service.receive(auth, { ...event, status: 'delivered' }), e => e.status === 409);
     assert.equal(await db.getRepository(CarrierEvent).count(), 1);
+    const deliveredAt = new Date(Date.now() + 1000).toISOString();
+    const delivered = await service.receive(auth, { ...event, event_id: 'event-2',
+      status: 'delivered', occurred_at: deliveredAt });
+    assert.equal(delivered.outcome, 'applied');
+    const staleAt = new Date(Date.now() - 60000).toISOString();
+    const stale = await service.receive(auth, { ...event, event_id: 'event-3', occurred_at: staleAt });
+    assert.equal(stale.outcome, 'stale');
+    assert.equal((await repo.findOneBy({ id: shipment.id })).status, 'delivered');
+    assert.equal((await service.receive(auth, { ...event, event_id: 'event-3',
+      occurred_at: staleAt })).outcome, 'stale');
+    assert.equal((await service.listEvents(org, key.id)).total, 3);
+    await assert.rejects(service.listEvents(other, key.id), e => e.status === 404);
     await assert.rejects(service.revoke(other, actor, key.id), e => e.status === 404);
     await service.revoke(org, actor, key.id);
     await assert.rejects(service.receive(auth, event), e => e.status === 401);

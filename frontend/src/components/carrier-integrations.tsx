@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 
 type Integration = { id: string; carrier: string; created_at: string; revoked_at: string | null };
+type CarrierEvent = { id: string; event_id: string; shipment_id: string; status: string; outcome: string; created_at: string };
 
 export function CarrierIntegrations() {
   const [items, setItems] = useState<Integration[]>([]);
@@ -14,6 +15,9 @@ export function CarrierIntegrations() {
   const [error, setError] = useState('');
   const [allowed, setAllowed] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [eventIntegration, setEventIntegration] = useState('');
+  const [events, setEvents] = useState<CarrierEvent[]>([]);
+  const [nextPage, setNextPage] = useState<number | null>(null);
   const load = async () => {
     const rows = await apiGet<Integration[]>('/private/shipment-carrier-integrations');
     setItems(rows);
@@ -43,6 +47,18 @@ export function CarrierIntegrations() {
     } catch (err) { setError(apiErrorMessage(err, 'Unable to revoke carrier integration.')); }
     finally { setBusy(false); }
   };
+  const showEvents = async (id: string, page = 1) => {
+    if (busy) return;
+    setBusy(true); setError('');
+    try {
+      const result = await apiGet<{ items: CarrierEvent[]; next_page: number | null }>(
+        `/private/shipment-carrier-integrations/${id}/events?page=${page}`,
+      );
+      setEventIntegration(id); setEvents(current => page === 1 ? result.items : [...current, ...result.items]);
+      setNextPage(result.next_page);
+    } catch (err) { setError(apiErrorMessage(err, 'Unable to load carrier events.')); }
+    finally { setBusy(false); }
+  };
   if (!allowed) return null;
   return <Card className="space-y-4 p-5">
     <div><h3 className="font-semibold">Carrier integrations</h3>
@@ -58,10 +74,21 @@ export function CarrierIntegrations() {
       <Button variant="outline" onClick={() => setCredential('')}>Dismiss</Button>
     </div>}
     {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-    {items.map(item => <div key={item.id} className="flex items-center justify-between gap-3 border-t border-border pt-3">
+    {items.map(item => <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
       <div><p className="font-medium">{item.carrier}</p><p className="text-xs text-text-muted">
         {item.revoked_at ? 'Revoked' : 'Active'} · {new Date(item.created_at).toLocaleDateString()}</p></div>
-      {!item.revoked_at && <Button variant="outline" disabled={busy} onClick={() => revoke(item.id)}>Revoke</Button>}
+      <div className="flex gap-2">
+        <Button variant="outline" disabled={busy} onClick={() => eventIntegration === item.id
+          ? setEventIntegration('') : showEvents(item.id)}>{eventIntegration === item.id ? 'Hide events' : 'Events'}</Button>
+        {!item.revoked_at && <Button variant="outline" disabled={busy} onClick={() => revoke(item.id)}>Revoke</Button>}
+      </div>
+      {eventIntegration === item.id && <div className="w-full space-y-2">
+        {events.length === 0 && <p className="text-sm text-text-muted">No events received.</p>}
+        {events.map(event => <p key={event.id} className="text-xs text-text-muted">
+          {event.event_id} · {event.status} · {event.outcome} · {new Date(event.created_at).toLocaleString()}
+        </p>)}
+        {nextPage !== null && <Button variant="outline" disabled={busy} onClick={() => showEvents(item.id, nextPage)}>Load more</Button>}
+      </div>}
     </div>)}
   </Card>;
 }

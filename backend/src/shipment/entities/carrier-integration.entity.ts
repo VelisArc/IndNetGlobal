@@ -23,5 +23,7 @@ export class CarrierEvent {
   @Column({ length: 150 }) event_id: string;
   @Column({ length: 64 }) request_hash: string;
   @Column({ length: 50 }) status: string;
+  @Column({ length: 20, default: 'applied' }) outcome: 'applied' | 'stale';
+  @Column({ nullable: true }) occurred_at: Date | null;
   @CreateDateColumn() created_at: Date;
 }

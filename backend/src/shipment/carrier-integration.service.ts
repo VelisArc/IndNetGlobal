@@ -26,6 +26,19 @@ export class CarrierIntegrationService {
     });
   }
 
+  async listEvents(org: string, id: string, page = 1) {
+    if (!org || !Number.isSafeInteger(page) || page < 1 || page > 10000)
+      throw new BadRequestException('Invalid workspace or page');
+    const integration = await this.db.getRepository(CarrierIntegration).findOneBy({ id, organization_id: org });
+    if (!integration) throw new NotFoundException('Carrier integration not found');
+    const [items, total] = await this.db.getRepository(CarrierEvent).findAndCount({
+      where: { organization_id: org, integration_id: id },
+      order: { created_at: 'DESC', id: 'DESC' }, skip: (page - 1) * 50, take: 50,
+      select: ['id', 'shipment_id', 'event_id', 'status', 'outcome', 'occurred_at', 'created_at'],
+    });
+    return { items, total, next_page: page * 50 < total ? page + 1 : null };
+  }
+
   async create(org: string, actor: string, carrierInput: unknown) {
     if (!org || !actor) throw new BadRequestException('Workspace and actor required');
     const carrier = requireString(carrierInput, 'carrier', { required: true, max: 100 });
@@ -75,24 +88,40 @@ export class CarrierIntegrationService {
       if (!statuses.includes(status)) throw new BadRequestException('Invalid shipment status');
       const location = requireString(input?.location, 'location', { max: 300 }) || '';
       const description = requireString(input?.description, 'description', { max: 2000 }) || '';
-      const requestHash = hash(JSON.stringify([tracking, status, location, description]));
+      let occurredAt: Date | null = null;
+      if (input?.occurred_at !== undefined) {
+        if (typeof input.occurred_at !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/.test(input.occurred_at))
+          throw new BadRequestException('occurred_at must be a UTC ISO timestamp');
+        occurredAt = new Date(input.occurred_at);
+        if (!Number.isFinite(occurredAt.getTime()) || occurredAt.getTime() > Date.now() + 300000)
+          throw new BadRequestException('Invalid carrier event time');
+      }
+      const values = [tracking, status, location, description];
+      const requestHash = hash(JSON.stringify(occurredAt ? [...values, occurredAt.toISOString()] : values));
       const events = manager.getRepository(CarrierEvent);
       const previous = await events.findOneBy({ integration_id: integrationId, event_id: eventId });
       if (previous) {
         if (previous.request_hash !== requestHash) throw new ConflictException('Event ID was used for different data');
-        return { shipment_id: previous.shipment_id, status: previous.status, duplicate: true };
+        return { shipment_id: previous.shipment_id, status: previous.status, outcome: previous.outcome, duplicate: true };
       }
-      const shipments = await manager.getRepository(Shipment).find({
-        where: { organization_id: integration.organization_id, carrier: integration.carrier, tracking_number: tracking }, take: 2,
-      });
+      const shipmentQuery = manager.getRepository(Shipment).createQueryBuilder('s')
+        .where('s.organization_id = :org AND s.carrier = :carrier AND s.tracking_number = :tracking',
+          { org: integration.organization_id, carrier: integration.carrier, tracking }).take(2);
+      if (manager.connection.options.type === 'postgres') shipmentQuery.setLock('pessimistic_write');
+      const shipments = await shipmentQuery.getMany();
       if (shipments.length !== 1) throw new NotFoundException('Shipment not found');
-      const shipment = await this.shipments.updateStatusInTransaction(manager, integration.organization_id,
-        shipments[0].id, status, location, description);
+      const current = shipments[0];
+      const latestTime = (current.tracking_events || []).reduce((latest, event) =>
+        Math.max(latest, new Date(event.timestamp).getTime() || 0), 0);
+      const outcome = occurredAt && occurredAt.getTime() < latestTime ? 'stale' : 'applied';
+      const shipment = outcome === 'stale' ? current : await this.shipments.updateStatusInTransaction(
+        manager, integration.organization_id, current.id, status, location, description, undefined,
+        { occurredAt: occurredAt || new Date(), allowForwardJump: true });
       await events.save(events.create({ organization_id: integration.organization_id, integration_id: integrationId,
-        shipment_id: shipment.id, event_id: eventId, request_hash: requestHash, status }));
+        shipment_id: shipment.id, event_id: eventId, request_hash: requestHash, status, outcome, occurred_at: occurredAt }));
       await this.audit.log({ organization_id: integration.organization_id, action: 'shipment.carrier_event',
-        resource_type: 'shipment', resource_id: shipment.id, metadata: { integration_id: integrationId, event_id: eventId, status } }, manager);
-      return { shipment_id: shipment.id, status, duplicate: false };
+        resource_type: 'shipment', resource_id: shipment.id, metadata: { integration_id: integrationId, event_id: eventId, status, outcome } }, manager);
+      return { shipment_id: shipment.id, status, outcome, duplicate: false };
     });
   }
 }

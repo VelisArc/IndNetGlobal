@@ -642,14 +642,14 @@ export default function SettingsPage() {
                   <Coins className="w-5 h-5 text-primary-600" />
                   Sourcing & SCM Pricing Engines
                 </CardTitle>
-                <p className="text-xs text-text-muted mt-0.5">Control live market webhook thresholds and freight formula indices.</p>
+                <p className="text-xs text-text-muted mt-0.5">Configure the illustrative sourcing scenario on blueprint detail pages.</p>
 
                 <div className="space-y-5 mt-5">
                   {/* LME commodity price ticker */}
                   <div>
                     <label className="block text-xs font-black text-text uppercase tracking-wider mb-2 flex items-center gap-1.5">
                       <Activity className="w-3.5 h-3.5 text-primary-600" />
-                      LME Commodity Index Refresh Rate
+                      Commodity Simulation Refresh Rate
                     </label>
                     <select
                       value={lmeRefresh}
@@ -662,7 +662,7 @@ export default function SettingsPage() {
                       <option value="frozen">Frozen Spot (No background ticking)</option>
                     </select>
                     <p className="text-[10px] text-text-light mt-1.5 leading-normal">
-                      *Affects London Metal Exchange copper, aluminum, and steel rebar pricing update cycle frequencies on Sourcing dashboard BOM estimators.
+                      *Controls the optional illustrative commodity simulation in the BOM cost scenario. No exchange feed is connected.
                     </p>
                   </div>
 
@@ -697,7 +697,7 @@ export default function SettingsPage() {
                       </button>
                     </div>
                     <p className="text-[10px] text-text-light mt-1.5 leading-normal">
-                      *Diesel-base injects dynamic state toll & fuel congestion multipliers into the final estimated road cargo pricing.
+                      *Diesel-base applies the entered diesel adjustment to the scenario freight estimate. Constant rates use base freight.
                     </p>
                   </div>
 
@@ -717,7 +717,7 @@ export default function SettingsPage() {
                       <option value="financial">Financial-First Integrity Index (70% GST Compliance)</option>
                     </select>
                     <p className="text-[10px] text-text-light mt-1.5 leading-normal">
-                      *Customizes scoring equations during automatic supplier compliance audit routines.
+                      *Weights the GST and ESG scores entered in the BOM sourcing scenario.
                     </p>
                   </div>
 
@@ -726,16 +726,16 @@ export default function SettingsPage() {
                     <div className="pr-4">
                       <span className="text-xs font-bold text-text flex items-center gap-1.5">
                         <Bell className="w-3.5 h-3.5 text-primary-600" />
-                        Automated Dispatch Dispatch-Webhooks
+                        Dispatch webhooks
                       </span>
                       <span className="block text-[10px] text-text-light leading-normal mt-0.5">
-                        Send notifications immediately on central slack or MS Teams channels.
+                        Slack and Teams delivery is not configured. This option is currently unavailable.
                       </span>
                     </div>
                     <input
                       type="checkbox"
-                      checked={webhookAlerts}
-                      onChange={(e) => setWebhookAlerts(e.target.checked)}
+                      checked={false}
+                      disabled
                       className="rounded border-border text-primary-600 focus:ring-primary-500 w-5 h-5 cursor-pointer shrink-0"
                     />
                   </label>

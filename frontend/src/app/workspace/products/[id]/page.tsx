@@ -16,6 +16,7 @@ import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import { Toaster, toast } from 'sonner';
 import type { Blueprint, BOMItem } from '@/lib/types';
 import { useAuthStore } from '@/stores/auth-store';
+import { SourcingScenario } from '@/components/workspace/sourcing-scenario';
 
 export default function BlueprintDetailPage() {
   const params = useParams();
@@ -171,6 +172,8 @@ export default function BlueprintDetailPage() {
           </table>
         </Card>
       )}
+
+      <SourcingScenario bomCost={totalBomCost} />
 
       <Modal isOpen={showAddItem} onClose={() => { if (!savingItem) { setShowAddItem(false); setEditItem(null); } }} title={editItem ? 'Edit BOM Item' : 'Add BOM Item'}>
         <form key={editItem?.id || 'new'} onSubmit={addItem} className="space-y-4">

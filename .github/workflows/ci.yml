@@ -217,6 +217,7 @@ jobs:
       - run: npm run test:proxy
       - run: npm run test:workspace-preferences
       - run: npm run test:approvals
+      - run: npm run test:sourcing-scenario
       - name: Deploy OpenNext Worker to Cloudflare
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:

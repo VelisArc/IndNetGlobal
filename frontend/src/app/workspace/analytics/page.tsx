@@ -79,20 +79,28 @@ export default function AnalyticsPage() {
   const [currencies, setCurrencies] = useState<string[]>(['INR']);
   const [exporting, setExporting] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
+  const dashboardReqSeq = React.useRef(0);
 
   useEffect(() => {
     setIsMounted(true);
   }, []);
 
   useEffect(() => {
+    let active = true;
     apiGet<string[]>('/private/analytics/dashboard/currencies')
       .then((rows) => {
-        if (Array.isArray(rows) && rows.length) setCurrencies(rows);
+        if (active && Array.isArray(rows) && rows.length) setCurrencies(rows);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active) toast.error('Could not load available currencies');
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const fetchDashboard = useCallback(async () => {
+    const seq = ++dashboardReqSeq.current;
     setLoading(true);
     setLoadError('');
     try {
@@ -100,8 +108,10 @@ export default function AnalyticsPage() {
         range: dateRange,
         currency,
       });
+      if (seq !== dashboardReqSeq.current) return;
       setDashboard(data);
     } catch (err: any) {
+      if (seq !== dashboardReqSeq.current) return;
       setDashboard(null);
       const message =
         typeof err?.response?.data?.message === 'string'
@@ -109,7 +119,7 @@ export default function AnalyticsPage() {
           : 'Could not load live procurement analytics right now.';
       setLoadError(message);
     } finally {
-      setLoading(false);
+      if (seq === dashboardReqSeq.current) setLoading(false);
     }
   }, [dateRange, currency]);
 

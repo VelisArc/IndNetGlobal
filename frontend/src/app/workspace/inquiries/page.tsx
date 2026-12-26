@@ -135,6 +135,7 @@ export default function InquiriesPage() {
   const [newInquiryMessage, setNewInquiryMessage] = useState('');
 
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const repliesReqSeq = useRef(0);
 
   // Customizer state
   const [config, setConfig] = useState({
@@ -182,9 +183,10 @@ export default function InquiriesPage() {
   const deepLinkRole = searchParams?.get('as');
   const deepLinkParam = searchParams?.get('id');
   useEffect(() => {
+    if (kindLoading) return;
     if (!isPersonal && deepLinkRole === 'supplier') setView('supplier');
     if (deepLinkParam) setDeepLinkId(deepLinkParam);
-  }, [deepLinkRole, deepLinkParam]);
+  }, [deepLinkRole, deepLinkParam, isPersonal, kindLoading]);
 
   useEffect(() => {
     if (!deepLinkId || loading) return;
@@ -204,14 +206,17 @@ export default function InquiriesPage() {
   }, [deepLinkId, loading, sentInquiries, receivedInquiries]);
 
   const fetchReplies = async (inquiryId: string) => {
+    const seq = ++repliesReqSeq.current;
     setLoadingReplies(true);
     try {
       const data = await apiGet<InquiryReply[]>(`/inquiries/${inquiryId}/replies`);
+      if (seq !== repliesReqSeq.current) return;
       setReplies(data);
     } catch {
+      if (seq !== repliesReqSeq.current) return;
       setReplies([]);
     } finally {
-      setLoadingReplies(false);
+      if (seq === repliesReqSeq.current) setLoadingReplies(false);
     }
   };
 
@@ -314,13 +319,15 @@ export default function InquiriesPage() {
     setNowMs(Date.now());
   }, [sentInquiries, receivedInquiries, config.sla]);
 
+  const selectedInquiryId = selectedInquiry?.id ?? null;
   useEffect(() => {
-    if (selectedInquiry) {
-      fetchReplies(selectedInquiry.id);
+    if (selectedInquiryId) {
+      void fetchReplies(selectedInquiryId);
     } else {
+      repliesReqSeq.current += 1;
       setReplies([]);
     }
-  }, [selectedInquiry]);
+  }, [selectedInquiryId]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });

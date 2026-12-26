@@ -13,6 +13,7 @@ import {
   Boxes,
   Download,
   Upload,
+  BarChart3,
 } from 'lucide-react';
 import { apiDelete, apiErrorMessage, apiGet, apiPost } from '@/lib/api';
 import { downloadServerCsv } from '@/lib/download-csv';
@@ -31,6 +32,7 @@ import { Toaster, toast } from 'sonner';
 import { InventoryReservations } from '@/components/inventory-reservations';
 import { InventoryLotIssues } from '@/components/inventory-lot-issues';
 import { InventoryTransfers } from '@/components/inventory-transfers';
+import { InventoryIntelligencePanel } from '@/components/inventory-intelligence-panel';
 import { useAuthStore } from '@/stores/auth-store';
 
 const money = (value: number | string | undefined | null, currency = 'INR') => {
@@ -83,7 +85,7 @@ export default function InventoryPage() {
   const [lowStock, setLowStock] = useState<any[]>([]);
   const [movements, setMovements] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<'items' | 'warehouses' | 'movements' | 'transfers'>('items');
+  const [tab, setTab] = useState<'items' | 'warehouses' | 'movements' | 'transfers' | 'intelligence'>('items');
 
   const [warehouseModal, setWarehouseModal] = useState(false);
   const [itemModal, setItemModal] = useState(false);
@@ -262,6 +264,7 @@ export default function InventoryPage() {
     { id: 'warehouses' as const, label: 'Warehouses', icon: WarehouseIcon },
     { id: 'movements' as const, label: 'Movements', icon: ArrowLeftRight },
     ...(canReserve ? [{ id: 'transfers' as const, label: 'Transfers', icon: ArrowLeftRight }] : []),
+    { id: 'intelligence' as const, label: 'Intelligence', icon: BarChart3 },
   ];
 
   return (
@@ -383,6 +386,8 @@ export default function InventoryPage() {
         </div>
       ) : tab === 'transfers' ? (
         <InventoryTransfers warehouses={warehouses} items={items} onChange={() => void fetchAll()} />
+      ) : tab === 'intelligence' ? (
+        <InventoryIntelligencePanel />
       ) : tab === 'items' ? (
         items.length === 0 ? (
           <EmptyState

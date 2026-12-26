@@ -92,9 +92,12 @@ export const appConfig: AppConfig = {
       'CORS_ORIGIN',
       getEnv('FRONTEND_URL', 'http://localhost:3000,http://localhost:8080'),
     ),
-  ).split(','),
+  )
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean),
   uploadDir: getEnv('UPLOAD_DIR', './uploads'),
-  uploadMaxSize: getEnv('UPLOAD_MAX_SIZE', '10485760'),
+  uploadMaxSize: getEnv('UPLOAD_MAX_SIZE', getEnv('MAX_FILE_SIZE', '10485760')),
   redisUrl: getEnv(
     'REDIS_URL',
     getEnv('REDIS_HOST', '')

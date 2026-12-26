@@ -17,6 +17,22 @@ interface CacheEntry {
 /** Short-lived cache so the guard does not query the profile on every call. */
 const KIND_CACHE = new Map<string, CacheEntry>();
 const KIND_TTL_MS = 30_000;
+const KIND_CACHE_MAX_SIZE = 5000;
+
+function setKindCache(orgId: string, kind: OrganizationKind): void {
+  const now = Date.now();
+  if (KIND_CACHE.size >= KIND_CACHE_MAX_SIZE) {
+    for (const [key, entry] of KIND_CACHE) {
+      if (entry.expiresAt <= now) KIND_CACHE.delete(key);
+    }
+    while (KIND_CACHE.size >= KIND_CACHE_MAX_SIZE) {
+      const oldest = KIND_CACHE.keys().next().value;
+      if (oldest === undefined) break;
+      KIND_CACHE.delete(oldest);
+    }
+  }
+  KIND_CACHE.set(orgId, { kind, expiresAt: now + KIND_TTL_MS });
+}
 
 export function invalidateOrganizationKind(orgId: string): void {
   if (orgId) KIND_CACHE.delete(orgId);
@@ -72,7 +88,7 @@ export async function resolveOrganizationKind(
     }
   }
 
-  KIND_CACHE.set(orgId, { kind, expiresAt: Date.now() + KIND_TTL_MS });
+  setKindCache(orgId, kind);
   return kind;
 }
 

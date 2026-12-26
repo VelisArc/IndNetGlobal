@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -36,7 +37,9 @@ const workspaceKeyRoles = [
  */
 function wantsEnabled(body: any): boolean {
   if (!body || body.enabled === undefined) return true;
-  return body.enabled === true || body.enabled === 'true';
+  if (body.enabled === true || body.enabled === 'true') return true;
+  if (body.enabled === false || body.enabled === 'false') return false;
+  throw new BadRequestException('enabled must be a boolean');
 }
 
 @Controller('api/v1/private/api-keys')

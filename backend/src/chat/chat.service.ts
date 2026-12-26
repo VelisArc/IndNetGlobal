@@ -201,19 +201,20 @@ export class ChatService {
     // Buyers and suppliers who already exchanged an inquiry (RFQ) are
     // legitimate counterparties and must be able to discuss it in chat even
     // before they formally "connect" in the ecosystem registry.
-    const inquiries = await this.inquiryRepo.find({
-      where: [
-        { buyer_org_id: actor.organization_id },
-        { supplier_org_id: actor.organization_id },
-      ],
-      select: ['buyer_org_id', 'supplier_org_id'],
-      take: 1000,
-    });
-    for (const inquiry of inquiries) {
-      if (inquiry.buyer_org_id === actor.organization_id) {
-        allowedOrgIds.add(inquiry.supplier_org_id);
-      } else if (inquiry.supplier_org_id === actor.organization_id) {
-        allowedOrgIds.add(inquiry.buyer_org_id);
+    if (foreignOrgIds.length > 0) {
+      const inquiries = await this.inquiryRepo.find({
+        where: [
+          { buyer_org_id: actor.organization_id, supplier_org_id: In(foreignOrgIds) },
+          { supplier_org_id: actor.organization_id, buyer_org_id: In(foreignOrgIds) },
+        ],
+        select: ['buyer_org_id', 'supplier_org_id'],
+      });
+      for (const inquiry of inquiries) {
+        if (inquiry.buyer_org_id === actor.organization_id) {
+          allowedOrgIds.add(inquiry.supplier_org_id);
+        } else if (inquiry.supplier_org_id === actor.organization_id) {
+          allowedOrgIds.add(inquiry.buyer_org_id);
+        }
       }
     }
 
@@ -334,6 +335,15 @@ export class ChatService {
 
     // Return the chat sidebar in bounded queries: the old UI had to fetch each
     // conversation and each participant profile separately (2+N requests).
+    const activeParticipantIds = Array.from(
+      new Set(
+        visibleMemberships.flatMap((membership) =>
+          (membership.conversation?.participants || [])
+            .filter((participant) => participant.is_active)
+            .map((participant) => participant.user_id),
+        ),
+      ),
+    );
     const [lastMessages, participantUsers] = await Promise.all([
       this.messageRepo
         .createQueryBuilder('message')
@@ -344,29 +354,21 @@ export class ChatService {
           'message.created_at = (SELECT MAX(latest.created_at) FROM chat_messages latest WHERE latest.conversation_id = message.conversation_id)',
         )
         .getMany(),
-      this.userRepo.find({
-        where: {
-          id: In(
-            Array.from(
-              new Set(
-                visibleMemberships.flatMap((membership) =>
-                  (membership.conversation?.participants || [])
-                    .filter((participant) => participant.is_active)
-                    .map((participant) => participant.user_id),
-                ),
-              ),
-            ),
-          ),
-        },
-        select: [
-          'id',
-          'email',
-          'first_name',
-          'last_name',
-          'role',
-          'avatar_url',
-        ],
-      }),
+      activeParticipantIds.length
+        ? this.userRepo.find({
+            where: {
+              id: In(activeParticipantIds),
+            },
+            select: [
+              'id',
+              'email',
+              'first_name',
+              'last_name',
+              'role',
+              'avatar_url',
+            ],
+          })
+        : Promise.resolve([]),
     ]);
     const lastMessageByConversation = new Map<string, Message>();
     for (const message of lastMessages) {
@@ -572,6 +574,12 @@ export class ChatService {
       await this.assertParticipant(dto.conversationId, dto.senderId);
       const existing = await this.findMessageRequest(this.messageRepo, dto, hash);
       if (!existing) throw error;
+      if (dto.draft) {
+        await this.messageRepo.manager.getRepository(ChatMessageDraft).delete({
+          id: dto.draft.id,
+          revision: dto.draft.revision,
+        });
+      }
       return existing;
     }
 
@@ -663,8 +671,12 @@ export class ChatService {
     content: string,
     userId: string,
   ): Promise<Message> {
+    const clean = requireString(content, 'content', { required: true, min: 1, max: 20000 });
     const msg = await this.assertMessageOwner(messageId, userId);
-    await this.messageRepo.update(msg.id, { content, is_edited: true });
+    if (msg.is_deleted) {
+      throw new BadRequestException('Deleted messages cannot be edited');
+    }
+    await this.messageRepo.update(msg.id, { content: clean, is_edited: true });
     return this.messageRepo.findOneByOrFail({ id: msg.id });
   }
 
@@ -1006,7 +1018,7 @@ export class ChatService {
     const participants = await this.participantRepo
       .createQueryBuilder('p')
       .where('p.conversation_id = :convId', { convId: conversationId })
-      .andWhere('p.last_typing_at > :cutoff', { cutoff: cutoff.toISOString() })
+      .andWhere('p.last_typing_at > :cutoff', { cutoff })
       .getMany();
     return participants.map((p) => ({
       user_id: p.user_id,
@@ -1028,7 +1040,7 @@ export class ChatService {
       typeof attachment?.file_url === 'string'
         ? attachment.file_url.trim()
         : '';
-    if (!/^\/uploads\/chat\/[A-Za-z0-9._-]+$/.test(fileUrl)) {
+    if (!/^\/uploads\/chat\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(fileUrl) || fileUrl.includes('..')) {
       throw new BadRequestException(
         'Attachment must reference an uploaded chat file',
       );
@@ -1081,32 +1093,40 @@ export class ChatService {
     // Attachments belong to the message author; other participants may read
     // them but must not inject files into someone else's message.
     if (!userId) throw new ForbiddenException('Attachment owner required');
-    const msg = userId
-      ? await this.assertMessageOwner(messageId, userId)
-      : await this.messageRepo.findOne({ where: { id: messageId } });
-    if (!msg) throw new NotFoundException('Message not found');
-    let attachments: any[] = [];
-    if (Array.isArray(msg.attachments)) {
-      attachments = [...msg.attachments];
-    } else if (typeof msg.attachments === 'string') {
-      try {
-        const parsed = JSON.parse(msg.attachments);
-        attachments = Array.isArray(parsed) ? parsed : [];
-      } catch {
-        attachments = [];
+    return this.messageRepo.manager.transaction(async (manager) => {
+      const repo = manager.getRepository(Message);
+      const query = repo.createQueryBuilder('m').where('m.id = :id', { id: messageId });
+      if (manager.connection.options.type === 'postgres') query.setLock('pessimistic_write');
+      const msg = await query.getOne();
+      if (!msg) throw new NotFoundException('Message not found');
+      await this.assertParticipant(msg.conversation_id, userId);
+      if (msg.sender_id !== userId) {
+        throw new ForbiddenException('You can only modify your own messages');
       }
-    }
-    if (attachments.length >= 10) {
-      throw new BadRequestException(
-        'A message can hold at most 10 attachments',
-      );
-    }
-    attachments.push({
-      ...await this.resolveOwnedAttachment(userId, attachment),
-      uploaded_at: new Date(),
+      let attachments: any[] = [];
+      if (Array.isArray(msg.attachments)) {
+        attachments = [...msg.attachments];
+      } else if (typeof msg.attachments === 'string') {
+        try {
+          const parsed = JSON.parse(msg.attachments);
+          attachments = Array.isArray(parsed) ? parsed : [];
+        } catch {
+          attachments = [];
+        }
+      }
+      if (attachments.length >= 10) {
+        throw new BadRequestException(
+          'A message can hold at most 10 attachments',
+        );
+      }
+      const owned = (await resolveChatAttachments(manager, userId, [attachment]))[0];
+      attachments.push({
+        ...owned,
+        uploaded_at: new Date(),
+      });
+      msg.attachments = attachments;
+      return repo.save(msg);
     });
-    msg.attachments = attachments;
-    return this.messageRepo.save(msg);
   }
 
   async getAttachments(messageId: string, userId?: string): Promise<any[]> {

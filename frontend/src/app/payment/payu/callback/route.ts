@@ -77,7 +77,11 @@ export async function POST(req: NextRequest) {
         } | null;
         if (result?.verified && result?.status === 'success') {
           paymentState = 'success';
+        } else if (result?.verified === false || result?.status === 'failed') {
+          paymentState = 'failed';
         }
+      } else if (res.status >= 400 && res.status < 500) {
+        paymentState = 'failed';
       }
     } catch {
       // Backend unreachable: leave as "processing" so a configured webhook can

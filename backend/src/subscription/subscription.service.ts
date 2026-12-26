@@ -1290,9 +1290,11 @@ export class SubscriptionService implements OnModuleInit {
         data.razorpay_signature,
       );
     if (!validSignature) {
-      pendingPayment.status = 'failed';
-      this.setPendingPayment(sub, pendingPayment);
-      await this.subRepo.save(sub);
+      // Do not mark pendingPayment as 'failed' on an unverified client payload;
+      // otherwise a forged request could invalidate an in-flight genuine payment.
+      this.logger.warn(
+        `Invalid Razorpay checkout signature ignored for org ${orgId}, order ${data.razorpay_order_id}`,
+      );
       await this.auditService.log({
         organization_id: orgId,
         actor_user_id: actorId,
@@ -2360,21 +2362,24 @@ export class SubscriptionService implements OnModuleInit {
     downgraded: number;
   }> {
     const today = new Date();
-    const subs = await this.subRepo.find({ where: { status: 'past_due' } });
+    const subs = await this.subRepo.find({
+      where: { status: 'past_due' },
+      order: { updated_at: 'ASC' },
+      take: 200,
+    });
     let retried = 0;
     let downgraded = 0;
     for (const sub of subs) {
-      const lastRetry = (sub as any).last_dunning_retry
-        ? new Date((sub as any).last_dunning_retry)
+      const billing = sub.billing || ({} as Subscription['billing']);
+      const lastRetry = billing.last_dunning_retry
+        ? new Date(billing.last_dunning_retry)
         : new Date(0);
       const daysSinceLastRetry = Math.floor(
         (today.getTime() - lastRetry.getTime()) / 86400000,
       );
       if (daysSinceLastRetry >= 3) {
-        (sub as any).dunning_attempts =
-          ((sub as any).dunning_attempts || 0) + 1;
-        (sub as any).last_dunning_retry = today.toISOString();
-        if ((sub as any).dunning_attempts >= 3) {
+        const attempts = Number(billing.dunning_attempts || 0) + 1;
+        if (attempts >= 3) {
           sub.status = 'active';
           sub.plan = 'free';
           sub.end_date = null;
@@ -2383,6 +2388,11 @@ export class SubscriptionService implements OnModuleInit {
           sub.billing = this.createFreeBilling();
           downgraded++;
         } else {
+          sub.billing = {
+            ...billing,
+            dunning_attempts: attempts,
+            last_dunning_retry: today.toISOString(),
+          };
           retried++;
         }
         await this.subRepo.save(sub);

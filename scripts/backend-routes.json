@@ -2300,7 +2300,7 @@
   "method": "GET",
   "path": "/api/v1/geo/listings/:id/leads",
   "pub": false,
-  "roles": ""
+  "roles": "Role.OWNER, Role.WORKSPACE_OWNER, Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.PLATFORM_ADMIN, Role.SUPER_ADMIN"
  },
  {
   "file": "backend\\src\\geo\\geo.controller.ts",
@@ -2363,7 +2363,7 @@
   "method": "GET",
   "path": "/api/v1/geo/leads/by-status/:status",
   "pub": false,
-  "roles": ""
+  "roles": "Role.OWNER, Role.WORKSPACE_OWNER, Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.PLATFORM_ADMIN, Role.SUPER_ADMIN"
  },
  {
   "file": "backend\\src\\geo\\geo.controller.ts",
@@ -2405,7 +2405,7 @@
   "method": "POST",
   "path": "/api/v1/geo/listings/:id/verify",
   "pub": false,
-  "roles": "Role.SUPER_ADMIN, Role.ORG_ADMIN"
+  "roles": "Role.OWNER, Role.SUPER_ADMIN, Role.PLATFORM_ADMIN"
  },
  {
   "file": "backend\\src\\health.controller.ts",
@@ -4988,7 +4988,7 @@
   "method": "POST",
   "path": "/api/v1/private/search/synonyms",
   "pub": false,
-  "roles": ""
+  "roles": "Role.OWNER, Role.WORKSPACE_OWNER, Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.PRODUCT_DESIGNER, Role.PLATFORM_ADMIN, Role.SUPER_ADMIN"
  },
  {
   "file": "backend\\src\\search\\search.controller.ts",

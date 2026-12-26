@@ -266,7 +266,7 @@ export class GeoRoutePlan {
   @PrimaryGeneratedColumn('uuid') id: string;
   @Column() organization_id: string;
   @Column({ length: 36 }) client_request_id: string;
-  @Column({ length: 64 }) request_hash: string;
+  @Column({ length: 64, select: false }) request_hash: string;
   @Column({ length: 160 }) name: string;
   @Column({ length: 20, default: 'active' }) status: string;
   @Column({ type: 'simple-json' }) snapshot: GeoRouteSnapshot;

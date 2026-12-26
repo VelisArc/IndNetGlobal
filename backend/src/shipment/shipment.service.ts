@@ -454,7 +454,7 @@ export class ShipmentService {
       container_number: containerData.container_number || `CONT-${Date.now()}`,
       seal_number:
         containerData.seal_number ||
-        `SEAL-${Math.random().toString(36).substr(2, 8).toUpperCase()}`,
+        `SEAL-${randomBytes(4).toString('hex').toUpperCase()}`,
     };
     await this.shipmentRepo.update(s.id, { container_details: s.container_details });
     return this.getShipment(orgId, s.id);
@@ -560,7 +560,7 @@ export class ShipmentService {
     const shipments = await this.shipmentRepo
       .createQueryBuilder('s')
       .where('s.organization_id = :orgId', { orgId })
-      .andWhere('s.created_at >= :since', { since: since.toISOString() })
+      .andWhere('s.created_at >= :since', { since })
       .getMany();
     const byCarrier: Record<
       string,

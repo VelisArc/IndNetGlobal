@@ -269,7 +269,7 @@ export class JwtAuthGuard implements CanActivate {
 
   private isStrictPlatformOnlyPath(path: string): boolean {
     return (
-      path.includes('/private/admin/') ||
+      /\/private\/admin(?:\/|$)/i.test(path) ||
       /\/api\/v1\/(admin\/|verifications|geo\/entities|private\/payment\/gateway\/(?:providers|refunds|refund-reviews|orders)(?:\/|$))/i.test(
         path,
       )
@@ -310,8 +310,8 @@ export class JwtAuthGuard implements CanActivate {
           path,
         );
       if (
-        (!path.includes('/private/') && !isWorkspaceRoute) ||
-        path.includes('/private/admin/')
+        (!/\/private(?:\/|$)/i.test(path) && !isWorkspaceRoute) ||
+        /\/private\/admin(?:\/|$)/i.test(path)
       )
         return null;
       const mappings: Array<[RegExp, string]> = [

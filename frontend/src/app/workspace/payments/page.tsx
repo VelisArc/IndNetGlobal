@@ -123,9 +123,6 @@ export default function PaymentsPage() {
   }, []);
 
   const totals = useMemo(() => {
-    const billed = invoices.reduce((sum, inv) => sum + num(inv.total_amount), 0);
-    const collected = invoices.reduce((sum, inv) => sum + num(inv.amount_paid), 0);
-    const outstanding = invoices.reduce((sum, inv) => sum + num(inv.amount_remaining), 0);
     const overdue = invoices.filter(
       (inv) =>
         num(inv.amount_remaining) > 0 &&
@@ -133,8 +130,36 @@ export default function PaymentsPage() {
         new Date(inv.due_date).getTime() < Date.now() &&
         !['cancelled', 'refunded', 'paid'].includes(inv.status),
     );
-    return { billed, collected, outstanding, overdue, overdueCount: overdue.length };
-  }, [invoices]);
+    if (currencySummary.length === 1) {
+      const single = currencySummary[0];
+      return {
+        currency: single.currency,
+        mixed: false,
+        billed: single.billed,
+        collected: single.collected,
+        outstanding: single.outstanding,
+        overdue,
+        overdueCount: overdue.length,
+      };
+    }
+    const currencies = new Set(invoices.map((inv) => inv.currency || 'INR'));
+    if (currencies.size <= 1) {
+      const currency = Array.from(currencies)[0] || 'INR';
+      const billed = invoices.reduce((sum, inv) => sum + num(inv.total_amount), 0);
+      const collected = invoices.reduce((sum, inv) => sum + num(inv.amount_paid), 0);
+      const outstanding = invoices.reduce((sum, inv) => sum + num(inv.amount_remaining), 0);
+      return { currency, mixed: false, billed, collected, outstanding, overdue, overdueCount: overdue.length };
+    }
+    return {
+      currency: '',
+      mixed: true,
+      billed: 0,
+      collected: 0,
+      outstanding: 0,
+      overdue,
+      overdueCount: overdue.length,
+    };
+  }, [invoices, currencySummary]);
 
   const invoiceTotal = useMemo(() => {
     const subtotal = Number(invoiceForm.subtotal) || 0;
@@ -309,9 +334,9 @@ export default function PaymentsPage() {
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
-          { label: 'Billed', value: money(totals.billed), icon: Receipt },
-          { label: 'Collected', value: money(totals.collected), icon: Wallet },
-          { label: 'Outstanding', value: money(totals.outstanding), icon: CreditCard },
+          { label: 'Billed', value: totals.mixed ? 'Multi-currency' : money(totals.billed, totals.currency), icon: Receipt },
+          { label: 'Collected', value: totals.mixed ? 'Multi-currency' : money(totals.collected, totals.currency), icon: Wallet },
+          { label: 'Outstanding', value: totals.mixed ? 'Multi-currency' : money(totals.outstanding, totals.currency), icon: CreditCard },
           { label: 'Overdue invoices', value: totals.overdueCount, icon: AlertCircle },
         ].map((stat) => (
           <Card key={stat.label} className="p-5">

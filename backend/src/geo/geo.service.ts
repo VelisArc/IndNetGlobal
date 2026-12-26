@@ -888,33 +888,87 @@ export class GeoService {
       required: true,
     });
     const { type, listing_type } = data;
-    const cosine = `cos(radians(:lat)) * cos(radians(g.center_lat)) *
-      cos(radians(g.center_lng) - radians(:lng)) +
-      sin(radians(:lat)) * sin(radians(g.center_lat))`;
-    const distance = `6371 * acos(CASE WHEN (${cosine}) > 1 THEN 1
-      WHEN (${cosine}) < -1 THEN -1 ELSE (${cosine}) END)`;
-    const query = this.listingRepo
-      .createQueryBuilder('l')
-      .leftJoin(GeoEntity, 'g', 'g.id = l.geo_entity_id')
-      .addSelect('g.center_lat', 'g_center_lat')
-      .addSelect('g.center_lng', 'g_center_lng')
-      .addSelect('g.name', 'g_name')
-      .addSelect(distance, 'distance_km')
-      .where('l.status = :status AND g.is_active = :active', {
-        status: 'active',
-        active: true,
-      })
-      .andWhere('g.center_lat IS NOT NULL AND g.center_lng IS NOT NULL')
-      .andWhere(`${distance} <= :radius`, {
-        lat: center_lat,
-        lng: center_lng,
-        radius: radius_km,
-      });
-    if (type) query.andWhere('g.type = :type', { type });
-    if (listing_type)
-      query.andWhere('l.listing_type = :lt', { lt: listing_type });
-    query.orderBy('distance_km', 'ASC').addOrderBy('l.id', 'ASC').limit(100);
-    const results = await query.getRawAndEntities();
+    const isPostgres = this.listingRepo.manager.connection.options.type === 'postgres';
+    let results: { entities: GeoListing[]; raw: any[] };
+    if (isPostgres) {
+      const cosine = `cos(radians(:lat)) * cos(radians(g.center_lat)) *
+        cos(radians(g.center_lng) - radians(:lng)) +
+        sin(radians(:lat)) * sin(radians(g.center_lat))`;
+      const distance = `6371 * acos(CASE WHEN (${cosine}) > 1 THEN 1
+        WHEN (${cosine}) < -1 THEN -1 ELSE (${cosine}) END)`;
+      const query = this.listingRepo
+        .createQueryBuilder('l')
+        .leftJoin(GeoEntity, 'g', 'g.id = l.geo_entity_id')
+        .addSelect('g.center_lat', 'g_center_lat')
+        .addSelect('g.center_lng', 'g_center_lng')
+        .addSelect('g.name', 'g_name')
+        .addSelect(distance, 'distance_km')
+        .where('l.status = :status AND g.is_active = :active', {
+          status: 'active',
+          active: true,
+        })
+        .andWhere('g.center_lat IS NOT NULL AND g.center_lng IS NOT NULL')
+        .andWhere(`${distance} <= :radius`, {
+          lat: center_lat,
+          lng: center_lng,
+          radius: radius_km,
+        });
+      if (type) query.andWhere('g.type = :type', { type });
+      if (listing_type)
+        query.andWhere('l.listing_type = :lt', { lt: listing_type });
+      query.orderBy('distance_km', 'ASC').addOrderBy('l.id', 'ASC').limit(100);
+      results = await query.getRawAndEntities();
+    } else {
+      const latDelta = radius_km / 111.045;
+      const cosLat = Math.max(0.01, Math.abs(Math.cos((center_lat * Math.PI) / 180)));
+      const lngDelta = Math.min(180, radius_km / (111.045 * cosLat));
+      const query = this.listingRepo
+        .createQueryBuilder('l')
+        .leftJoin(GeoEntity, 'g', 'g.id = l.geo_entity_id')
+        .addSelect('g.center_lat', 'g_center_lat')
+        .addSelect('g.center_lng', 'g_center_lng')
+        .addSelect('g.name', 'g_name')
+        .where('l.status = :status AND g.is_active = :active', {
+          status: 'active',
+          active: true,
+        })
+        .andWhere('g.center_lat IS NOT NULL AND g.center_lng IS NOT NULL');
+      if (center_lat - latDelta > -90 && center_lat + latDelta < 90) {
+        query.andWhere('g.center_lat BETWEEN :minLat AND :maxLat', {
+          minLat: center_lat - latDelta,
+          maxLat: center_lat + latDelta,
+        });
+      }
+      if (lngDelta < 180 && center_lng - lngDelta > -180 && center_lng + lngDelta < 180) {
+        query.andWhere('g.center_lng BETWEEN :minLng AND :maxLng', {
+          minLng: center_lng - lngDelta,
+          maxLng: center_lng + lngDelta,
+        });
+      }
+      if (type) query.andWhere('g.type = :type', { type });
+      if (listing_type)
+        query.andWhere('l.listing_type = :lt', { lt: listing_type });
+      const fetched = await query.getRawAndEntities();
+      const scored = fetched.entities
+        .map((entity, idx) => {
+          const rawRow = (fetched.raw && fetched.raw[idx]) || ({} as any);
+          const dist = this.haversineDistance(
+            center_lat,
+            center_lng,
+            Number(rawRow.g_center_lat) || 0,
+            Number(rawRow.g_center_lng) || 0,
+          );
+          return { entity, rawRow, dist };
+        })
+        .filter((row) => row.dist <= radius_km)
+        .sort((a, b) => a.dist - b.dist || String(a.entity.id).localeCompare(String(b.entity.id)))
+        .slice(0, 100);
+      return scored.map(({ entity, rawRow, dist }) => ({
+        ...this.publicListing(entity),
+        distance_km: dist,
+        geo_name: rawRow.g_name || '',
+      }));
+    }
     return results.entities.map((l, i) => {
       const rawRow = (results.raw && results.raw[i]) || ({} as any);
       return {
@@ -1152,9 +1206,16 @@ export class GeoService {
   }
 
   async reverseGeocode(lat: number, lng: number): Promise<any> {
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+    if (
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lng) ||
+      lat < -90 ||
+      lat > 90 ||
+      lng < -180 ||
+      lng > 180
+    ) {
       throw new BadRequestException(
-        'Valid latitude and longitude are required',
+        'Valid latitude (-90 to 90) and longitude (-180 to 180) are required',
       );
     }
 
@@ -1222,7 +1283,7 @@ export class GeoService {
       lat,
       lng,
       formatted_address: `Lat ${lat.toFixed(4)}, Lng ${lng.toFixed(4)} (estimated location)`,
-      components: { country: 'IN' },
+      components: {},
       confidence: 0.5,
     };
   }
@@ -1432,6 +1493,13 @@ export class GeoService {
     data: { verified: boolean; notes?: string },
     scope?: { organizationId?: string; role?: string },
   ): Promise<GeoListing> {
+    if (typeof data?.verified !== 'boolean') {
+      throw new BadRequestException('verified must be a boolean');
+    }
+    const notes =
+      data.notes === undefined || data.notes === null
+        ? undefined
+        : requireString(data.notes, 'notes', { min: 0, max: 1000 });
     const listing = await this.requireListing(
       id,
       scope?.organizationId,
@@ -1443,7 +1511,16 @@ export class GeoService {
       : 'rejected';
     (listing as any).verified_at = new Date();
     (listing as any).verified_by = verifierId;
-    (listing as any).verification_notes = data.notes;
-    return this.listingRepo.save(listing);
+    (listing as any).verification_notes = notes;
+    const saved = await this.listingRepo.save(listing);
+    await this.auditService.log({
+      organization_id: listing.organization_id,
+      actor_user_id: verifierId,
+      action: data.verified ? 'geo.listing.verified' : 'geo.listing.rejected',
+      resource_type: 'geo_listing',
+      resource_id: listing.id,
+      metadata: { verified: data.verified, has_notes: Boolean(notes) },
+    });
+    return saved;
   }
 }

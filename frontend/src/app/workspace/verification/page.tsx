@@ -15,7 +15,7 @@ import {
 import { apiErrorMessage, apiGet, apiPost, apiUpload, resolveAssetUrl } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Toaster, toast } from 'sonner';
+import { toast } from 'sonner';
 
 interface VerificationCase {
   id: string;
@@ -237,7 +237,6 @@ export default function VerificationPage() {
   if (loadError) {
     return (
       <div className="w-full space-y-3">
-        <Toaster position="top-right" />
         <div className="border border-slate-200 bg-white p-6 text-center">
           <AlertTriangle className="mx-auto h-5 w-5 text-slate-400" />
           <p className="mt-2 text-xs font-semibold text-slate-800">
@@ -263,7 +262,6 @@ export default function VerificationPage() {
 
   return (
     <div className="w-full space-y-3">
-      <Toaster position="top-right" />
 
       <div className="border-b border-slate-200/80 pb-3">
         <h1 className="text-base font-bold tracking-tight text-text">Company Verification</h1>

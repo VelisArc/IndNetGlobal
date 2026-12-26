@@ -92,15 +92,21 @@ export default function WorkspaceOverviewPage() {
         return;
       }
 
+      const role = String(user?.role || '').toLowerCase();
+      const canReadProcurement = ['owner', 'workspace_owner', 'org_admin', 'super_admin', 'procurement_manager', 'approver'].includes(role);
+      const canReadAudit = ['owner', 'workspace_owner', 'org_admin', 'super_admin'].includes(role);
+      const canReadConnections = ['owner', 'workspace_owner', 'org_admin', 'super_admin', 'procurement_manager', 'approver'].includes(role);
+      const empty = Promise.resolve([] as any[]);
+
       const [blueprints, approvals, orders, inquiries, quotes, sub, audit, connections] = await Promise.allSettled([
-        apiGet<any[]>('/private/procurement/blueprints'),
-        apiGet<any[]>('/private/procurement/approvals'),
-        apiGet<any[]>('/private/procurement/purchase-orders'),
+        canReadProcurement ? apiGet<any[]>('/private/procurement/blueprints', undefined, { silentStatuses: [403] }) : empty,
+        canReadProcurement ? apiGet<any[]>('/private/procurement/approvals', undefined, { silentStatuses: [403] }) : empty,
+        canReadProcurement ? apiGet<any[]>('/private/procurement/purchase-orders', undefined, { silentStatuses: [403] }) : empty,
         apiGet<any>('/inquiries?as=buyer'),
-        apiGet<any[]>('/private/procurement/quotes'),
+        canReadProcurement ? apiGet<any[]>('/private/procurement/quotes', undefined, { silentStatuses: [403] }) : empty,
         apiGet<any>('/subscription'),
-        apiGet<any>('/private/audit/logs?limit=20'),
-        apiGet<any[]>('/private/iam/connections'),
+        canReadAudit ? apiGet<any>('/private/audit/logs?limit=20', undefined, { silentStatuses: [403] }) : Promise.resolve({ logs: [] }),
+        canReadConnections ? apiGet<any[]>('/private/iam/connections', undefined, { silentStatuses: [403] }) : empty,
       ]);
 
       const acceptedConnectionsCount = connections.status === 'fulfilled' && Array.isArray(connections.value)
@@ -125,7 +131,6 @@ export default function WorkspaceOverviewPage() {
           type: a.action || 'update',
           description: `${a.action || 'Updated'} ${a.resource_type || 'item'}`,
           time: a.created_at,
-          link: a.resource_id ? `/workspace/${a.resource_type || ''}` : undefined,
           status: a.status,
         })));
       }
@@ -139,9 +144,19 @@ export default function WorkspaceOverviewPage() {
   useEffect(() => {
     if (accountKindLoading) return;
     fetchAll();
-    const interval = setInterval(fetchAll, Math.max(3000, config.refresh * 1000));
-    return () => clearInterval(interval);
-  }, [config.refresh, accountKindLoading, isPersonal]);
+    const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      void fetchAll();
+    }, Math.max(5000, config.refresh * 1000));
+    const onVisibility = () => {
+      if (!document.hidden) void fetchAll();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [config.refresh, accountKindLoading, isPersonal, user?.role]);
 
   const companyQuickActions = [
     { href: '/workspace/products', label: 'Products & BOM', icon: Package },

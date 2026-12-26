@@ -1464,31 +1464,66 @@ export class InventoryService {
     update: Record<string, any>,
     actorId?: string,
   ): Promise<{ updated: number }> {
+    if (!Array.isArray(itemIds) || itemIds.length === 0 || itemIds.length > 500) {
+      throw new BadRequestException('Provide between 1 and 500 item IDs');
+    }
+    if (!update || typeof update !== 'object' || Array.isArray(update)) {
+      throw new BadRequestException('Update payload must be an object');
+    }
     const warehouses = await this.orgWarehouseIds(orgId);
     if (warehouses.length === 0) return { updated: 0 };
-    const items = await this.itemRepo.find({
-      where: { id: In(itemIds), warehouse_id: In(warehouses) },
-    });
-    const allowed = [
-      'name',
-      'description',
-      'unit_cost',
-      'selling_price',
-      'reorder_point',
-      'reorder_quantity',
-      'location_zone',
-      'location_aisle',
-      'location_bin',
-      'location_shelf',
-      'status',
-    ];
-    for (const item of items) {
-      for (const key of allowed) {
-        if (update[key] !== undefined) (item as any)[key] = update[key];
+    const allowedStrings = ['name', 'description', 'location_zone', 'location_aisle', 'location_bin', 'location_shelf'];
+    const allowedNumbers = ['unit_cost', 'selling_price', 'reorder_point', 'reorder_quantity'];
+    const allowedStatuses = new Set(['in_stock', 'low_stock', 'out_of_stock', 'discontinued']);
+    const patch: Record<string, any> = {};
+    for (const key of allowedStrings) {
+      if (update[key] !== undefined) {
+        if (typeof update[key] !== 'string' || update[key].length > 500) {
+          throw new BadRequestException(`${key} must be a string (max 500 chars)`);
+        }
+        patch[key] = update[key];
       }
     }
-    const saved = await this.itemRepo.save(items);
-    return { updated: Array.isArray(saved) ? saved.length : 1 };
+    for (const key of allowedNumbers) {
+      if (update[key] !== undefined) {
+        const val = Number(update[key]);
+        if (!Number.isFinite(val) || val < 0) {
+          throw new BadRequestException(`${key} must be a non-negative number`);
+        }
+        patch[key] = val;
+      }
+    }
+    if (update.status !== undefined) {
+      if (!allowedStatuses.has(String(update.status))) {
+        throw new BadRequestException('Invalid inventory status');
+      }
+      patch.status = String(update.status);
+    }
+    if (Object.keys(patch).length === 0) return { updated: 0 };
+
+    return this.itemRepo.manager.transaction(async (manager) => {
+      const repo = manager.getRepository(InventoryItem);
+      const items = await repo.find({
+        where: { id: In(itemIds), warehouse_id: In(warehouses) },
+      });
+      for (const item of items) {
+        Object.assign(item, patch);
+      }
+      const saved = await repo.save(items);
+      const updated = Array.isArray(saved) ? saved.length : 1;
+      await this.auditService.log(
+        {
+          organization_id: orgId,
+          actor_user_id: actorId,
+          action: 'inventory.items.bulk_update',
+          resource_type: 'inventory_item',
+          resource_id: itemIds[0],
+          metadata: { count: updated, fields: Object.keys(patch) },
+        },
+        manager,
+      );
+      return { updated };
+    });
   }
 
   async bulkCreateItems(
@@ -1497,20 +1532,68 @@ export class InventoryService {
     items: any[],
     actorId?: string,
   ): Promise<InventoryItem[]> {
-    await this.requireWarehouse(warehouseId, orgId);
-    const created: InventoryItem[] = [];
-    for (const data of items) {
-      const item = this.itemRepo.create({
-        ...data,
-        warehouse_id: warehouseId,
-        is_active: true,
-        status: 'in_stock',
-      }) as unknown as InventoryItem;
-      const savedArr = await this.itemRepo.save([item]);
-      const savedItem = Array.isArray(savedArr) ? savedArr[0] : savedArr;
-      created.push(savedItem);
+    if (!Array.isArray(items) || items.length === 0 || items.length > 500) {
+      throw new BadRequestException('Provide between 1 and 500 items');
     }
-    return created;
+    await this.requireWarehouse(warehouseId, orgId);
+    const allowedFields = [
+      'sku',
+      'name',
+      'description',
+      'category',
+      'unit',
+      'unit_cost',
+      'selling_price',
+      'reorder_point',
+      'reorder_quantity',
+      'location_zone',
+      'location_aisle',
+      'location_bin',
+      'location_shelf',
+      'barcode',
+      'product_id',
+      'metadata',
+    ];
+    return this.itemRepo.manager.transaction(async (manager) => {
+      const repo = manager.getRepository(InventoryItem);
+      const created: InventoryItem[] = [];
+      for (const data of items) {
+        if (!data || typeof data !== 'object' || Array.isArray(data)) {
+          throw new BadRequestException('Each item must be an object');
+        }
+        const safe: Record<string, any> = {};
+        for (const key of allowedFields) {
+          if (data[key] !== undefined) safe[key] = data[key];
+        }
+        const qtyOnHand = data.quantity_on_hand !== undefined ? Number(data.quantity_on_hand) : 0;
+        if (!Number.isFinite(qtyOnHand) || qtyOnHand < 0) {
+          throw new BadRequestException('quantity_on_hand must be a non-negative number');
+        }
+        const item = repo.create({
+          ...safe,
+          warehouse_id: warehouseId,
+          quantity_on_hand: qtyOnHand,
+          quantity_reserved: 0,
+          quantity_available: qtyOnHand,
+          is_active: true,
+          status: qtyOnHand > 0 ? 'in_stock' : 'out_of_stock',
+        }) as unknown as InventoryItem;
+        const savedItem = await repo.save(item);
+        created.push(savedItem);
+      }
+      await this.auditService.log(
+        {
+          organization_id: orgId,
+          actor_user_id: actorId,
+          action: 'inventory.items.bulk_create',
+          resource_type: 'warehouse',
+          resource_id: warehouseId,
+          metadata: { count: created.length },
+        },
+        manager,
+      );
+      return created;
+    });
   }
 
   // ============================================================

@@ -137,20 +137,28 @@ function sameTokenIdentity(first: string | null, second: string | null): boolean
   return !!id && id === identity(second);
 }
 
+function safeReadStorage(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
 export async function refreshAccessToken(): Promise<string> {
   if (refreshPromise) {
     return refreshPromise;
   }
 
-  const observedRefresh = localStorage.getItem('refresh_token');
-  const observedAccess = localStorage.getItem('access_token');
+  const observedRefresh = safeReadStorage('refresh_token');
+  const observedAccess = safeReadStorage('access_token');
   const rotate = async () => {
-    if (localStorage.getItem('refresh_token') !== observedRefresh) {
-      const currentAccess = localStorage.getItem('access_token');
+    if (safeReadStorage('refresh_token') !== observedRefresh) {
+      const currentAccess = safeReadStorage('access_token');
       if (currentAccess && sameTokenIdentity(observedAccess, currentAccess)) return currentAccess;
       throw new axios.CanceledError('Session changed during refresh');
     }
-    const refreshToken = localStorage.getItem('refresh_token');
+    const refreshToken = safeReadStorage('refresh_token');
     if (!refreshToken) {
       throw new Error('No refresh token available');
     }
@@ -158,13 +166,13 @@ export async function refreshAccessToken(): Promise<string> {
     const response = await axios.post(`${API_BASE_URL}${REFRESH_PATH}`, {
       refresh_token: refreshToken,
     }, { timeout: 15000, withCredentials: true }).catch(error => {
-      if (localStorage.getItem('refresh_token') !== refreshToken)
+      if (safeReadStorage('refresh_token') !== refreshToken)
         throw new axios.CanceledError('Session changed during refresh');
       throw error;
     });
     // A logout or a new login can finish while the refresh request is pending.
     // Never restore an obsolete session over that newer decision.
-    if (localStorage.getItem('refresh_token') !== refreshToken)
+    if (safeReadStorage('refresh_token') !== refreshToken)
       throw new axios.CanceledError('Session changed during refresh');
     const { access_token, refresh_token, sessionId, session_id } = response.data || {};
     if (!access_token) {
@@ -255,7 +263,7 @@ api.interceptors.request.use(
       }
       if (isPublicAuthRequest(config.url)) token = null;
       if (token && isTokenExpiring(token)) {
-        const refreshToken = localStorage.getItem('refresh_token');
+        const refreshToken = safeReadStorage('refresh_token');
         if (refreshToken) {
           try {
             token = await refreshAccessToken();
@@ -323,7 +331,7 @@ api.interceptors.response.use(
           null,
         message: failureData?.message || error.message,
       });
-    } else {
+    } else if (!error.response) {
       logger.error('API request failed before receiving a response', {
         method: originalRequest?.method?.toUpperCase(),
         url: originalRequest?.url,
@@ -416,10 +424,11 @@ export default api;
 export async function apiGet<T>(
   url: string,
   params?: Record<string, any>,
-  options?: { silentStatuses?: number[] },
+  options?: { silentStatuses?: number[]; signal?: AbortSignal },
 ): Promise<T> {
   const response = await api.get<T>(url, {
     params,
+    ...(options?.signal ? { signal: options.signal } : {}),
     ...(options?.silentStatuses?.length
       ? { silentStatuses: options.silentStatuses }
       : {}),

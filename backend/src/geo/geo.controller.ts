@@ -211,7 +211,15 @@ export class GeoController {
   }
 
   @Get('listings/:id/leads')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(
+    Role.OWNER,
+    Role.WORKSPACE_OWNER,
+    Role.ORG_ADMIN,
+    Role.PROCUREMENT_MANAGER,
+    Role.PLATFORM_ADMIN,
+    Role.SUPER_ADMIN,
+  )
   async getLeads(
     @Param('id', ParseUUIDPipe) listingId: string,
     @Req() req: any,
@@ -349,7 +357,15 @@ export class GeoController {
   }
 
   @Get('leads/by-status/:status')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(
+    Role.OWNER,
+    Role.WORKSPACE_OWNER,
+    Role.ORG_ADMIN,
+    Role.PROCUREMENT_MANAGER,
+    Role.PLATFORM_ADMIN,
+    Role.SUPER_ADMIN,
+  )
   async leadsByStatus(@Req() req: any, @Param('status') status: string) {
     return this.geoService.getLeadsByStatus(req.user.organization_id, status);
   }
@@ -419,7 +435,7 @@ export class GeoController {
 
   @Post('listings/:id/verify')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.SUPER_ADMIN, Role.ORG_ADMIN)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.PLATFORM_ADMIN)
   async verifyListing(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: { verified: boolean; notes?: string },

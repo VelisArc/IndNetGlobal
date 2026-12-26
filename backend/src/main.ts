@@ -1,7 +1,7 @@
-// Load `.env` before any other module is evaluated. app.config/database.config
-// are module-level constants, so without this the values are frozen to their
-// defaults before ConfigModule has a chance to read the file.
-import 'dotenv/config';
+// Load `.env.local` then `.env` before any other module is evaluated.
+// app.config/database.config are module-level constants, so without this the
+// values are frozen to their defaults before ConfigModule reads the file.
+import './config/load-env';
 
 import { NestFactory } from '@nestjs/core';
 import { Logger, ValidationPipe } from '@nestjs/common';
@@ -323,9 +323,14 @@ async function bootstrap() {
     .addTag('shipment', 'Shipment and logistics')
     .addTag('payment', 'Payments and invoicing')
     .build();
-  const document = SwaggerModule.createDocument(app, swaggerConfig);
-  SwaggerModule.setup('api/docs', app, document);
-  logger.log(`Swagger UI: http://localhost:${port}/api/docs`);
+  const swaggerEnabled =
+    appConfig.nodeEnv !== 'production' ||
+    String(process.env.SWAGGER_ENABLED || '').toLowerCase() === 'true';
+  if (swaggerEnabled) {
+    const document = SwaggerModule.createDocument(app, swaggerConfig);
+    SwaggerModule.setup('api/docs', app, document);
+    logger.log(`Swagger UI: http://localhost:${port}/api/docs`);
+  }
   const bindHost = process.env.BIND_HOST;
   if (bindHost) await app.listen(port, bindHost);
   else await app.listen(port);
@@ -336,7 +341,9 @@ async function bootstrap() {
   server.headersTimeout = Number(process.env.HTTP_HEADERS_TIMEOUT_MS || 66000);
   server.requestTimeout = Number(process.env.HTTP_REQUEST_TIMEOUT_MS || 300000);
   logger.log(`IndNetGlobal Backend running on http://localhost:${port}`);
-  logger.log(`API Documentation: http://localhost:${port}/api/docs`);
+  if (swaggerEnabled) {
+    logger.log(`API Documentation: http://localhost:${port}/api/docs`);
+  }
 
   const emailService = app.get(EmailService);
   const cfg = emailService.getConfig();

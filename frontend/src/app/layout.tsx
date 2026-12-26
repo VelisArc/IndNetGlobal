@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { Inter, JetBrains_Mono, Outfit, Plus_Jakarta_Sans } from "next/font/google";
 import Script from "next/script";
 import { getSiteOrigin } from "@/lib/site-origin";
+import { Toaster } from "sonner";
 import "./globals.css";
 
 const inter = Inter({
@@ -243,6 +244,7 @@ export default async function RootLayout({
             `
           }}
         />
+        <Toaster position="top-right" />
         <Suspense fallback={null}>
           {children}
         </Suspense>

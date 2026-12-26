@@ -452,25 +452,34 @@ export class PaymentGatewayService {
       );
     }
 
+    const cleanPayUField = (val: unknown, maxLen: number) =>
+      String(val ?? '')
+        .replace(/[|\r\n\0]+/g, ' ')
+        .trim()
+        .slice(0, maxLen);
+
     const txnid = `tx_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
     const amountStr = Number(data.amount).toFixed(2);
-    const productinfo = String(
+    const productinfo = cleanPayUField(
       data.metadata?.productinfo ||
         data.metadata?.plan_name ||
         'IndNet B2B Service',
-    ).slice(0, 100);
-    const firstname = String(data.metadata?.firstname || 'Customer').trim();
-    const email = String(
+      100,
+    ) || 'IndNet B2B Service';
+    const firstname = cleanPayUField(data.metadata?.firstname || 'Customer', 60) || 'Customer';
+    const email = cleanPayUField(
       data.customer_email || data.metadata?.email || 'customer@indnet.in',
-    ).trim();
-    const phone = String(
+      100,
+    );
+    const phone = cleanPayUField(
       data.customer_phone || data.metadata?.phone || '9999999999',
-    ).trim();
+      30,
+    );
 
     // PayU hash sequence: sha512(key|txnid|amount|productinfo|firstname|email|udf1|udf2|udf3|udf4|udf5||||||SALT)
-    const udf1 = orgId;
-    const udf2 = actorId || '';
-    const udf3 = String(data.metadata?.plan_id || '');
+    const udf1 = cleanPayUField(orgId, 128);
+    const udf2 = cleanPayUField(actorId || '', 128);
+    const udf3 = cleanPayUField(data.metadata?.plan_id || '', 128);
     const udf4 = '';
     const udf5 = '';
 
@@ -1202,6 +1211,22 @@ export class PaymentGatewayService {
   ): boolean {
     try {
       const data = typeof payload === 'string' ? JSON.parse(payload) : payload;
+      const fields = [
+        data.status,
+        data.email,
+        data.firstname,
+        data.productinfo,
+        data.amount,
+        data.txnid,
+        data.key ?? process.env.PAYU_MERCHANT_KEY,
+        data.udf1,
+        data.udf2,
+        data.udf3,
+        data.udf4,
+        data.udf5,
+        data.additionalCharges,
+      ];
+      if (fields.some((f) => String(f ?? '').includes('|'))) return false;
       const status = data.status || '';
       const email = data.email || '';
       const firstname = data.firstname || '';
@@ -1263,20 +1288,27 @@ export class PaymentGatewayService {
       .execute();
 
     if (status === 'success') {
-      // The signed payload amount must match the order the server created.
-      const paidAmount = Number(rawPayload?.amount);
+      // The signed payload amount must match the order the server created (fail closed).
+      const rawAmt = rawPayload?.amount;
+      const paidAmount =
+        rawAmt === undefined || rawAmt === null || String(rawAmt).trim() === ''
+          ? NaN
+          : Number(rawAmt);
       const expectedAmount = Number(order.amount);
       if (
-        Number.isFinite(paidAmount) &&
-        Number.isFinite(expectedAmount) &&
+        !Number.isFinite(paidAmount) ||
+        !Number.isFinite(expectedAmount) ||
         Math.abs(paidAmount - expectedAmount) > 0.01
       ) {
         this.logger.warn(
-          `PayU webhook amount mismatch for ${txnid}: paid=${paidAmount} expected=${expectedAmount}; order not captured`,
+          `PayU webhook amount mismatch for ${txnid}: paid=${String(rawAmt)} expected=${expectedAmount}; order not captured`,
         );
         order.metadata = {
           ...(order.metadata || {}),
-          payu_amount_mismatch: { paid: paidAmount, expected: expectedAmount },
+          payu_amount_mismatch: {
+            paid: Number.isFinite(paidAmount) ? paidAmount : String(rawAmt ?? ''),
+            expected: expectedAmount,
+          },
           payu_response: rawPayload,
         };
         await saveIfOpen();

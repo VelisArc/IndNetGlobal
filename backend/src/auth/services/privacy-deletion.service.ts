@@ -12,7 +12,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash, createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import * as speakeasy from 'speakeasy';
-import { EntityManager, In, IsNull, LessThan, MoreThan, Not, Repository } from 'typeorm';
+import { Between, EntityManager, In, IsNull, LessThan, MoreThan, Not, Repository } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
 import { User } from '../../iam/entities/user.entity';
 import { Organization } from '../../iam/entities/organization.entity';
@@ -477,21 +477,18 @@ export class PrivacyDeletionService {
       const feedback = this.cleanText(payload.feedback, 2000) || pending.feedback;
 
       const revoked = await setUserLifecycleStatus(manager, user.id, 'deactivated');
-      const postgres = manager.connection.options.type === 'postgres';
-      const p = (i: number) => (postgres ? `$${i}` : '?');
-      const d = (val: Date) => (postgres ? val : val.toISOString());
-      await manager.query(
-        `UPDATE iam_users
-         SET deletion_requested_at = ${p(1)},
-             deactivated_at = ${p(2)},
-             scheduled_deletion_at = ${p(3)},
-             deletion_applied_at = NULL,
-             permanent_purge_at = ${p(4)},
-             deletion_reason = ${p(5)},
-             updated_at = CURRENT_TIMESTAMP
-         WHERE id = ${p(6)}`,
-        [d(now), d(now), d(scheduledDeletionAt), d(permanentPurgeAt), reason, user.id],
-      );
+      await manager.createQueryBuilder()
+        .update(User)
+        .set({
+          deletion_requested_at: now,
+          deactivated_at: now,
+          scheduled_deletion_at: scheduledDeletionAt,
+          deletion_applied_at: null,
+          permanent_purge_at: permanentPurgeAt,
+          deletion_reason: reason,
+        })
+        .where('id = :id', { id: user.id })
+        .execute();
 
       let orgDeactivated = false;
       const orgStatusBefore = org.status;
@@ -766,30 +763,27 @@ export class PrivacyDeletionService {
           restored_at: now,
         });
         if (activeDeletion.org_deactivated_with_user) {
-          const restoreOrgStatus = activeDeletion.org_status_before_deletion || 'personal';
+          const restoreOrgStatus = activeDeletion.org_status_before_deletion || 'active';
           await orgRepo.update(user.organization_id, { status: restoreOrgStatus });
         }
       }
 
       await setUserLifecycleStatus(manager, user.id, 'active');
-      const postgres = manager.connection.options.type === 'postgres';
-      const p = (i: number) => (postgres ? `$${i}` : '?');
-      const d = (val: Date) => (postgres ? val : val.toISOString());
-      await manager.query(
-        `UPDATE iam_users
-         SET deletion_requested_at = NULL,
-             deactivated_at = NULL,
-             scheduled_deletion_at = NULL,
-             deletion_applied_at = NULL,
-             permanent_purge_at = NULL,
-             deletion_reason = NULL,
-             failed_login_attempts = 0,
-             locked_until = NULL,
-             last_login_at = ${p(1)},
-             updated_at = CURRENT_TIMESTAMP
-         WHERE id = ${p(2)}`,
-        [d(now), user.id],
-      );
+      await manager.createQueryBuilder()
+        .update(User)
+        .set({
+          deletion_requested_at: null,
+          deactivated_at: null,
+          scheduled_deletion_at: null,
+          deletion_applied_at: null,
+          permanent_purge_at: null,
+          deletion_reason: null,
+          failed_login_attempts: 0,
+          locked_until: null,
+          last_login_at: now,
+        })
+        .where('id = :id', { id: user.id })
+        .execute();
 
       const refreshed = await userRepo.findOneByOrFail({ id: user.id });
 
@@ -909,7 +903,7 @@ export class PrivacyDeletionService {
         });
         if (!orgRestored && reqRow.org_deactivated_with_user) {
           await orgRepo.update(user.organization_id, {
-            status: reqRow.org_status_before_deletion || 'personal',
+            status: reqRow.org_status_before_deletion || 'active',
           });
           orgRestored = true;
         }
@@ -1010,17 +1004,14 @@ export class PrivacyDeletionService {
 
           const permanentPurgeAt = addDays(now, RETENTION_DAYS_AFTER_DELETION);
           const revoked = await setUserLifecycleStatus(manager, user.id, 'deleted');
-          const postgres = manager.connection.options.type === 'postgres';
-          const p = (i: number) => (postgres ? `$${i}` : '?');
-          const d = (val: Date) => (postgres ? val : val.toISOString());
-          await manager.query(
-            `UPDATE iam_users
-             SET deletion_applied_at = ${p(1)},
-                 permanent_purge_at = ${p(2)},
-                 updated_at = CURRENT_TIMESTAMP
-             WHERE id = ${p(3)}`,
-            [d(now), d(permanentPurgeAt), user.id],
-          );
+          await manager.createQueryBuilder()
+            .update(User)
+            .set({
+              deletion_applied_at: now,
+              permanent_purge_at: permanentPurgeAt,
+            })
+            .where('id = :id', { id: user.id })
+            .execute();
 
           await manager.getRepository(AccountDeletionRequest).update(
             { user_id: user.id, purpose: 'deletion', status: 'confirmed_deactivated' },
@@ -1106,14 +1097,16 @@ export class PrivacyDeletionService {
 
           const postgres = manager.connection.options.type === 'postgres';
           const p = (i: number) => (postgres ? `$${i}` : '?');
-          const safeExec = async (sql: string, params: any[]) => {
-            try {
-              await manager.query(sql, params);
-            } catch (error: any) {
-              const msg = String(error?.message || '').toLowerCase();
-              if (msg.includes('does not exist') || msg.includes('no such table')) return;
-              throw error;
-            }
+          const hasTable = async (table: string) => manager.connection.entityMetadatas.some((m) => m.tableName === table)
+            || await manager.query(
+              postgres
+                ? `SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = $1 LIMIT 1`
+                : `SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ? LIMIT 1`,
+              [table],
+            ).then((rows: any[]) => rows.length > 0);
+          const deleteIfTable = async (table: string, col: string, value: string) => {
+            if (!(await hasTable(table))) return;
+            await manager.query(`DELETE FROM ${table} WHERE ${col} = ${p(1)}`, [value]);
           };
 
           const userId = user.id;
@@ -1133,9 +1126,9 @@ export class PrivacyDeletionService {
             await manager.getRepository(RegistrationOtp).delete({ email: userEmail });
           }
 
-          await safeExec(`DELETE FROM notifications WHERE user_id = ${p(1)}`, [userId]);
-          await safeExec(`DELETE FROM chat_drafts WHERE user_id = ${p(1)}`, [userId]);
-          await safeExec(`DELETE FROM chat_participants WHERE user_id = ${p(1)}`, [userId]);
+          await deleteIfTable('notifications', 'user_id', userId);
+          await deleteIfTable('chat_message_drafts', 'user_id', userId);
+          await deleteIfTable('chat_participants', 'user_id', userId);
 
           await manager.query(`DELETE FROM iam_users WHERE id = ${p(1)}`, [userId]);
 
@@ -1145,25 +1138,22 @@ export class PrivacyDeletionService {
             if (org && String(org.type || '').toLowerCase() === 'personal') {
               const remainingUsers = await manager.getRepository(User).count({ where: { organization_id: orgId } });
               if (remainingUsers === 0) {
-                const countSafe = async (table: string, col: string) => {
-                  try {
-                    const rows = await manager.query(
-                      `SELECT COUNT(*) AS cnt FROM ${table} WHERE ${col} = ${p(1)}`,
-                      [orgId],
-                    );
-                    return Number(rows?.[0]?.cnt || 0);
-                  } catch {
-                    return 0;
-                  }
+                const countTable = async (table: string, col: string) => {
+                  if (!(await hasTable(table))) return 0;
+                  const rows = await manager.query(
+                    `SELECT COUNT(*) AS cnt FROM ${table} WHERE ${col} = ${p(1)}`,
+                    [orgId],
+                  );
+                  return Number(rows?.[0]?.cnt || 0);
                 };
                 const hasRecords =
-                  (await countSafe('purchase_orders', 'organization_id')) > 0 ||
-                  (await countSafe('marketplace_orders', 'buyer_org_id')) > 0 ||
-                  (await countSafe('invoices', 'organization_id')) > 0 ||
-                  (await countSafe('payment_transactions', 'organization_id')) > 0;
+                  (await countTable('procurement_purchase_orders', 'organization_id')) > 0 ||
+                  (await countTable('marketplace_orders', 'buyer_org_id')) > 0 ||
+                  (await countTable('payment_invoices', 'organization_id')) > 0 ||
+                  (await countTable('payment_transactions', 'organization_id')) > 0;
                 if (!hasRecords) {
-                  await safeExec(`DELETE FROM company_profiles WHERE org_id = ${p(1)}`, [orgId]);
-                  await safeExec(`DELETE FROM iam_organizations WHERE id = ${p(1)}`, [orgId]);
+                  await deleteIfTable('company_profiles', 'org_id', orgId);
+                  await deleteIfTable('iam_organizations', 'id', orgId);
                 }
               }
             }
@@ -1214,12 +1204,13 @@ export class PrivacyDeletionService {
         purpose: 'deletion',
         status: 'confirmed_deactivated',
         grace_reminder_sent_at: IsNull(),
-        scheduled_deletion_at: MoreThan(now),
+        scheduled_deletion_at: Between(now, graceWindowEnd),
       },
+      order: { scheduled_deletion_at: 'ASC' },
       take: 100,
     });
     for (const row of graceRows) {
-      if (!row.scheduled_deletion_at || new Date(row.scheduled_deletion_at).getTime() > graceWindowEnd.getTime()) {
+      if (!row.scheduled_deletion_at || new Date(row.scheduled_deletion_at).getTime() <= now.getTime()) {
         continue;
       }
       try {
@@ -1258,12 +1249,13 @@ export class PrivacyDeletionService {
         purpose: 'deletion',
         status: 'deletion_applied',
         purge_reminder_sent_at: IsNull(),
-        permanent_purge_at: MoreThan(now),
+        permanent_purge_at: Between(now, purgeWindowEnd),
       },
+      order: { permanent_purge_at: 'ASC' },
       take: 100,
     });
     for (const row of purgeRows) {
-      if (!row.permanent_purge_at || new Date(row.permanent_purge_at).getTime() > purgeWindowEnd.getTime()) {
+      if (!row.permanent_purge_at || new Date(row.permanent_purge_at).getTime() <= now.getTime()) {
         continue;
       }
       try {

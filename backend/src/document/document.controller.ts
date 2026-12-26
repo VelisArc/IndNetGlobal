@@ -336,12 +336,13 @@ export class DocumentController {
   )
   async getVersion(
     @Param('id', ParseUUIDPipe) id: string,
-    @Param('version') version: string,
+    @Param('version', ParseIntPipe) version: number,
     @Req() req: any,
   ) {
+    if (version < 1) throw new BadRequestException('version must be a positive integer');
     return this.docService.getVersion(
       id,
-      parseInt(version, 10),
+      version,
       req.user.organization_id,
     );
   }
@@ -367,12 +368,13 @@ export class DocumentController {
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async restoreVersion(
     @Param('id', ParseUUIDPipe) id: string,
-    @Param('version') version: string,
+    @Param('version', ParseIntPipe) version: number,
     @Req() req: any,
   ) {
+    if (version < 1) throw new BadRequestException('version must be a positive integer');
     return this.docService.restoreVersion(
       id,
-      parseInt(version, 10),
+      version,
       req.user.id,
       req.user.organization_id,
     );

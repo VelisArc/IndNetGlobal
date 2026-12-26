@@ -60,7 +60,10 @@ export class DocumentSharingController {
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Disposition', preview === '1' ? 'inline' : attachmentContentDisposition(record.name));
-    if (preview === '1') res.setHeader('Content-Type', types[extname(filename).toLowerCase()]);
+    if (preview === '1') {
+      res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+      res.setHeader('Content-Type', types[extname(filename).toLowerCase()]);
+    }
     return res.sendFile(path);
   }
 

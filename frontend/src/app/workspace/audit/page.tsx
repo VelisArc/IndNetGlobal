@@ -1,18 +1,18 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { Clock, Search, Filter } from "lucide-react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Clock, Search, AlertCircle } from "lucide-react";
 import { apiGet } from "@/lib/api";
 import { AuditEvidence } from "@/components/audit-evidence";
 import { AuditInsightsPanel } from "@/components/audit-insights-panel";
 import { Card } from "@/components/ui/card";
-import { Badge, getStatusBadge } from "@/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
 import { Tabs } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Toaster, toast } from "sonner";
+import { toast } from "sonner";
 
 const tabs = [
   { id: "all", label: "All Activity" },
@@ -22,87 +22,93 @@ const tabs = [
   { id: "approve", label: "Approvals" },
 ];
 
+function classifySeverity(action?: string): "critical" | "warn" | "info" {
+  const value = String(action || "").toLowerCase();
+  if (/(^|[._-])(delete|deleted|remove|removed|purge|purged|revoke|revoked|suspend|suspended|block|blocked|ban|banned)([._-]|$)/.test(value)) {
+    return "critical";
+  }
+  if (/(^|[._-])(update|updated|edit|edited|reject|rejected|fail|failed|cancel|cancelled|quarantine|quarantined|warn)([._-]|$)/.test(value)) {
+    return "warn";
+  }
+  return "info";
+}
+
+function actionBadgeVariant(action?: string): "success" | "danger" | "warning" | "info" {
+  const value = String(action || "").toLowerCase();
+  if (/(^|[._-])(create|created|grant|granted|approve|approved|verify|verified)([._-]|$)/.test(value)) {
+    return "success";
+  }
+  if (/(^|[._-])(delete|deleted|remove|removed|purge|purged|revoke|revoked|reject|rejected|suspend|suspended)([._-]|$)/.test(value)) {
+    return "danger";
+  }
+  if (/(^|[._-])(update|updated|edit|edited|cancel|cancelled|retry|failed)([._-]|$)/.test(value)) {
+    return "warning";
+  }
+  return "info";
+}
+
 export default function AuditLogPage() {
   const [logs, setLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [activeTab, setActiveTab] = useState("all");
-  const [search, setSearch] = useState("");
+  const [searchInput, setSearchInput] = useState("");
+  const [appliedSearch, setAppliedSearch] = useState("");
+  const [severityFilter, setSeverityFilter] = useState<"all" | "critical" | "warn" | "info">("all");
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const requestSeq = useRef(0);
 
-  // Customizer state
-  const [config, setConfig] = useState({
-    severity: "all",
-    refresh: true,
-  });
-
-  const loadConfig = () => {
-    if (typeof window !== "undefined") {
-      setConfig({
-        severity: localStorage.getItem("indnet_audit_severity") || "all",
-        refresh: localStorage.getItem("indnet_audit_refresh") !== "false",
-      });
-    }
-  };
-
-  const fetchLogs = async () => {
+  const fetchLogs = useCallback(async () => {
+    const seq = ++requestSeq.current;
     setLoading(true);
+    setLoadError("");
     try {
-      const params: any = { page, limit: 20 };
+      const params: Record<string, string | number> = { page, limit: 20 };
       if (activeTab !== "all") params.action_kind = activeTab;
-      if (search) params.q = search;
-      const data = await apiGet<{ logs: any[]; totalPages: number }>(
+      if (appliedSearch) params.q = appliedSearch;
+      const data = await apiGet<{ logs: any[]; totalPages?: number; total?: number }>(
         "/private/audit/logs",
         params,
       );
+      if (seq !== requestSeq.current) return;
 
-      // Normalize display severity from audit actions.
-      const mappedLogs = (data.logs ?? []).map((log) => {
-        let severity = "info";
-        if (log.action === "delete") severity = "critical";
-        else if (log.action === "update" || log.action === "reject")
-          severity = "warn";
-        else if (log.action === "approve") severity = "info";
-        return { ...log, severity };
-      });
+      const mappedLogs = (data.logs ?? []).map((log) => ({
+        ...log,
+        severity: classifySeverity(log.action),
+      }));
 
-      const total = (data as any).total ?? (data.logs ?? []).length;
+      const total = data.total ?? (data.logs ?? []).length;
       setLogs(mappedLogs);
       setTotalPages((data.totalPages ?? Math.ceil(total / 20)) || 1);
     } catch {
+      if (seq !== requestSeq.current) return;
       setLogs([]);
+      setLoadError("Could not load audit logs right now.");
+      toast.error("Failed to load audit logs");
     } finally {
-      setLoading(false);
+      if (seq === requestSeq.current) setLoading(false);
     }
+  }, [activeTab, page, appliedSearch]);
+
+  useEffect(() => {
+    void fetchLogs();
+  }, [fetchLogs]);
+
+  const handleTabChange = (nextTab: string) => {
+    setActiveTab(nextTab);
+    setPage(1);
   };
 
-  useEffect(() => {
-    fetchLogs();
-    loadConfig();
-
-    const handleUpdate = (e: Event) => {
-      const customEvent = e as CustomEvent;
-      if (
-        customEvent.detail?.reset ||
-        ["auditSeverity", "auditRefresh"].includes(customEvent.detail?.key)
-      ) {
-        loadConfig();
-      }
-    };
-    window.addEventListener("indnet-ecosystem-update", handleUpdate);
-    return () =>
-      window.removeEventListener("indnet-ecosystem-update", handleUpdate);
-  }, [activeTab, page]);
-
-  useEffect(() => {
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setAppliedSearch(searchInput.trim());
     setPage(1);
-  }, [activeTab, search]);
+  };
 
-  // Filter logs locally according to Sourcing Customizer severity choice
-  const filteredLogs = logs.filter((log) => {
-    if (config.severity === "all") return true;
-    return log.severity === config.severity;
-  });
+  const filteredLogs = logs.filter((log) =>
+    severityFilter === "all" ? true : log.severity === severityFilter,
+  );
 
   const getSeverityBadge = (sev: string) => {
     if (sev === "critical")
@@ -126,17 +132,28 @@ export default function AuditLogPage() {
 
   return (
     <div className="space-y-6">
-      <Toaster position="top-right" />
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-bold text-text">Audit Log</h2>
           <p className="text-sm text-text-muted mt-1">
-            Track all changes and activities in your workspace &mdash;{" "}
-            <span className="font-semibold text-primary-600">
-              Severity Mode: {config.severity.toUpperCase()}, Push Ticker:{" "}
-              {config.refresh ? "STREAMING" : "OFF"}
-            </span>
+            Track all changes and activities in your workspace
           </p>
+        </div>
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {(["all", "critical", "warn", "info"] as const).map((level) => (
+            <button
+              key={level}
+              type="button"
+              onClick={() => setSeverityFilter(level)}
+              className={`px-2.5 py-1 text-xs font-semibold uppercase rounded border transition-colors ${
+                severityFilter === level
+                  ? "bg-primary-600 text-white border-primary-600"
+                  : "bg-white text-text-muted border-border hover:bg-surface-muted"
+              }`}
+            >
+              {level}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -144,15 +161,16 @@ export default function AuditLogPage() {
 
       <AuditInsightsPanel />
 
-      <Tabs tabs={tabs} activeTab={activeTab} onChange={setActiveTab} />
+      <Tabs tabs={tabs} activeTab={activeTab} onChange={handleTabChange} />
 
-      <Input
-        placeholder="Search activity..."
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        leftIcon={<Search className="w-4 h-4" />}
-        onKeyDown={(e) => e.key === "Enter" && fetchLogs()}
-      />
+      <form onSubmit={handleSearchSubmit}>
+        <Input
+          placeholder="Search activity and press Enter..."
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
+          leftIcon={<Search className="w-4 h-4" />}
+        />
+      </form>
 
       {loading ? (
         <div className="space-y-3">
@@ -160,11 +178,17 @@ export default function AuditLogPage() {
             <Skeleton key={i} variant="card" />
           ))}
         </div>
+      ) : loadError ? (
+        <EmptyState
+          icon={<AlertCircle className="w-8 h-8 text-danger-500" />}
+          title="Unable to load audit logs"
+          description={loadError}
+        />
       ) : filteredLogs.length === 0 ? (
         <EmptyState
           icon={<Clock className="w-8 h-8 text-text-light" />}
           title="No matching logs found"
-          description="Try adjusting the severity filters in the Sourcing Customizer drawer."
+          description="Try clearing your search query or switching the severity filter."
         />
       ) : (
         <div className="space-y-2 animate-fade-in">
@@ -174,7 +198,7 @@ export default function AuditLogPage() {
                 <div
                   className={`w-2 h-2  shrink-0 ${
                     log.severity === "critical"
-                      ? "bg-danger-500 animate-pulse"
+                      ? "bg-danger-500"
                       : log.severity === "warn"
                         ? "bg-warning-500"
                         : "bg-success-500"
@@ -185,15 +209,7 @@ export default function AuditLogPage() {
                     <span className="font-medium text-text text-sm capitalize">
                       {log.action || "action"} {log.resource_type || "item"}
                     </span>
-                    <Badge
-                      variant={
-                        log.action === "create"
-                          ? "success"
-                          : log.action === "delete"
-                            ? "danger"
-                            : "info"
-                      }
-                    >
+                    <Badge variant={actionBadgeVariant(log.action)}>
                       {log.action}
                     </Badge>
                     {getSeverityBadge(log.severity)}

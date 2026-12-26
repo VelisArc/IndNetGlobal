@@ -1,6 +1,19 @@
-version: '3.8'
-
 services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${DB_USERNAME:-indnet}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in your environment or .env file}
+      POSTGRES_DB: ${DB_NAME:-indnetglobal}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-indnet} -d ${DB_NAME:-indnetglobal}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
   backend:
     build:
       context: ./backend
@@ -9,19 +22,26 @@ services:
       - "3001:3001"
     environment:
       - NODE_ENV=production
-      - USE_SQLITE=true
-      - SQLITE_PATH=/app/data/indnetglobal.sqlite
-      - FRONTEND_URL=http://localhost:3000
-      - CORS_ORIGINS=http://localhost:3000
-      # Production mode requires real secrets at startup. Override these via a
-      # local .env / shell before deploying anywhere reachable.
-      - JWT_SECRET=${JWT_SECRET:-local-compose-access-secret-change-me-0123456789abcdef}
-      - JWT_REFRESH_SECRET=${JWT_REFRESH_SECRET:-local-compose-refresh-secret-change-me-0123456789abcdef}
-      - DB_BOOTSTRAP_SCHEMA=true
+      - USE_SQLITE=false
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USERNAME=${DB_USERNAME:-indnet}
+      - DB_PASSWORD=${DB_PASSWORD:?Set DB_PASSWORD in your environment or .env file}
+      - DB_NAME=${DB_NAME:-indnetglobal}
+      - DB_SSL=${DB_SSL:-false}
+      - DB_SYNCHRONIZE=false
+      - DB_MIGRATIONS_RUN=true
+      - DB_BOOTSTRAP_SCHEMA=false
+      - FRONTEND_URL=${FRONTEND_URL:-http://localhost:3000}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:3000}
+      - JWT_SECRET=${JWT_SECRET:?Set a strong JWT_SECRET (min 32 chars)}
+      - JWT_REFRESH_SECRET=${JWT_REFRESH_SECRET:?Set a strong JWT_REFRESH_SECRET (min 32 chars)}
       - UPLOAD_DIR=/app/uploads
       - PRIVATE_STORAGE_PATH=/app/private-storage
+    depends_on:
+      postgres:
+        condition: service_healthy
     volumes:
-      - backend-data:/app/data
       - backend-uploads:/app/uploads
       - backend-private:/app/private-storage
     healthcheck:
@@ -36,12 +56,13 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3001/api/v1}
     ports:
       - "3000:3000"
     environment:
       - NODE_ENV=production
-      - NEXT_PUBLIC_API_URL=http://backend:3001
-      - NEXT_PUBLIC_APP_URL=http://localhost:3000
+      - NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
     depends_on:
       backend:
         condition: service_healthy
@@ -54,6 +75,6 @@ services:
     restart: unless-stopped
 
 volumes:
-  backend-data:
+  postgres-data:
   backend-uploads:
   backend-private:

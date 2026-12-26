@@ -22,7 +22,7 @@ export class ChatDraftService {
 
   async get(conversationId: string, userId: string) {
     return this.db.transaction(async manager => {
-      await this.member(manager, conversationId, userId, true);
+      await this.member(manager, conversationId, userId, false);
       return manager.getRepository(ChatMessageDraft).findOneBy({ conversation_id: conversationId, user_id: userId });
     });
   }

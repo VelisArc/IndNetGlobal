@@ -67,7 +67,8 @@ Pushing to `main` triggers `.github/workflows/ci.yml`:
    Worker frontend (`indnetglobal-frontend`) and runs `scripts/uptime-check.mjs`.
 
 The primary procedure requires local PostgreSQL and noninteractive sudo for
-postgres, nginx, and systemd. `DB_BACKUP_DIR` defaults to `/var/backups/indnet`.
+postgres, nginx, and systemd. `DB_BACKUP_DIR` (deploy preflight) and
+`BACKUP_DIR` (`scripts/backup-db.sh`) both default to `/var/backups/indnet`.
 Every release artifact must contain the production configuration validator and
 database backup script. Deployment stops before starting the new slot if either
 is missing, validation fails, or the verified backup fails. The deploy command

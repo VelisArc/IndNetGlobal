@@ -26,24 +26,32 @@ export function ReportSchedulePanel({ definitions, openSnapshot }: {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(0);
   const [frequency, setFrequency] = useState<Frequency>('weekly');
-  const [next, setNext] = useState(() => localTime(new Date(Date.now() + 3600000)));
+  const [next, setNext] = useState('');
   const [enabled, setEnabled] = useState(true);
   const [editing, setEditing] = useState<Schedule | null>(null);
   const [history, setHistory] = useState<{ id: string; data: History } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const request = useRef<{ payload: string; id: string } | null>(null);
+  const reloadSeq = useRef(0);
   const validDefinition = definitions.some(d => d.id === definition && d.status === 'saved');
+
+  useEffect(() => {
+    setNext((prev) => prev || localTime(new Date(Date.now() + 3600000)));
+  }, []);
 
   const reload = useCallback(async () => {
     if (!definition) return;
+    const seq = ++reloadSeq.current;
     const data = await apiGet<SchedulePage>(BASE, { definition_id: definition, page, limit: 25 });
+    if (seq !== reloadSeq.current) return;
     setRows(data.items);
     setTotalPages(data.total_pages);
   }, [definition, page]);
 
   useEffect(() => {
     let active = true;
+    reloadSeq.current += 1;
     setRows([]); setEditing(null); setHistory(null); setError('');
     request.current = null;
     if (validDefinition) {
@@ -51,7 +59,7 @@ export function ReportSchedulePanel({ definitions, openSnapshot }: {
         .then(data => { if (active) { setRows(data.items); setTotalPages(data.total_pages); } })
         .catch(() => { if (active) setError('Could not load report schedules.'); });
     }
-    return () => { active = false; };
+    return () => { active = false; reloadSeq.current += 1; };
   }, [definition, validDefinition, page]);
 
   async function act(action: () => Promise<void>) {

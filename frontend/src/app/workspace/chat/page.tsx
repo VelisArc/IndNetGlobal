@@ -900,16 +900,19 @@ export default function ChatPage() {
   // state inside the updater so a realtime push and the poll cannot add the
   // same row twice.
   const refreshNewMessages = React.useCallback(async () => {
-    if (!selected) return;
+    const conversationId = selected?.id;
+    if (!conversationId) return;
 
-    apiGet<any[]>(`/private/chat/conversations/${selected.id}/messages?limit=50`)
+    apiGet<any[]>(`/private/chat/conversations/${conversationId}/messages?limit=50`)
       .then((data) => {
+        if (selectedIdRef.current !== conversationId) return;
         const loadedMsg = Array.isArray(data) ? data.reverse() : [];
         const incoming = loadedMsg.filter(
           (m: any) => !isLegacyCiphertext(m.content),
         );
         if (incoming.length === 0) return;
         setMessages((prev) => {
+          if (selectedIdRef.current !== conversationId) return prev;
           const known = new Map(prev.map((m: any) => [m.id, m]));
           const additions: any[] = [];
           let patched = false;

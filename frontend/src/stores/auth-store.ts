@@ -15,15 +15,25 @@ function safeSet(key: string, value: string): boolean {
 }
 
 function persistAuthSession(result: AuthResult): boolean {
+  const written: string[] = [];
+  const write = (key: string, value: string): boolean => {
+    if (!safeSet(key, value)) return false;
+    written.push(key);
+    return true;
+  };
   const allPersisted =
-    safeSet('access_token', result.tokens.access_token) &&
-    (result.tokens.refresh_token ? safeSet('refresh_token', result.tokens.refresh_token) : true) &&
-    (result.sessionId ? safeSet('session_id', result.sessionId) : true) &&
-    safeSet('user', JSON.stringify(result.user)) &&
-    (result.user.organization_id ? safeSet('organization_id', result.user.organization_id) : true);
+    write('access_token', result.tokens.access_token) &&
+    (result.tokens.refresh_token ? write('refresh_token', result.tokens.refresh_token) : true) &&
+    (result.sessionId ? write('session_id', result.sessionId) : true) &&
+    write('user', JSON.stringify(result.user)) &&
+    (result.user.organization_id ? write('organization_id', result.user.organization_id) : true);
 
   if (allPersisted) {
     window.dispatchEvent(new Event('indnet-auth-changed'));
+  } else {
+    for (const key of written) {
+      try { localStorage.removeItem(key); } catch { /* ignore */ }
+    }
   }
 
   return allPersisted;

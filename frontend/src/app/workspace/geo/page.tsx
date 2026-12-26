@@ -252,19 +252,42 @@ export default function WorkspaceGeoPage() {
     const isAlreadySelected = searchedLocations.some(item => item.title === query);
     if (isAlreadySelected) return;
 
+    const controller = new AbortController();
+    let active = true;
     const t = setTimeout(async () => {
       setLoadingSuggestions(true);
       try {
-        const res = await fetch(
-          `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&addressdetails=1&limit=6`,
-          { headers: { 'User-Agent': 'IndNetSourcingApp/1.0 (contact: support@indnet.global)' } },
-        );
-        const data = await res.json();
-        setSuggestions(Array.isArray(data) ? data : []);
-      } catch { /* ignore */ } finally { setLoadingSuggestions(false); }
+        const res = await apiGet<{
+          lat: number;
+          lng: number;
+          formatted_address: string;
+          components?: Record<string, string>;
+        }>('/geo/geocode', { address: query.trim() }, { signal: controller.signal });
+        if (!active) return;
+        if (res && Number.isFinite(res.lat) && Number.isFinite(res.lng) && res.formatted_address) {
+          setSuggestions([{
+            place_id: `geo-${res.lat.toFixed(5)}-${res.lng.toFixed(5)}`,
+            display_name: res.formatted_address,
+            address: res.components || {},
+            type: 'location',
+            lat: String(res.lat),
+            lon: String(res.lng),
+          }]);
+        } else {
+          setSuggestions([]);
+        }
+      } catch {
+        if (active) setSuggestions([]);
+      } finally {
+        if (active) setLoadingSuggestions(false);
+      }
     }, 450);
 
-    return () => clearTimeout(t);
+    return () => {
+      active = false;
+      controller.abort();
+      clearTimeout(t);
+    };
   }, [query, searchedLocations]);
 
   const handleSelectSuggestion = (place: any) => {

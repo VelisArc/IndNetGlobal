@@ -57,6 +57,7 @@ jobs:
           node scripts/audit-admin-role-access.cjs
           node scripts/audit-owner-panel.cjs
           node --test qa/lib/client.test.mjs qa/suites/api-key-authorization.test.mjs
+          node --test scripts/test-document-evidence.mjs
       - run: npm audit --omit=dev --audit-level=moderate
       - run: npm test
       - run: npm run test:e2e -- --runInBand
@@ -78,53 +79,17 @@ jobs:
           ENV
           chmod 600 .ci-pg.env
           failed=0
-          tests=(
-            test/inbound.integration.cjs
-            test/discovery.integration.cjs
-            test/search.integration.cjs
-            test/spend-cube.integration.cjs
-            test/catalog-variants.integration.cjs
-            test/marketplace-variant-returns.integration.cjs
-            test/user-lifecycle.integration.cjs
-            test/approval-policy.integration.cjs
-            test/owner-action-center.integration.cjs
-            test/operations-schedules.integration.cjs
-            test/report-schedules.integration.cjs
-            test/chat-message-requests.integration.cjs
-            test/workspace-storage.integration.cjs
-            test/inbound-returns.integration.cjs
-            test/inventory-lot-issues.integration.cjs
-            test/feedback-triage.integration.cjs
-            test/document-holds.integration.cjs
-            test/document-signing-lifecycle.integration.cjs
-            test/document-ocr-revision.integration.cjs
-            test/document-scanning.integration.cjs
-            test/account-data-export.integration.cjs
-            test/subscription-payments.integration.cjs
-            test/document-sharing.integration.cjs
-            test/audit-lifecycle.integration.cjs
-            test/integration-delivery.integration.cjs
-            test/api-key-rotation.integration.cjs
-            test/notification-delivery-history.integration.cjs
-            test/notification-queue.integration.cjs
-            test/po-automation.integration.cjs
-            test/geo.integration.cjs
-            test/geo-workflow.integration.cjs
-            test/geo-route-plans.integration.cjs
-            test/inventory-reservations.integration.cjs
-            test/gateway-refund.integration.cjs
-            test/dispute-revisions.integration.cjs
-            test/workspace-reports.integration.cjs
-            test/inquiry-quota.integration.cjs
-            test/sourcing-lifecycle.integration.cjs
-            test/workspace-quota.integration.cjs
-            test/compliance-notifications.integration.cjs
-            test/shipment-incidents.integration.cjs
-            test/purchase-match.integration.cjs
-            test/bom-item-edit.integration.cjs
-          )
-          for test in "${tests[@]}"; do
-            if ! INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node "$test"; then
+          for test in test/*.integration.cjs; do
+            if [ "$test" = "test/operations.integration.cjs" ]; then
+              echo "Skipping SQLite-only suite on PostgreSQL: $test"
+              continue
+            fi
+            if [ "$test" = "test/stock-control.integration.cjs" ]; then
+              if ! STOCK_CONTROL_TEST_POSTGRES=true STOCK_CONTROL_TEST_ENV_FILE="$PWD/.ci-pg.env" node "$test"; then
+                echo "::error::PostgreSQL integration failed: $test"
+                failed=1
+              fi
+            elif ! INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node "$test"; then
               echo "::error::PostgreSQL integration failed: $test"
               failed=1
             fi

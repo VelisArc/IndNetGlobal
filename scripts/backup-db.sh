@@ -61,6 +61,10 @@ if [ -n "${DB_BACKUP_REPLICA_MOUNT:-}" ]; then
     for FILE in "$BASE" "$BASE.json" "$DB-$STAMP.toc" "$BASE.sha256"; do
       mv -- "$STAGE/$FILE" "$DEST/$FILE"
     done
+    # Keep newest replica snapshot even if it is older than RETENTION_DAYS.
+    find "$DEST" -maxdepth 1 -type f \( -name "$DB-*.dump" -o -name "$DB-*.dump.sha256" -o -name "$DB-*.dump.json" -o -name "$DB-*.toc" \) \
+      ! -name "$BASE" ! -name "$BASE.json" ! -name "$BASE.sha256" ! -name "$DB-$STAMP.toc" \
+      -mtime +"$RETENTION_DAYS" -delete
     echo "Database replica verified: $BASE"
   )
 fi

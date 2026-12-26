@@ -15,6 +15,9 @@ import {
 import { GlobalSearchService } from './global-search.service';
 import { SavedSearchService, DiscoveryType } from './saved-search.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { Role } from '../auth/dto/login.dto';
 import { Public } from '../auth/decorators/public.decorator';
 import {
   parseBoundedInt,
@@ -124,6 +127,16 @@ export class SearchController {
   }
 
   @Post('private/search/synonyms')
+  @UseGuards(RolesGuard)
+  @Roles(
+    Role.OWNER,
+    Role.WORKSPACE_OWNER,
+    Role.ORG_ADMIN,
+    Role.PROCUREMENT_MANAGER,
+    Role.PRODUCT_DESIGNER,
+    Role.PLATFORM_ADMIN,
+    Role.SUPER_ADMIN,
+  )
   async addSynonym(
     @Body()
     body: {

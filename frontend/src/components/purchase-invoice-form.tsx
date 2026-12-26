@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { apiErrorMessage, apiPost } from '@/lib/api';
 import type { PurchaseOrder } from '@/lib/types';
@@ -34,7 +34,10 @@ export function PurchaseInvoiceForm({
   onSaved: () => void;
 }) {
   const [number, setNumber] = useState('');
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState('');
+  useEffect(() => {
+    setDate((prev) => prev || new Date().toISOString().slice(0, 10));
+  }, []);
   const [dueDate, setDueDate] = useState('');
   const [currency, setCurrency] = useState(order.currency);
   const [tax, setTax] = useState('');

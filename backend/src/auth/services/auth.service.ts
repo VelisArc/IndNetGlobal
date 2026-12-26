@@ -746,18 +746,7 @@ export class AuthService {
     }
 
     if (!(await verifyPassword(password, user.password_hash))) {
-      // Increment failed attempts
-      user.failed_login_attempts = (user.failed_login_attempts || 0) + 1;
-      if (user.failed_login_attempts >= appConfig.maxLoginAttempts) {
-        user.locked_until = new Date(
-          Date.now() + appConfig.lockoutDurationMinutes * 60 * 1000,
-        );
-        this.logger.warn(
-          `Account locked due to too many failed attempts: ${user.email}`,
-        );
-      }
-      await this.userRepository.save(user);
-      await this.logAuthEvent(user, 'auth.login_failed', options);
+      await this.recordFailedLoginAttempt(user, options);
       throw new UnauthorizedException('Invalid credentials');
     }
 
@@ -839,16 +828,7 @@ export class AuthService {
         totpVerified || (await this.consumeBackupCode(user.id, mfaToken));
 
       if (!verified) {
-        user.failed_login_attempts = (user.failed_login_attempts || 0) + 1;
-        if (user.failed_login_attempts >= appConfig.maxLoginAttempts) {
-          user.locked_until = new Date(
-            Date.now() + appConfig.lockoutDurationMinutes * 60 * 1000,
-          );
-          this.logger.warn(
-            `Account locked due to repeated 2FA failures: ${user.email}`,
-          );
-        }
-        await this.userRepository.save(user);
+        await this.recordFailedLoginAttempt(user, options, '2fa_failed');
         throw new UnauthorizedException('Invalid 2FA code');
       }
     }
@@ -1862,6 +1842,38 @@ export class AuthService {
     if (typeof value !== 'string') return null;
     const trimmed = value.trim().slice(0, max);
     return trimmed || null;
+  }
+
+  /** Atomically increment failed login attempts and lock when threshold is hit. */
+  private async recordFailedLoginAttempt(
+    user: Pick<User, 'id' | 'organization_id' | 'email'>,
+    options: { ipAddress?: string; userAgent?: string } = {},
+    reason?: string,
+  ): Promise<void> {
+    const maxAttempts = appConfig.maxLoginAttempts;
+    const lockedUntil = new Date(
+      Date.now() + appConfig.lockoutDurationMinutes * 60 * 1000,
+    );
+    await this.userRepository
+      .createQueryBuilder()
+      .update(User)
+      .set({
+        failed_login_attempts: () => 'COALESCE(failed_login_attempts, 0) + 1',
+        locked_until: () =>
+          'CASE WHEN COALESCE(failed_login_attempts, 0) + 1 >= :maxAttempts THEN :lockedUntil ELSE locked_until END',
+      })
+      .where('id = :id', { id: user.id, maxAttempts, lockedUntil })
+      .execute();
+    const updated = await this.userRepository.findOne({
+      where: { id: user.id },
+      select: ['failed_login_attempts'],
+    });
+    if ((updated?.failed_login_attempts || 0) >= maxAttempts) {
+      this.logger.warn(
+        `Account locked due to too many failed attempts${reason ? ` (${reason})` : ''}: ${user.email}`,
+      );
+    }
+    await this.logAuthEvent(user, 'auth.login_failed', options);
   }
 
   /** Record an authentication event for the tenant login-history view. */

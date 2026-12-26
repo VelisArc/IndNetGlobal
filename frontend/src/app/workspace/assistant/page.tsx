@@ -16,6 +16,7 @@ import {
   MessageSquare,
   CircleDollarSign,
   ArrowRight,
+  Download,
 } from 'lucide-react';
 import { apiGet } from '@/lib/api';
 import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -146,6 +147,20 @@ export default function AssistantPage() {
   const [data, setData] = useState<Overview | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [severityFilter, setSeverityFilter] = useState<'all' | Severity>('all');
+
+  const exportBriefing = () => {
+    if (!data) return;
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `indnet-deal-intelligence-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
 
   const load = useCallback(async () => {
     try {
@@ -190,13 +205,23 @@ export default function AssistantPage() {
             </p>
           </div>
         </div>
-        <button
-          onClick={onRefresh}
-          disabled={refreshing}
-          className="inline-flex items-center gap-1.5 rounded-none border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-60"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} /> Refresh
-        </button>
+        <div className="flex items-center gap-2">
+          {data && (
+            <button
+              onClick={exportBriefing}
+              className="inline-flex items-center gap-1.5 rounded-none border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-50"
+            >
+              <Download className="h-3.5 w-3.5" /> Export JSON
+            </button>
+          )}
+          <button
+            onClick={onRefresh}
+            disabled={refreshing}
+            className="inline-flex items-center gap-1.5 rounded-none border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-60"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} /> Refresh
+          </button>
+        </div>
       </div>
 
       {loading ? (
@@ -260,12 +285,15 @@ export default function AssistantPage() {
               <MetricTile icon={Warehouse} label="Overdue inbound" value={String(m.overdue_inbound ?? 0)} tone={m.overdue_inbound > 0 ? "warn" : "default"} />
               <MetricTile icon={Package} label="Stocktakes to review" value={String(m.submitted_stocktakes ?? 0)} tone={m.submitted_stocktakes > 0 ? "warn" : "default"} />
               <MetricTile icon={AlertTriangle} label="Overdue tasks" value={String(m.overdue_operations ?? 0)} tone={m.overdue_operations > 0 ? "warn" : "default"} />
+              <MetricTile icon={AlertTriangle} label="Blocked tasks" value={String(m.blocked_operations ?? 0)} tone={m.blocked_operations > 0 ? "warn" : "default"} />
               <MetricTile icon={AlertTriangle} label="Shipment exceptions" value={String(m.shipment_exceptions ?? 0)} tone={m.shipment_exceptions > 0 ? "warn" : "default"} />
               <MetricTile icon={AlertTriangle} label="Expired lots" value={String(m.expired_lots ?? 0)} tone={m.expired_lots > 0 ? 'danger' : 'default'} />
               <MetricTile icon={Package} label="Lots expiring soon" value={String(m.expiring_lots ?? 0)} tone={m.expiring_lots > 0 ? 'warn' : 'default'} />
               <MetricTile icon={AlertTriangle} label="Overdue returns" value={String(m.overdue_returns ?? 0)} tone={m.overdue_returns > 0 ? 'warn' : 'default'} />
               <MetricTile icon={CircleDollarSign} label="Pending return credits" value={String(m.pending_return_credits ?? 0)} tone={m.pending_return_credits > 0 ? 'warn' : 'default'} />
               {m.overdue_invoices !== undefined && <MetricTile icon={CircleDollarSign} label="Overdue invoices" value={String(m.overdue_invoices)} tone={m.overdue_invoices > 0 ? 'danger' : 'default'} />}
+              {m.dispute_actions !== undefined && <MetricTile icon={ShieldAlert} label="Dispute actions" value={String(m.dispute_actions)} tone={m.dispute_actions > 0 ? 'danger' : 'default'} />}
+              {m.settlement_actions !== undefined && <MetricTile icon={CircleDollarSign} label="Settlement actions" value={String(m.settlement_actions)} tone={m.settlement_actions > 0 ? 'warn' : 'default'} />}
             </div>
           </div>
 
@@ -300,15 +328,39 @@ export default function AssistantPage() {
 
             <Card>
               <CardHeader className="pb-2">
-                <CardTitle className="flex items-center gap-2 text-sm">
-                  <AlertTriangle className="h-4 w-4 text-slate-500" /> Needs attention
-                </CardTitle>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <CardTitle className="flex items-center gap-2 text-sm">
+                    <AlertTriangle className="h-4 w-4 text-slate-500" /> Needs attention
+                  </CardTitle>
+                  <div className="flex items-center gap-1">
+                    {(['all', 'high', 'medium', 'low'] as const).map((level) => (
+                      <button
+                        key={level}
+                        type="button"
+                        onClick={() => setSeverityFilter(level)}
+                        className={`rounded-none border px-2 py-0.5 text-[10px] font-bold uppercase transition-colors ${
+                          severityFilter === level
+                            ? 'border-slate-900 bg-slate-900 text-white'
+                            : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50'
+                        }`}
+                      >
+                        {level}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </CardHeader>
               <div className="space-y-2 px-5 pb-5">
-                {data.attention.length === 0 ? (
-                  <p className="text-sm text-slate-500">Nothing urgent — you are caught up.</p>
+                {data.attention.filter((a) => severityFilter === 'all' || a.severity === severityFilter).length === 0 ? (
+                  <p className="text-sm text-slate-500">
+                    {data.attention.length === 0
+                      ? 'Nothing urgent — you are caught up.'
+                      : `No ${severityFilter}-severity alerts right now.`}
+                  </p>
                 ) : (
-                  data.attention.map((a) => (
+                  data.attention
+                    .filter((a) => severityFilter === 'all' || a.severity === severityFilter)
+                    .map((a) => (
                     <div key={a.type} className="rounded-none border border-slate-200 p-3">
                       <div className="flex items-center justify-between gap-2">
                         <span className={`text-sm font-bold ${SEV_TEXT[a.severity]}`}>{a.title}</span>

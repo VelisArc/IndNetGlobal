@@ -1,7 +1,16 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const API_BASE = process.env.QA_API_BASE || 'https://api.indnet.in/api/v1';
+const API_BASE = String(process.env.QA_API_BASE || '').trim();
+if (!API_BASE) {
+  console.error('ERROR: Set QA_API_BASE explicitly (e.g. http://localhost:3001/api/v1).');
+  process.exit(1);
+}
+if (/^https?:\/\/(?:www\.)?(?:api\.)?(?:indnet\.in|indnetglobal\.com)\b/i.test(API_BASE) && !process.argv.includes('--allow-prod')) {
+  console.error('REFUSING TO RUN against production without --allow-prod.');
+  process.exit(1);
+}
 
 async function request(url, options = {}) {
   const res = await fetch(url, {
@@ -28,7 +37,7 @@ const ALL_SCOPES = [
 async function provisionAccount(roleType, label) {
   const timestamp = Date.now() + Math.floor(Math.random() * 1000);
   const email = `qa.${label}.${timestamp}@indnet.in`;
-  const password = `QA@IndNet${timestamp}!pass`;
+  const password = `Qa!${crypto.randomBytes(18).toString('base64url')}`;
 
   console.log(`[${label}] Registering ${roleType}: ${email}...`);
   const reg = await request(`${API_BASE}/auth/register`, {
@@ -156,7 +165,7 @@ async function main() {
     }
   }
 
-  fs.writeFileSync(envPath, currentEnv.trim() + '\n', 'utf8');
+  fs.writeFileSync(envPath, currentEnv.trim() + '\n', { encoding: 'utf8', mode: 0o600 });
   console.log('Successfully provisioned fresh QA buyer and supplier credentials!');
 }
 

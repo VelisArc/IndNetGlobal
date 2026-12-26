@@ -65,9 +65,15 @@ export class DocumentHoldService {
       await this.audit.log({ organization_id: org, actor_user_id: actor, action: 'document.hold.place',
         resource_type: 'document', resource_id: documentId, metadata: { hold_id: hold.id } }, manager);
       return hold;
-    }).catch(error => {
-      // Requests for different documents can race on the workspace request ID.
-      if (isUniqueViolation(error)) throw new ConflictException('Request ID was used for a different hold');
+    }).catch(async error => {
+      // Requests for different documents or concurrent identical retries can race on the unique key.
+      if (isUniqueViolation(error)) {
+        const previous = await this.db.getRepository(DocumentHold).findOneBy({ organization_id: org, client_request_id: requestId });
+        if (previous && previous.document_id === documentId && previous.reason === note && previous.placed_by === actor) {
+          return previous;
+        }
+        throw new ConflictException('Request ID was used for a different hold');
+      }
       throw error;
     });
   }

@@ -12,7 +12,7 @@ import { FileDropzone } from '@/components/ui/file-dropzone';
 import { Modal } from '@/components/ui/modal';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Toaster, toast } from 'sonner';
+import { toast } from 'sonner';
 import { useAuthStore } from '@/stores/auth-store';
 import { DocumentHoldManager, HoldDocument } from '@/components/document-hold-manager';
 import { DocumentSignatureManager } from '@/components/document-signature-manager';
@@ -170,6 +170,7 @@ export default function DocumentsPage() {
       document.body.appendChild(link);
       link.click();
       link.parentNode?.removeChild(link);
+      setTimeout(() => window.URL.revokeObjectURL(url), 1000);
     } catch {
       toast.error('Download failed');
     }
@@ -208,14 +209,12 @@ export default function DocumentsPage() {
   };
 
   if (!canViewVersions) return <div className="space-y-4">
-    <Toaster position="top-right" />
     <h2 className="text-2xl font-bold text-text">Documents</h2>
     <SharedDocumentsInbox />
   </div>;
 
   return (
     <div className="space-y-5">
-      <Toaster position="top-right" />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="eyebrow">Compliance Vault</p>

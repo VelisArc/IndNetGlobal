@@ -1,4 +1,4 @@
-import { ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { DataSource, In } from 'typeorm';
 import { AuditLog } from '../audit/entities/audit-log.entity';
@@ -13,12 +13,13 @@ const LEASE_MS = 5 * 60_000;
 
 @Injectable()
 export class PoAutomationService {
+  private readonly logger = new Logger(PoAutomationService.name);
   constructor(private readonly db: DataSource, private readonly flags: PlatformFlagsService,
     private readonly procurement: ProcurementService) {}
 
   async list(org: string, page = 1) {
     if (!org || !Number.isInteger(page) || page < 1 || page > 100000)
-      throw new ConflictException('Invalid automation page');
+      throw new BadRequestException('Invalid automation page');
     const [jobs, total] = await this.db.getRepository(PoAutomationJob).findAndCount({
       where: { organization_id: org }, order: { created_at: 'DESC', id: 'DESC' },
       skip: (page - 1) * 50, take: 50,
@@ -84,7 +85,7 @@ export class PoAutomationService {
         if (!po) {
           const actor = await this.db.getRepository(User).findOne({
             where: { id: job.actor_id, organization_id: job.organization_id, status: 'active',
-              role: In(['owner', 'super_admin', 'workspace_owner', 'org_admin', 'procurement_manager', 'approver']) },
+              role: In(['owner', 'super_admin', 'workspace_owner', 'org_admin', 'procurement_manager']) },
             select: ['id'],
           });
           if (!actor) throw new ForbiddenException('Buyer no longer has permission');
@@ -97,6 +98,9 @@ export class PoAutomationService {
       } catch (error) {
         ok = false;
         const permanent = error instanceof HttpException && error.getStatus() < 500 && error.getStatus() !== 429;
+        this.logger.warn(
+          `PO automation job ${job.id} ${permanent ? 'rejected' : 'failed'} (attempt ${attempts}): ${error instanceof Error ? error.message : 'unknown error'}`,
+        );
         const failed = permanent || attempts >= MAX_ATTEMPTS;
         await repo.update({ id: job.id, lease_token: token }, {
           status: failed ? 'failed' : 'pending',

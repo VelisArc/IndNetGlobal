@@ -96,6 +96,8 @@ export class Subscription {
       status: string;
       paid_at: string;
     };
+    dunning_attempts?: number;
+    last_dunning_retry?: string;
   };
 
   @Column({ nullable: true, length: 200 })

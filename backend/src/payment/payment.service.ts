@@ -6,7 +6,7 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { Repository, Between, MoreThan, DataSource, EntityManager, In } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import {
@@ -482,22 +482,19 @@ export class PaymentService {
           undefined,
         transaction_reference:
           dto.transaction_reference ||
-          `PAY-${Date.now()}-${Math.random()
-            .toString(36)
-            .slice(2, 8)
-            .toUpperCase()}`,
+          `PAY-${Date.now()}-${randomBytes(4).toString('hex').toUpperCase()}`,
         status: 'completed',
         payment_date: dto.payment_date || new Date(),
       } as any);
       const saved = (await txnRepo.save(txn)) as unknown as PaymentTransaction;
 
       if (invoice) {
-        invoice.amount_paid = Number(invoice.amount_paid || 0) + Number(amount);
-        invoice.amount_remaining = Math.max(
-          0,
-          Number(invoice.total_amount || 0) - invoice.amount_paid,
-        );
-        invoice.status = invoice.amount_remaining <= 0 ? 'paid' : 'partial';
+        const paidCents = Math.round(Number(invoice.amount_paid || 0) * 100) + Math.round(Number(amount) * 100);
+        const totalCents = Math.round(Number(invoice.total_amount || 0) * 100);
+        const remainingCents = Math.max(0, totalCents - paidCents);
+        invoice.amount_paid = paidCents / 100;
+        invoice.amount_remaining = remainingCents / 100;
+        invoice.status = remainingCents <= 0 ? 'paid' : 'partial';
         if (invoice.status === 'paid') {
           invoice.paid_at = new Date();
         }

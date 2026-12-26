@@ -1045,7 +1045,7 @@ export class NotificationService {
     const notifications = await this.notificationRepo
       .createQueryBuilder('n')
       .where('n.user_id = :userId', { userId })
-      .andWhere('n.created_at >= :cutoff', { cutoff: cutoff.toISOString() })
+      .andWhere('n.created_at >= :cutoff', { cutoff })
       .orderBy('n.created_at', 'DESC')
       .getMany();
     const byType: Record<string, number> = {};

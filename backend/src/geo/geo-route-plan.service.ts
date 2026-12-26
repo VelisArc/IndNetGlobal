@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { createHash } from 'crypto';
 import { DataSource, EntityManager, In } from 'typeorm';
+import { isUniqueViolation } from '../utils/db-error.util';
 import { GeoEntity, GeoListing, GeoRoutePlan, GeoRoutePlanEvent, GeoRoutePoint, GeoRouteSnapshot, GeoRouteStop } from './entities';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -119,7 +120,10 @@ export class GeoRoutePlanService {
       .select(['l.id AS id', 'l.title AS title', 'g.name AS location_name', 'g.center_lat AS lat', 'g.center_lng AS lng'])
       .where('l.organization_id = :org AND l.status = :status AND g.is_active = :active', { org, status: 'active', active: true })
       .andWhere('g.center_lat BETWEEN -90 AND 90 AND g.center_lng BETWEEN -180 AND 180');
-    if (q.trim()) qb.andWhere('LOWER(l.title) LIKE :q', { q: '%' + q.trim().toLowerCase() + '%' });
+    if (q.trim()) {
+      const escaped = q.trim().toLowerCase().replace(/[\\%_]/g, '\\$&');
+      qb.andWhere("LOWER(l.title) LIKE :q ESCAPE '\\'", { q: `%${escaped}%` });
+    }
     const total = await qb.getCount();
     const rows = await qb.orderBy('l.title', 'ASC').addOrderBy('l.id', 'ASC').offset((page - 1) * 50).limit(50).getRawMany();
     return { items: rows.map((r) => ({ ...r, lat: Number(r.lat), lng: Number(r.lng) })), total, page, pages: Math.ceil(total / 50) };
@@ -161,8 +165,13 @@ export class GeoRoutePlanService {
     const requestId = body.client_request_id.toLowerCase();
     const hash = createHash('sha256').update(JSON.stringify({ name, ...input })).digest('hex');
     const existing = async () => {
-      const plan = await this.db.getRepository(GeoRoutePlan).findOneBy({ organization_id: org, client_request_id: requestId });
+      const plan = await this.db.getRepository(GeoRoutePlan)
+        .createQueryBuilder('p')
+        .addSelect('p.request_hash')
+        .where('p.organization_id = :org AND p.client_request_id = :requestId', { org, requestId })
+        .getOne();
       if (plan && plan.request_hash !== hash) throw new ConflictException('Request ID already used for another route');
+      if (plan) delete (plan as any).request_hash;
       return plan;
     };
     const prior = await existing();
@@ -174,10 +183,11 @@ export class GeoRoutePlanService {
         const plan = await repo.save(repo.create({ organization_id: org, client_request_id: requestId,
           request_hash: hash, name, snapshot, status: 'active', version: 1, created_by: actor, updated_by: actor }));
         await manager.getRepository(GeoRoutePlanEvent).save({ plan_id: plan.id, actor_id: actor, kind: 'created', plan_version: 1 });
+        delete (plan as any).request_hash;
         return plan;
       });
     } catch (error: any) {
-      if (error?.code === '23505' || error?.code === 'SQLITE_CONSTRAINT') {
+      if (isUniqueViolation(error)) {
         const prior = await existing();
         if (prior) return prior;
       }

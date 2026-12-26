@@ -265,7 +265,7 @@ export class AuditService {
       events('(' + ['delete', 'permission', 'admin'].map(contains).join(' OR ') + ')'),
       base().select(identifier, 'identifier').addSelect('COUNT(*)', 'count')
         .addSelect('MIN(log.created_at)', 'first_attempt').addSelect('MAX(log.created_at)', 'last_attempt')
-        .andWhere('log.action = :failed', { failed: 'auth.failed_login' })
+        .andWhere('log.action IN (:...failed)', { failed: ['auth.login_failed', 'auth.failed_login'] })
         .groupBy(identifier).having('COUNT(*) >= 3')
         .orderBy('count', 'DESC').addOrderBy('identifier', 'ASC').limit(101).getRawMany(),
     ]);

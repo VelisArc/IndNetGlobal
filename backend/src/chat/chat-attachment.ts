@@ -8,7 +8,7 @@ export type OwnedChatAttachment = { file_url: string; file_name: string; file_si
 export async function resolveChatAttachments(manager: EntityManager, owner: string, input: unknown): Promise<OwnedChatAttachment[]> {
   if (!Array.isArray(input) || input.length > 10) throw new BadRequestException('Provide at most 10 chat attachments');
   const urls = input.map(item => typeof item?.file_url === 'string' ? item.file_url.trim() : '');
-  if (urls.some(url => !/^\/uploads\/chat\/[A-Za-z0-9._-]+$/.test(url)) || new Set(urls).size !== urls.length)
+  if (urls.some(url => !/^\/uploads\/chat\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(url) || url.includes('..')) || new Set(urls).size !== urls.length)
     throw new BadRequestException('Invalid or duplicate chat attachment');
   if (!urls.length) return [];
   const uploads = await manager.getRepository(ChatUpload).findBy({ owner_user_id: owner, file_url: In(urls) });

@@ -11,14 +11,16 @@ export function normalizeVariants(input: unknown) {
       throw new BadRequestException('Invalid variant');
     const name = typeof row.name === 'string' ? row.name.trim() : '';
     const sku = typeof row.sku === 'string' ? row.sku.trim() : '';
-    const id = row.id ? String(row.id) : undefined;
-    const price = Number(row.price);
-    const stock = Number(row.stock_quantity);
-    if (!name || name.length > 150 || !sku || sku.length > 100 ||
+    const id = row.id === undefined || row.id === null
+      ? undefined
+      : (typeof row.id === 'string' && row.id.trim().length > 0 && row.id.trim().length <= 100 ? row.id.trim() : '');
+    const price = row.price;
+    const stock = row.stock_quantity;
+    if (!name || name.length > 150 || !sku || sku.length > 100 || id === '' ||
       seen.has(sku) || (id && ids.has(id)) ||
-      !Number.isFinite(price) || price <= 0 || price > 9999999999.99 ||
+      typeof price !== 'number' || !Number.isFinite(price) || price <= 0 || price > 9999999999.99 ||
       Math.abs(price * 100 - Math.round(price * 100)) > 0.0001 ||
-      !Number.isSafeInteger(stock) || stock < 0 || stock > 1000000000 ||
+      typeof stock !== 'number' || !Number.isSafeInteger(stock) || stock < 0 || stock > 1000000000 ||
       typeof row.is_active !== 'boolean')
       throw new BadRequestException('Invalid variant name, SKU, price or stock');
     seen.add(sku);

@@ -610,7 +610,7 @@ export class AssistantService {
     }
 
     return recs
-      .sort((a, b) => order[a.priority] - order[b.priority])
+      .sort((a, b) => order[a.priority] - order[b.priority] || b.confidence - a.confidence)
       .slice(0, 8);
   }
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import axios from 'axios';
 import {
   Check,
   Flag,
@@ -78,7 +79,7 @@ export default function AdminFeatureFlagsPage() {
       );
       toast.success(`${flag.label} ${nextVal ? 'enabled' : 'disabled'}`);
     } catch (err) {
-      toast.error(errorMessage(err, 'Failed to update feature flag'));
+      if (!axios.isCancel(err)) toast.error(errorMessage(err, 'Failed to update feature flag'));
     } finally {
       setBusyKey(null);
     }
@@ -98,7 +99,7 @@ export default function AdminFeatureFlagsPage() {
       setFlags(data || []);
       toast.success('Feature flags reset to platform defaults');
     } catch (err) {
-      toast.error(errorMessage(err, 'Failed to reset feature flags'));
+      if (!axios.isCancel(err)) toast.error(errorMessage(err, 'Failed to reset feature flags'));
     } finally {
       setResetting(false);
     }

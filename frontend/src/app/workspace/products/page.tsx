@@ -477,7 +477,10 @@ export default function ProductsPage() {
       return;
     }
     setListingImage(file);
-    setListingImagePreview(URL.createObjectURL(file));
+    setListingImagePreview((prev) => {
+      if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
+      return URL.createObjectURL(file);
+    });
   };
 
   const createCategory = async (event: React.FormEvent) => {

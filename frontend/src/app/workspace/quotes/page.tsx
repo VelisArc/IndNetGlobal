@@ -163,19 +163,23 @@ export default function QuotesPage() {
     try {
       await apiPost(`/private/procurement/quotes/${quoteId}/${action}`, {});
       toast.success(`Quote ${action}ed successfully`);
-      if (action === 'accept') {
+    } catch (err) {
+      toast.error(apiErrorMessage(err, `Failed to ${action} quote`));
+      setActionLoading(false);
+      return;
+    }
+    if (action === 'accept') {
+      try {
         const po = await apiPost<{ po_number?: string; id: string }>('/private/procurement/purchase-orders/from-quote', { quote_id: quoteId });
         toast.success(`Purchase Order ${po.po_number || po.id} generated`);
+      } catch (err) {
+        toast.error(apiErrorMessage(err, 'Quote accepted, but automatic PO generation failed. Create the PO from the accepted quote.'));
       }
-      setSelectedQuote(null);
-      setShowCompareModal(false);
-      fetchQuotes();
-    } catch { 
-      toast.error(`Failed to ${action} quote`); 
     }
-    finally { 
-      setActionLoading(false); 
-    }
+    setSelectedQuote(null);
+    setShowCompareModal(false);
+    fetchQuotes();
+    setActionLoading(false);
   };
 
   const getGrandTotal = (quote: Quote) => {

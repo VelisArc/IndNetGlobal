@@ -1,3 +1,5 @@
+# DEPRECATED: Production deploys run on OCI VM via .github/workflows/ci.yml.
+# Keep autoDeploy disabled so Render does not start a competing backend.
 services:
   - type: web
     name: indnetglobal-backend
@@ -9,7 +11,7 @@ services:
     buildCommand: NODE_OPTIONS=--max-old-space-size=2048 npm ci --include=dev --no-audit && NODE_OPTIONS=--max-old-space-size=2048 npm run build
     startCommand: npm run start:prod
     healthCheckPath: /healthz
-    autoDeploy: true
+    autoDeploy: false
     envVars:
       - key: NODE_ENV
         value: production
@@ -58,7 +60,7 @@ services:
       - key: FRONTEND_URLS
         value: https://indnet.in,https://www.indnet.in,https://indnetglobal.com,https://www.indnetglobal.com
       - key: CORS_ORIGINS
-        value: https://indnet.in,https://www.indnet.in,https://indnetglobal.pages.dev,https://indnetglobal.com,https://www.indnetglobal.com
+        value: https://indnet.in,https://www.indnet.in,https://indnetglobal.com,https://www.indnetglobal.com
       - key: CORS_ORIGIN
         value: https://indnet.in
       - key: BACKEND_URL
@@ -86,7 +88,7 @@ services:
       - key: RAZORPAY_WEBHOOK_SECRET
         sync: false
       - key: PAYU_MERCHANT_KEY
-        value: XI4pS3
+        sync: false
       - key: PAYU_MERCHANT_SALT
         sync: false
       - key: PAYU_ENV
@@ -97,7 +99,7 @@ services:
         value: 512kb
       - key: UPLOAD_DIR
         value: ./uploads
-      - key: MAX_FILE_SIZE
+      - key: UPLOAD_MAX_SIZE
         value: "10485760"
       - key: PRIVATE_STORAGE_PATH
         value: ./private-storage
@@ -142,7 +144,7 @@ services:
       - key: MANUAL_PAYMENTS_ENABLED
         value: "false"
       - key: SUPPORT_EMAIL
-        value: indnetglobal@gmail.com
+        value: support@indnet.in
       - key: WS_CORS_ORIGINS
         value: https://indnet.in,https://www.indnet.in,https://indnetglobal.com,https://www.indnetglobal.com
       - key: GOOGLE_CLIENT_ID

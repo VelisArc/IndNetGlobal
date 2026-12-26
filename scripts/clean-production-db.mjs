@@ -21,15 +21,19 @@ dotenv.config({ path: resolve(process.cwd(), '.env') });
 dotenv.config({ path: resolve(process.cwd(), 'backend/.env') });
 
 const DATABASE_URL = process.env.DATABASE_URL;
-const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'indnetglobal@gmail.com').toLowerCase().trim();
+const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || '').toLowerCase().trim();
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 
 if (!process.argv.includes('--confirm-wipe')) {
   console.error(
     'REFUSING TO RUN: this utility DESTROYS all transactional and user data.\n' +
-      'Re-run with --confirm-wipe (and ADMIN_PASSWORD set) only for a deliberate fresh start.\n' +
+      'Re-run with --confirm-wipe (and ADMIN_EMAIL + ADMIN_PASSWORD set) only for a deliberate fresh start.\n' +
       'For test-fixture cleanup on a live database, use a scoped cleanup with a backup instead.',
   );
+  process.exit(1);
+}
+if (!ADMIN_EMAIL || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ADMIN_EMAIL)) {
+  console.error('ERROR: ADMIN_EMAIL must be set to a valid email address in the environment.');
   process.exit(1);
 }
 if (!ADMIN_PASSWORD) {
@@ -42,80 +46,15 @@ if (!DATABASE_URL && process.env.USE_SQLITE !== 'true') {
   process.exit(1);
 }
 
-// All transactional and user data tables to truncate in FK-safe order
-const TABLES_TO_TRUNCATE = [
-  'activity_events',
-  'api_keys',
-  'audit_integrity_checkpoints',
-  'audit_logs',
-  'auth_email_verifications',
-  'auth_invitations',
-  'auth_password_resets',
-  'auth_registration_otps',
-  'auth_sessions',
-  'auth_sso_providers',
-  'catalog_attribute_values',
-  'catalog_attributes',
-  'catalog_brands',
-  'catalog_oem_requests',
-  'catalog_price_tiers',
-  'catalog_product_groups',
-  'catalog_product_images',
-  'catalog_product_variants',
-  'catalog_specifications',
-  'catalog_supplier_product_links',
-  'catalog_products',
-  'catalog_categories',
-  'company_addresses',
-  'company_bank_details',
-  'company_capabilities',
-  'company_certifications',
-  'company_contacts',
-  'company_documents',
-  'company_logo_assets',
-  'company_profiles',
-  'core_budgets',
-  'core_cost_centers',
-  'disputes',
-  'feedback_reports',
-  'iam_organization_connections',
-  'iam_product_connections',
-  'iam_teams',
-  'marketplace_shipping_requests',
-  'marketplace_orders',
-  'notification_delivery_logs',
-  'notifications',
-  'platform_broadcasts',
-  'platform_feature_flags',
-  'procurement_approval_steps',
-  'procurement_approvals',
-  'procurement_approval_policies',
-  'procurement_blueprint_items',
-  'procurement_blueprints',
-  'procurement_bom_items',
-  'procurement_deliveries',
-  'procurement_shipment_items',
-  'procurement_shipments',
-  'procurement_order_items',
-  'procurement_purchase_orders',
-  'procurement_quote_line_items',
-  'procurement_quote_requests',
-  'procurement_quotes',
-  'procurement_supplier_blacklists',
-  'procurement_supplier_product_matches',
-  'product_specializations',
-  'public_supplier_profiles',
-  'public_verification_cases',
-  'razorpay_webhook_events',
-  'reviews',
-  'search_synonyms',
-  'shipments',
-  'inquiry_replies',
-  'inquiries',
-  'subscriptions',
-  'iam_users',
-  'iam_organizations',
-];
+// Tables preserved during a fresh wipe (migration history, plans catalog, FX rates).
+const PRESERVED_TABLES = new Set([
+  'migrations',
+  'typeorm_metadata',
+  'subscription_plans',
+  'payment_currency_exchange_rates',
+  'currency_exchange_rates',
+  'sqlite_sequence',
+]);
 
 async function run() {
   console.log('---------------------------------------------------------');
@@ -132,7 +71,7 @@ async function run() {
       : {
           type: 'postgres',
           url: DATABASE_URL,
-          ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : false,
+          ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: true } : false,
         },
   );
 
@@ -143,28 +82,33 @@ async function run() {
   await queryRunner.connect();
 
   try {
-    console.log(' Cleaning all test and mock records across all tables...');
+    console.log(' Cleaning all test and mock records across discovered tables...');
 
     if (isSqlite) {
+      const tableRows = await queryRunner.query(
+        `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`,
+      );
+      const tables = tableRows
+        .map((r) => String(r.name))
+        .filter((name) => !PRESERVED_TABLES.has(name));
       await queryRunner.query('PRAGMA foreign_keys = OFF;');
-      for (const table of TABLES_TO_TRUNCATE) {
-        try {
-          await queryRunner.query(`DELETE FROM "${table}";`);
-          console.log(`  Cleaned: ${table}`);
-        } catch (e) {
-          // Table might not exist yet
-        }
+      for (const table of tables) {
+        const quoted = `"${table.replace(/"/g, '""')}"`;
+        await queryRunner.query(`DELETE FROM ${quoted};`);
+        console.log(`  Cleaned: ${table}`);
       }
       await queryRunner.query('PRAGMA foreign_keys = ON;');
     } else {
-      // Postgres: CASCADE TRUNCATE
-      for (const table of TABLES_TO_TRUNCATE) {
-        try {
-          await queryRunner.query(`TRUNCATE TABLE "${table}" RESTART IDENTITY CASCADE;`);
-          console.log(`  Cleaned: ${table}`);
-        } catch (e) {
-          // Table might not exist in current schema
-        }
+      const tableRows = await queryRunner.query(
+        `SELECT tablename FROM pg_tables WHERE schemaname = current_schema()`,
+      );
+      const tables = tableRows
+        .map((r) => String(r.tablename))
+        .filter((name) => !PRESERVED_TABLES.has(name));
+      if (tables.length > 0) {
+        const quoted = tables.map((t) => `"${t.replace(/"/g, '""')}"`).join(', ');
+        await queryRunner.query(`TRUNCATE TABLE ${quoted} RESTART IDENTITY CASCADE;`);
+        console.log(`  Truncated ${tables.length} tables.`);
       }
     }
 

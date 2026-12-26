@@ -33,7 +33,8 @@ function onStorage(event: StorageEvent) {
 
 function apiOrigin(): string {
   const raw =
-    (process.env.NEXT_PUBLIC_API_URL ||
+    (process.env.NEXT_PUBLIC_API_ORIGIN ||
+      process.env.NEXT_PUBLIC_API_URL ||
       process.env.NEXT_PUBLIC_API_BASE_URL ||
       (process.env.NODE_ENV === 'production'
         ? 'https://api.indnet.in/api/v1'

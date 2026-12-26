@@ -24,7 +24,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { AuthLayout } from '@/components/auth-layout';
 import { OAuthButtons } from '@/components/oauth-buttons';
-import { Toaster, toast } from 'sonner';
+import { toast } from 'sonner';
 
 interface ReactivationState {
   email: string;
@@ -282,7 +282,6 @@ export default function LoginPage() {
         title="Reactivate your account"
         subtitle="Your account is currently deactivated and access is locked."
       >
-        <Toaster position="top-right" />
         <div className="space-y-4">
           <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-4 text-xs leading-relaxed text-amber-950">
             <div className="flex items-start gap-2.5">
@@ -416,7 +415,6 @@ export default function LoginPage() {
 
   return (
     <AuthLayout title="Welcome back" subtitle="Sign in to your account to continue">
-      <Toaster position="top-right" />
       <Link
         href="/"
         className="inline-flex items-center gap-1.5 text-sm text-text-muted hover:text-primary-600 mb-4 transition-colors"

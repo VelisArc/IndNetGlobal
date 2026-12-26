@@ -833,8 +833,10 @@ export class DocumentService {
       }
       const payload: any = await response.json();
       text = String(payload?.text || '');
-      confidence = Number(payload?.confidence ?? 0);
-      pageCount = Number(payload?.page_count || 1);
+      const rawConfidence = Number(payload?.confidence ?? 0);
+      const rawPageCount = Number(payload?.page_count || 1);
+      confidence = Number.isFinite(rawConfidence) ? Math.min(100, Math.max(0, rawConfidence)) : 0;
+      pageCount = Number.isFinite(rawPageCount) && rawPageCount >= 1 ? Math.trunc(rawPageCount) : 1;
       if (!text) {
         throw new Error('OCR provider returned no text');
       }
@@ -1068,8 +1070,11 @@ export class DocumentService {
     return this.docRepo
       .createQueryBuilder('d')
       .where('d.organization_id = :orgId', { orgId })
+      .andWhere('d.is_active = :active', { active: true })
       .andWhere('d.expires_at IS NOT NULL')
-      .andWhere('d.expires_at <= :cutoff', { cutoff: cutoff.toISOString() })
+      .andWhere('d.expires_at <= :cutoff', { cutoff })
+      .orderBy('d.expires_at', 'ASC')
+      .take(200)
       .getMany();
   }
 
@@ -1220,6 +1225,7 @@ export class DocumentService {
     expires_at: Date | null;
     signed_at: Date | null;
   }> {
+    if (!/^[0-9a-f]{64}$/i.test(token)) throw new NotFoundException('Signature request not found');
     const request = await this.signatureRepo.findOne({ where: { token } });
     if (!request) throw new NotFoundException('Signature request not found');
 
@@ -1235,6 +1241,9 @@ export class DocumentService {
     const document = await this.docRepo.findOne({
       where: { id: request.document_id },
     });
+    if (!document || !document.is_active || document.status === 'quarantined' || document.status === 'deleted') {
+      throw new NotFoundException('Signing document is unavailable');
+    }
 
     return {
       id: request.id,

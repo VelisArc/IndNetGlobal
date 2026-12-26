@@ -62,7 +62,7 @@ export class IntegrationDeliveryService {
       keys: keys.map(k => ({ id: k.id, name: k.name, scopes: k.scopes })), limit,
       subscriptionPage: { page, total: subscriptionCount, totalPages: Math.max(1, Math.ceil(subscriptionCount / limit)) },
       keyPage: { page: keyPage, total: keyCount, totalPages: Math.max(1, Math.ceil(keyCount / limit)) },
-      truncated: subscriptionCount > limit || keyCount > limit };
+      truncated: page * limit < subscriptionCount || keyPage * limit < keyCount };
   }
 
   async subscribe(org: string, actor: string, keyId: string, topic: unknown) {

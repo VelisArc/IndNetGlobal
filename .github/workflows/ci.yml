@@ -56,35 +56,8 @@ jobs:
       - run: npm run build
         env:
           NODE_OPTIONS: --max-old-space-size=4096
-      - run: node test/discovery.integration.cjs
-      - run: node test/search.integration.cjs
-      - run: node test/catalog-variants.integration.cjs
-      - run: node test/user-lifecycle.integration.cjs
-      - run: node test/operations-schedules.integration.cjs
-      - run: node test/chat-message-requests.integration.cjs
-      - run: node test/workspace-storage.integration.cjs
-      - run: node test/inbound-returns.integration.cjs
-      - run: node test/inventory-lot-issues.integration.cjs
-      - run: node test/feedback-triage.integration.cjs
-      - run: node test/document-holds.integration.cjs
-      - run: node test/assistant-signals.integration.cjs
-      - run: node test/notification-delivery-history.integration.cjs
-      - run: node test/notification-queue.integration.cjs
-      - run: node test/audit-lifecycle.integration.cjs
-      - run: node test/api-key-rotation.integration.cjs
-      - run: node test/geo.integration.cjs
-      - run: node test/geo-workflow.integration.cjs
-      - run: node test/inquiry-quota.integration.cjs
-      - run: node test/workspace-quota.integration.cjs
-      - run: node test/shipment-incidents.integration.cjs
-      - run: node test/operations.integration.cjs
-      - run: node test/inventory-reservations.integration.cjs
-      - run: node test/gateway-refund.integration.cjs
-      - run: node test/dispute-revisions.integration.cjs
-      - run: node test/compliance-notifications.integration.cjs
-      - run: node test/stock-control.integration.cjs
-      - run: node test/inbound.integration.cjs
-      - run: node test/purchase-match.integration.cjs
+      - name: Run all isolated SQLite ecosystem integrations
+        run: node ../scripts/run-ecosystem-integrations.cjs
       - name: PostgreSQL receiving, discovery and invoice reconciliation
         run: |
           cat > .ci-pg.env <<'ENV'

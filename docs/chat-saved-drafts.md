@@ -17,3 +17,5 @@ session's work. Active conversation membership is required for every operation.
 Apply `ChatDrafts20261228003000` before deploying. Drafts are removed when the
 owning user or conversation is physically deleted. Account retention and backup
 policies also apply to saved content.
+
+Attachments are subject to [chat upload ownership](chat-attachment-ownership.md).

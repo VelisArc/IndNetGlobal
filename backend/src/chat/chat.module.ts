@@ -6,6 +6,7 @@ import { ChatAccessGuard } from './chat-access.guard';
 import { ChatDraftService } from './chat-draft.service';
 import { ChatDraftController } from './chat-draft.controller';
 import { ChatMessageDraft } from './entities/chat-draft.entity';
+import { ChatUpload } from './entities/chat-upload.entity';
 import {
   Conversation,
   Message,
@@ -28,6 +29,7 @@ import { Inquiry } from '../subscription/entities/subscription.entity';
       ChatNotification,
       ChatReport,
       ChatMessageDraft,
+      ChatUpload,
       User,
       OrganizationConnection,
       Inquiry,

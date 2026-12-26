@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
+import { ChatUpload } from './entities/chat-upload.entity';
 import { createHash } from 'node:crypto';
 import {
   Conversation,
@@ -488,9 +489,9 @@ export class ChatService {
     if (rawAttachments.length > 10) {
       throw new BadRequestException('A message can carry up to 10 attachments');
     }
-    const attachments = rawAttachments.map((attachment: any) =>
-      this.normalizeAttachment(attachment),
-    );
+    const attachments = await Promise.all(rawAttachments.map((attachment: any) =>
+      this.resolveOwnedAttachment(dto.senderId, attachment),
+    ));
     const content = requireString(dto.content, 'content', { max: 20000 });
     if (!content && attachments.length === 0) {
       throw new BadRequestException(
@@ -1059,6 +1060,27 @@ export class ChatService {
     };
   }
 
+  async registerUpload(owner: string, file: {
+    file_url: string; file_name: string; file_size: number; mime_type: string;
+  }) {
+    if (!owner) throw new BadRequestException('Upload owner required');
+    const normalized = this.normalizeAttachment(file);
+    await this.messageRepo.manager.getRepository(ChatUpload).save({
+      ...normalized, owner_user_id: owner,
+    });
+    return normalized;
+  }
+
+  private async resolveOwnedAttachment(owner: string, attachment: any) {
+    const normalized = this.normalizeAttachment(attachment);
+    const upload = await this.messageRepo.manager.getRepository(ChatUpload).findOneBy({
+      file_url: normalized.file_url, owner_user_id: owner,
+    });
+    if (!upload) throw new NotFoundException('Chat upload not found');
+    return { file_name: upload.file_name, file_url: upload.file_url,
+      file_size: upload.file_size, mime_type: upload.mime_type };
+  }
+
   async addAttachment(
     messageId: string,
     attachment: {
@@ -1071,6 +1093,7 @@ export class ChatService {
   ): Promise<Message> {
     // Attachments belong to the message author; other participants may read
     // them but must not inject files into someone else's message.
+    if (!userId) throw new ForbiddenException('Attachment owner required');
     const msg = userId
       ? await this.assertMessageOwner(messageId, userId)
       : await this.messageRepo.findOne({ where: { id: messageId } });
@@ -1092,7 +1115,7 @@ export class ChatService {
       );
     }
     attachments.push({
-      ...this.normalizeAttachment(attachment),
+      ...await this.resolveOwnedAttachment(userId, attachment),
       uploaded_at: new Date(),
     });
     msg.attachments = attachments;

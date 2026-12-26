@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Brackets, DataSource, EntityManager, In } from 'typeorm';
+import { isDateString, isUUID } from 'class-validator';
 import { createHash } from 'crypto';
 import { ReceiptLotAllocation } from './entities/receipt-lot-allocation.entity';
 import {
@@ -256,8 +257,9 @@ export class InboundService {
     outstandingUnits: number,
     manager: EntityManager,
     excludePlan?: string,
+    lock = true,
   ) {
-    const po = await this.po(actor, poId, manager, true);
+    const po = await this.po(actor, poId, manager, lock);
     if (!RECEIVABLE_PO.includes(po.status))
       throw new ConflictException(
         `Purchase order '${po.status}' is not open for receiving`,
@@ -289,7 +291,7 @@ export class InboundService {
       throw new ConflictException(
         `PO line has only ${stockQuantity(Math.max(available, 0))} units available for a new incoming commitment`,
       );
-    return { po, line };
+    return { po, line, available };
   }
   async warehouses(actor: Actor) {
     return this.db.getRepository(Warehouse).find({
@@ -1141,6 +1143,7 @@ export class InboundService {
       parsed?: CreateInboundDto;
       sku?: string;
     }> = [];
+    const sources = new Map<string, { available: number; used: number }>();
     for (let i = 0; i < rawRows.length; i++) {
       const r = rawRows[i];
       const errors: string[] = [];
@@ -1151,16 +1154,39 @@ export class InboundService {
       const reference = r.reference || r.ref || '';
       if (!reference) errors.push('reference is required');
       else if (reference.length > 200) errors.push('reference exceeds 200 characters');
-      const qty = Number(r.expected_quantity || r.quantity || r.qty);
-      if (!Number.isFinite(qty) || qty <= 0 || qty > MAX_STOCK_QUANTITY) {
-        errors.push('expected_quantity must be a positive number');
-      }
+      const quantityText = r.expected_quantity || r.quantity || r.qty || '';
+      const qty = Number(quantityText);
+      if (!/^(?:\d+(?:\.\d{1,4})?|\.\d{1,4})$/.test(quantityText) || !Number.isFinite(qty) || qty <= 0 || qty > MAX_STOCK_QUANTITY)
+        errors.push('expected_quantity must be positive with at most four decimal places');
       const dateStr = r.expected_date || r.eta || '';
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || Number.isNaN(Date.parse(`${dateStr}T00:00:00Z`))) {
-        errors.push('expected_date must be YYYY-MM-DD');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || !isDateString(dateStr, { strict: true }))
+        errors.push('expected_date must be a valid YYYY-MM-DD date');
+      const supplierName = r.supplier_name || r.supplier || '';
+      const notes = r.notes || '';
+      if (supplierName.length > 300) errors.push('supplier_name exceeds 300 characters');
+      if (notes.length > 4000) errors.push('notes exceeds 4000 characters');
+      const poId = r.purchase_order_id || '';
+      const lineId = r.order_line_id || '';
+      if (!!poId !== !!lineId) errors.push('purchase_order_id and order_line_id must be supplied together');
+      else if (poId && (!isUUID(poId) || !isUUID(lineId))) errors.push('Purchase order and line IDs must be UUIDs');
+      else if (poId && !Number.isInteger(qty)) errors.push('Linked PO lines use whole units');
+      if (poId && lineId && !errors.length) {
+        const key = poId + ':' + lineId;
+        try {
+          let source = sources.get(key);
+          if (!source) {
+            const result = await this.validateAllocation(actor, poId, lineId, 0, this.db.manager, undefined, false);
+            source = { available: result.available, used: 0 };
+            sources.set(key, source);
+          }
+          const requested = stockUnits(qty);
+          if (requested + source.used > source.available) errors.push('Quantity exceeds the available PO line balance');
+          else source.used += requested;
+        } catch (error) {
+          if (error instanceof NotFoundException || error instanceof ConflictException) errors.push(error.message);
+          else throw error;
+        }
       }
-      const supplierName = (r.supplier_name || r.supplier || '').slice(0, 300);
-      const notes = (r.notes || '').slice(0, 4000);
       results.push({
         row: i + 1,
         valid: errors.length === 0,
@@ -1173,7 +1199,8 @@ export class InboundService {
                 item_id: matched.id,
                 reference,
                 supplier_name: supplierName,
-                expected_quantity: Number(qty.toFixed(4)),
+                expected_quantity: qty,
+                ...(poId ? { purchase_order_id: poId, order_line_id: lineId } : {}),
                 expected_date: dateStr,
                 notes,
               },
@@ -1203,8 +1230,12 @@ export class InboundService {
     const failed: Array<{ row: number; errors: string[] }> = [];
     if (atomic) {
       await this.db.transaction(async (manager) => {
+        await this.warehouse(actor, preview.warehouse.id, manager);
         for (const row of preview.rows) {
           if (!row.parsed) continue;
+          const source = row.parsed.purchase_order_id
+            ? await this.validateAllocation(actor, row.parsed.purchase_order_id, row.parsed.order_line_id, stockUnits(row.parsed.expected_quantity), manager)
+            : null;
           const item = await this.item(
             actor,
             row.parsed.item_id,
@@ -1224,7 +1255,10 @@ export class InboundService {
               item_name: item.name,
               unit: item.unit_of_measure,
               reference: row.parsed.reference,
-              supplier_name: row.parsed.supplier_name || '',
+              supplier_name: source?.po.supplier_name || row.parsed.supplier_name || '',
+              purchase_order_id: source?.po.id || null,
+              order_line_id: source?.line.id || null,
+              po_number: source?.po.po_number || null,
               expected_quantity: row.parsed.expected_quantity,
               expected_date: row.parsed.expected_date,
               notes: row.parsed.notes || '',

@@ -1,5 +1,21 @@
 # Account privacy
 
+## Exported records
+
+The download includes paginated records for owned API key metadata, chat drafts,
+authored chat messages, chat upload metadata, notifications and saved searches.
+Chat content is limited to conversations with active membership. Saved searches
+are limited to the current workspace. Key secrets, token hashes, file bytes and
+internal notification action data are excluded.
+
+The initial response from `GET /api/v1/auth/gdpr/export` contains the first
+100 records per section. Continue a section with
+`GET /api/v1/auth/gdpr/export/records/:section?cursor=...` until
+`next_cursor` is null. The settings download follows these cursors. Sections
+reflect live data while the export runs, so concurrent changes may affect them.
+
+## Account deletion
+
 Workspace settings provides an account and security data download and a
 self-service anonymization workflow. The download covers the account and
 security records returned by the export endpoint. Additional personal-data

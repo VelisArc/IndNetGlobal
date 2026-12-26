@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Download, FileText, Globe, Image as ImageIcon, Lock, Search, Trash2, Upload, Shield, Eye, History, FileSignature } from 'lucide-react';
+import { Download, FileText, Globe, Image as ImageIcon, Lock, Search, Trash2, Upload, Shield, Eye, History, FileSignature, Share2 } from 'lucide-react';
 import api, { apiDelete, apiErrorMessage, apiGet } from '@/lib/api';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -19,6 +19,7 @@ import { DocumentSignatureManager } from '@/components/document-signature-manage
 import { DocumentVersionManager } from '@/components/document-version-manager';
 import { ComplianceChecklists } from '@/components/compliance-checklists';
 import { DocumentPreview } from '@/components/document-preview';
+import { DocumentSharingManager, SharedDocumentsInbox } from '@/components/document-sharing-panel';
 
 const tabs = [
   { id: 'all', label: 'All Documents' },
@@ -46,6 +47,7 @@ export default function DocumentsPage() {
   const [holdDocument, setHoldDocument] = useState<HoldDocument | null>(null);
   const [signatureDocument, setSignatureDocument] = useState<HoldDocument | null>(null);
   const [versionDocument, setVersionDocument] = useState<HoldDocument | null>(null);
+  const [sharingDocument, setSharingDocument] = useState<HoldDocument | null>(null);
   const [docs, setDocs] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('all');
@@ -78,8 +80,8 @@ export default function DocumentsPage() {
   };
 
   useEffect(() => {
-    fetchDocs();
-  }, []);
+    if (canViewVersions) void fetchDocs();
+  }, [canViewVersions]);
 
   const filtered = docs.filter((doc) => {
     const matchesSearch = doc.name.toLowerCase().includes(search.toLowerCase());
@@ -187,6 +189,12 @@ export default function DocumentsPage() {
     }
   };
 
+  if (!canViewVersions) return <div className="space-y-4">
+    <Toaster position="top-right" />
+    <h2 className="text-2xl font-bold text-text">Documents</h2>
+    <SharedDocumentsInbox />
+  </div>;
+
   return (
     <div className="space-y-5">
       <Toaster position="top-right" />
@@ -202,6 +210,7 @@ export default function DocumentsPage() {
       </div>
 
       <ComplianceChecklists />
+      <SharedDocumentsInbox />
 
       {canManageHolds && <DocumentHoldManager selected={holdDocument} onSelect={setHoldDocument} />}
       <Card variant="premium" className="space-y-4">
@@ -254,6 +263,10 @@ export default function DocumentsPage() {
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center justify-end gap-2">
+                  {canManageVersions && <Button variant="ghost" size="sm" title="Manage sharing"
+                    onClick={() => setSharingDocument({ id: doc.id, name: doc.name })}>
+                    <Share2 className="h-4 w-4" />
+                  </Button>}
                   {canManageVersions && <Button variant="ghost" size="sm" title="Manage signing requests"
                     onClick={() => setSignatureDocument({ id: doc.id, name: doc.name })}>
                     <FileSignature className="h-4 w-4" />
@@ -398,6 +411,7 @@ export default function DocumentsPage() {
       </Modal>
 
       <DocumentSignatureManager selected={signatureDocument} onClose={() => setSignatureDocument(null)} />
+      <DocumentSharingManager selected={sharingDocument} onClose={() => setSharingDocument(null)} />
 
       {/* OCR Preview Modal */}
       <Modal isOpen={showOcr} onClose={() => setShowOcr(false)} title="OCR Extracted Text" size="lg">

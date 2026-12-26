@@ -106,10 +106,12 @@ describe('DocumentService', () => {
     const documentQuery = { where: jest.fn().mockReturnThis(), getOne: docRepo.findOne };
     docRepo.createQueryBuilder = jest.fn(() => documentQuery);
     const holdQuery = { where: jest.fn().mockReturnThis(), getCount: jest.fn(async () => 0) };
+    const signatures = { update: jest.fn(async () => ({ affected: 0 })) };
     const manager = {
       connection: { options: { type: 'sqlite' } },
       getRepository: (entity: any) => entity === DocumentHold
-        ? { createQueryBuilder: () => holdQuery } : docRepo,
+        ? { createQueryBuilder: () => holdQuery }
+        : entity === DocumentSignatureRequest ? signatures : docRepo,
     };
     docRepo.manager = { transaction: async (fn: any) => fn(manager) };
 
@@ -118,6 +120,9 @@ describe('DocumentService', () => {
     expect(existing.is_active).toBe(false);
     expect(existing.status).toBe('deleted');
     expect(docRepo.save).toHaveBeenCalledWith(existing);
+    expect(signatures.update).toHaveBeenCalledWith(
+      { document_id: 'doc-1', status: 'pending' }, { status: 'cancelled' },
+    );
     expect(res).toEqual({ message: 'Document deleted' });
   });
 

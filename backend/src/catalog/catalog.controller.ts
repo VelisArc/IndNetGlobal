@@ -172,6 +172,13 @@ export class CatalogController {
     return this.catalogService.getVariantStockHistory(req.user.organization_id, id, variantId, before);
   }
 
+  @Post('admin/products/:id/variants/:variantId/stock-history/reconcile')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  reconcileVariantStock(@Req() req: any, @Param('id', ParseUUIDPipe) id: string,
+    @Param('variantId', ParseUUIDPipe) variantId: string, @Body() body: { reason?: unknown }) {
+    return this.catalogService.reconcileVariantStock(req.user.organization_id, id, variantId, req.user.id, body?.reason);
+  }
+
   @Put('admin/products/:id/variants')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   replaceVariants(@Req() req: any, @Param('id', ParseUUIDPipe) id: string,

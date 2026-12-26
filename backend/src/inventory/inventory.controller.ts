@@ -345,6 +345,12 @@ export class InventoryController {
   traceLot(@Param('itemId', ParseUUIDPipe) itemId: string, @Param('lotId', ParseUUIDPipe) lotId: string, @Req() req: any) {
     return this.lotIssues.trace(this.getOrgId(req), itemId, lotId);
   }
+  @Get('items/:itemId/lots/:lotId/trace/:section') @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  traceLotPage(@Param('itemId', ParseUUIDPipe) itemId: string, @Param('lotId', ParseUUIDPipe) lotId: string,
+    @Param('section') section: string, @Req() req: any, @Query('page') page?: string, @Query('limit') limit?: string) {
+    return this.lotIssues.tracePage(this.getOrgId(req), itemId, lotId, section,
+      parseBoundedInt(page, 1, 1, 100000), parseBoundedInt(limit, 100, 1, 100));
+  }
   @Get('items/:itemId/reservations/:reservationId/fulfillments') @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   reservationFulfillments(@Param('itemId', ParseUUIDPipe) itemId: string,
     @Param('reservationId', ParseUUIDPipe) reservationId: string, @Req() req: any, @Query('page') page?: string) {

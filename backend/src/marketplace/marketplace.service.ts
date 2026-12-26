@@ -397,7 +397,10 @@ export class MarketplaceService {
     order.status = 'cancelled';
     order.cancelled_at = new Date();
     order.cancelled_by = user.id;
-    const saved = await this.saveOrderTransition(order, expected, user.id);
+    const saved = await this.saveOrderTransition(order, expected, {
+      audience: 'seller', title: 'Order cancelled',
+      body: `${order.buyer_name} cancelled the order for ${order.product_name}.`,
+    }, user.id);
     if (order.payment_order_id && order.payment_provider === 'razorpay') {
       try {
         await this.paymentGateway.cancelOrder(
@@ -421,12 +424,6 @@ export class MarketplaceService {
       resource_id: saved.id,
       metadata: { seller_org_id: saved.seller_org_id },
     });
-    await this.notifyOrderEvent(
-      saved,
-      'seller',
-      'Order cancelled',
-      `${saved.buyer_name} cancelled the order for ${saved.product_name}.`,
-    );
     return this.toDto(saved);
   }
 
@@ -463,7 +460,10 @@ export class MarketplaceService {
       order.cancelled_at = new Date();
       order.cancelled_by = user.id;
     }
-    const saved = await this.saveOrderTransition(order, expected, user.id);
+    const saved = await this.saveOrderTransition(order, expected, {
+      audience: 'buyer', title: `Order ${target.replace(/_/g, ' ')}`,
+      body: `${order.seller_name} updated your order for ${order.product_name}.`,
+    }, user.id);
     if (target === 'cancelled') {
       }
 
@@ -475,12 +475,6 @@ export class MarketplaceService {
       resource_id: saved.id,
       metadata: { status: target, buyer_org_id: saved.buyer_org_id },
     });
-    await this.notifyOrderEvent(
-      saved,
-      'buyer',
-      `Order ${target.replace(/_/g, ' ')}`,
-      `${saved.seller_name} updated your order for ${saved.product_name}.`,
-    );
     return this.toDto(saved);
   }
 
@@ -512,7 +506,10 @@ export class MarketplaceService {
     order.paid_at = new Date();
     order.payment_provider = order.payment_provider || 'seller';
     order.status = 'confirmed';
-    const saved = await this.saveOrderTransition(order, expected, user.id);
+    const saved = await this.saveOrderTransition(order, expected, {
+      audience: 'buyer', title: 'Payment confirmed',
+      body: `${order.seller_name} confirmed your payment for ${order.product_name}. The order will be processed now.`,
+    }, user.id);
 
     await this.auditService.log({
       organization_id: saved.seller_org_id,
@@ -527,12 +524,6 @@ export class MarketplaceService {
         provider: saved.payment_provider,
       },
     });
-    await this.notifyOrderEvent(
-      saved,
-      'buyer',
-      'Payment confirmed',
-      `${saved.seller_name} confirmed your payment for ${saved.product_name}. The order will be processed now.`,
-    );
     return this.toDto(saved);
   }
 
@@ -603,7 +594,16 @@ export class MarketplaceService {
 
     order.status = 'refunded';
     order.payment_status = 'refunded';
-    const saved = await this.saveOrderTransition(order, expected, user.id);
+    const saved = await this.saveOrderTransition(order, expected, {
+      audience: 'buyer', title: 'Order refunded',
+      body: manual
+        ? `${order.seller_name} recorded a refund of ${order.currency} ${amount.toFixed(2)} for ${order.product_name}. ${
+            order.payment_method === 'online'
+              ? 'The amount is returned directly by the seller.'
+              : 'Cash collected on delivery is returned directly by the seller.'
+          }`
+        : `${order.seller_name} refunded ${order.currency} ${amount.toFixed(2)} for ${order.product_name}. The amount will return to your original payment method.`,
+    }, user.id);
 
     await this.auditService.log({
       organization_id: saved.seller_org_id,
@@ -621,18 +621,7 @@ export class MarketplaceService {
         reason,
       },
     });
-    await this.notifyOrderEvent(
-      saved,
-      'buyer',
-      'Order refunded',
-      manual
-        ? `${saved.seller_name} recorded a refund of ${saved.currency} ${amount.toFixed(2)} for ${saved.product_name}. ${
-            saved.payment_method === 'online'
-              ? 'The amount is returned directly by the seller.'
-              : 'Cash collected on delivery is returned directly by the seller.'
-          }`
-        : `${saved.seller_name} refunded ${saved.currency} ${amount.toFixed(2)} for ${saved.product_name}. The amount will return to your original payment method.`,
-    );
+
     return this.toDto(saved);
   }
 
@@ -869,7 +858,7 @@ export class MarketplaceService {
 
   /** Seller accepts the courier quote; the order total now includes freight. */
   async acceptShippingQuote(user: any, requestId: string): Promise<any> {
-    const { savedOrder, savedRequest, amount, replay, staged } = await coordinatedTransaction(
+    const { savedOrder, savedRequest, replay, staged } = await coordinatedTransaction(
       this.orderRepo.manager, async manager => {
         const requests = manager.getRepository(MarketplaceShippingRequest);
         const initial = await requests.findOne({ where: { id: requestId } });
@@ -883,7 +872,7 @@ export class MarketplaceService {
         if (!order || !request || request.order_id !== order.id || order.seller_org_id !== user?.organization_id)
           throw new NotFoundException('Shipping request not found');
         if (request.status === 'accepted')
-          return { savedOrder: order, savedRequest: request, amount: Number(request.quote_amount), replay: true, staged: [] as StagedNotifications[] };
+          return { savedOrder: order, savedRequest: request, replay: true, staged: [] as StagedNotifications[] };
         if (request.status !== 'quoted') throw new BadRequestException('Only a quoted shipping request can be accepted.');
         if (!['awaiting_shipping_quote', 'pending_payment', 'confirmed', 'processing'].includes(order.status))
           throw new BadRequestException(`A shipping charge can no longer be added to an order that is ${order.status}.`);
@@ -910,16 +899,17 @@ export class MarketplaceService {
           resource_id: order.id,
           metadata: { request_id: request.id, quote_amount: amount, total_amount: Number(savedOrder.total_amount) },
         }, manager);
-        const buyer = await this.notifications.stageWorkspaceNotification(manager, order.buyer_org_id, {
-          type: 'marketplace_order', title: 'Shipping charge added', priority: 'normal',
-          body: order.seller_name + ' confirmed shipping for ' + order.product_name + '. The order total is now ' + order.currency + ' ' + Number(order.total_amount).toFixed(2) + '.',
-          metadata: { action: '/workspace/purchases?order=' + encodeURIComponent(order.id), order_id: order.id },
-        }, { userId: order.buyer_user_id });
-        const provider = await this.stageShippingNotice(manager, request.provider_org_id, 'Shipping quote accepted',
-          order.seller_name + ' accepted your quote for ' + order.product_name + '.', request.id);
-        return { savedOrder, savedRequest, amount, replay: false, staged: [buyer, provider] };
+        const buyerNotice = await this.stageOrderNotification(manager, savedOrder, {
+          audience: 'buyer', title: 'Shipping charge added', body: `${savedOrder.seller_name} confirmed ${savedOrder.shipping_provider_name || 'a logistics partner'} for ${savedOrder.product_name}. Shipping is ${savedOrder.currency} ${amount.toFixed(2)}; the order total is now ${savedOrder.currency} ${Number(savedOrder.total_amount).toFixed(2)}.`,
+        });
+        const providerNotice = await this.notifications.stageWorkspaceNotification(manager, savedRequest.provider_org_id, {
+          type: 'marketplace_shipping', title: 'Shipping quote accepted', body: `${savedOrder.seller_name} accepted your quote for ${savedOrder.product_name}. Pick up from ${savedRequest.pickup_address?.city || 'the seller'} and deliver to ${savedOrder.shipping_address?.city || 'the buyer'}.`,
+          metadata: { action: `/workspace/purchases?tab=shipping&request=${encodeURIComponent(savedRequest.id)}` },
+        }, { roles: [...MANAGER_ROLES] });
+        return { savedOrder, savedRequest, replay: false, staged: [buyerNotice, providerNotice] };
       },
     );
+    if (replay) return { request: this.shippingToDto(savedRequest, savedOrder), order: this.toDto(savedOrder) };
     await this.notifications.publishStaged(staged);
     return { request: this.shippingToDto(savedRequest, savedOrder), order: this.toDto(savedOrder) };
   }
@@ -1161,7 +1151,8 @@ export class MarketplaceService {
     return { order: this.toDto(order), ...(order.status === 'awaiting_shipping_quote' ? { shipping_quote_required: true } : {}) };
   }
 
-  private async saveOrderTransition(order: MarketplaceOrder, expected: MarketplaceOrder, actorId?: string) {
+  private async saveOrderTransition(order: MarketplaceOrder, expected: MarketplaceOrder,
+    notification?: { audience: 'buyer' | 'seller'; title: string; body: string }, actorId?: string) {
     const result = await coordinatedTransaction(this.orderRepo.manager, async manager => {
       const repo = manager.getRepository(MarketplaceOrder);
       const current = await repo.findOne({ where: { id: order.id },
@@ -1187,12 +1178,23 @@ export class MarketplaceService {
         });
       }
       const saved = await repo.save(order);
-      const staged = order.status === 'cancelled' || order.status === 'refunded'
-        ? await this.closeOpenShippingRequests(manager, saved, order.status) : [];
+      const staged: StagedNotifications[] = [];
+      if (notification) staged.push(await this.stageOrderNotification(manager, saved, notification));
+      if (order.status === 'cancelled' || order.status === 'refunded')
+        staged.push(...await this.closeOpenShippingRequests(manager, saved, order.status));
       return { saved, staged };
     });
     await this.notifications.publishStaged(result.staged);
     return result.saved;
+  }
+
+  private stageOrderNotification(manager: EntityManager, order: MarketplaceOrder,
+    notification: { audience: 'buyer' | 'seller'; title: string; body: string }) {
+    const seller = notification.audience === 'seller';
+    return this.notifications.stageWorkspaceNotification(manager, seller ? order.seller_org_id : order.buyer_org_id, {
+      type: 'marketplace_order', title: notification.title, body: notification.body, priority: 'normal',
+      metadata: { action: `/workspace/purchases?${seller ? 'tab=seller&' : ''}order=${encodeURIComponent(order.id)}`, order_id: order.id },
+    }, seller ? { roles: [...MANAGER_ROLES] } : { userId: order.buyer_user_id });
   }
 
   private toDto(order: MarketplaceOrder): any {
@@ -1221,58 +1223,10 @@ export class MarketplaceService {
       : online
         ? { title: 'Order placed — pay the seller', body: `Pay ${order.seller_name} directly using the UPI id or payment link shown on this order. The seller will confirm receipt before dispatch.` }
         : { title: 'Order placed', body: `Your order for ${order.product_name} is confirmed. The seller will process it.` };
-    const sellerNotification = await this.notifications.stageWorkspaceNotification(manager, order.seller_org_id, {
-      ...seller, type: 'marketplace_order', priority: 'normal',
-      metadata: { action: `/workspace/purchases?tab=seller&order=${encodeURIComponent(order.id)}`, order_id: order.id },
-    }, { roles: [...MANAGER_ROLES] });
-    const buyerNotification = await this.notifications.stageWorkspaceNotification(manager, order.buyer_org_id, {
-      ...buyer, type: 'marketplace_order', priority: 'normal',
-      metadata: { action: `/workspace/purchases?order=${encodeURIComponent(order.id)}`, order_id: order.id },
-    }, { userId: order.buyer_user_id });
+    const sellerNotification = await this.stageOrderNotification(manager, order, { ...seller, audience: 'seller' });
+    const buyerNotification = await this.stageOrderNotification(manager, order, { ...buyer, audience: 'buyer' });
     return [sellerNotification, buyerNotification];
   }
 
-  private async notifyOrderEvent(
-    order: MarketplaceOrder,
-    audience: 'buyer' | 'seller',
-    title: string,
-    body: string,
-  ): Promise<void> {
-    try {
-      // The seller sees the same order under "Orders received"; without the tab
-      // parameter the notification opened an empty "My purchases" list.
-      const action =
-        audience === 'seller'
-          ? `/workspace/purchases?tab=seller&order=${encodeURIComponent(order.id)}`
-          : `/workspace/purchases?order=${encodeURIComponent(order.id)}`;
-      if (audience === 'buyer') {
-        await this.notifications.createNotification({
-          user_id: order.buyer_user_id,
-          type: 'marketplace_order',
-          title,
-          body,
-          priority: 'normal',
-          action_data: { action, order_id: order.id },
-        });
-        return;
-      }
-      const members = await this.userRepo.find({
-        where: { organization_id: order.seller_org_id, status: 'active' },
-        select: ['id', 'role'],
-      });
-      for (const member of members) {
-        if (!MANAGER_ROLES.has(String(member.role || ''))) continue;
-        await this.notifications.createNotification({
-          user_id: member.id,
-          type: 'marketplace_order',
-          title,
-          body,
-          priority: 'normal',
-          action_data: { action, order_id: order.id },
-        });
-      }
-    } catch {
-      // Notification delivery must never fail the commercial transaction.
-    }
-  }
+
 }

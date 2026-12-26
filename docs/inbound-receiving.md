@@ -179,3 +179,14 @@ Apply PartialReturnRecovery20261229210000 before deploying the application.
 The migration backfills prior full recoveries and protects net receipt
 quantities. Its rollback refuses to discard new recovery history. Legacy
 full-recovery requests remain supported until a partial recovery exists.
+
+### Import PO-linked incoming plans
+
+The incoming-plan CSV accepts optional `purchase_order_id` and `order_line_id`
+columns. Supply both UUIDs to allocate a row against an open PO line. Linked
+quantities must be whole units. The preview checks the workspace, PO state and
+remaining line balance, including other rows in the same import. Commit checks
+the balance again under the PO lock. The PO supplies the supplier name.
+
+Rows without these IDs remain unlinked. All quantities must be positive and
+use at most four decimal places, and dates must be valid calendar dates.

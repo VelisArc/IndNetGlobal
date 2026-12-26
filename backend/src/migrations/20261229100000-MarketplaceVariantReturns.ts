@@ -24,7 +24,7 @@ export class MarketplaceVariantReturns20261229100000 implements MigrationInterfa
       ON marketplace_variant_returns FOR EACH ROW EXECUTE FUNCTION prevent_marketplace_variant_return_mutation()`);
     await runner.query('ALTER TABLE catalog_variant_stock_events DROP CONSTRAINT IF EXISTS "CK_variant_stock_event_type"');
     await runner.query(`ALTER TABLE catalog_variant_stock_events ADD CONSTRAINT "CK_variant_stock_event_type"
-      CHECK (type IN ('opening','adjustment','reservation','release','return'))`);
+      CHECK (type IN ('opening','adjustment','reservation','release','reconciliation','return'))`);
   }
   async down(runner: QueryRunner) {
     if (runner.connection.options.type !== 'postgres') return;
@@ -36,6 +36,6 @@ export class MarketplaceVariantReturns20261229100000 implements MigrationInterfa
     await runner.query('DROP FUNCTION IF EXISTS prevent_marketplace_variant_return_mutation()');
     await runner.query('ALTER TABLE catalog_variant_stock_events DROP CONSTRAINT IF EXISTS "CK_variant_stock_event_type"');
     await runner.query(`ALTER TABLE catalog_variant_stock_events ADD CONSTRAINT "CK_variant_stock_event_type"
-      CHECK (type IN ('opening','adjustment','reservation','release'))`);
+      CHECK (type IN ('opening','adjustment','reservation','release','reconciliation'))`);
   }
 }

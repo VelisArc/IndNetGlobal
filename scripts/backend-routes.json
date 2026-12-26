@@ -581,6 +581,41 @@
   "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.FINANCE_VIEWER"
  },
  {
+  "file": "backend\\src\\analytics\\report-schedule.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/analytics/report-schedules",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+ },
+ {
+  "file": "backend\\src\\analytics\\report-schedule.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/analytics/report-schedules",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+ },
+ {
+  "file": "backend\\src\\analytics\\report-schedule.controller.ts",
+  "method": "PATCH",
+  "path": "/api/v1/private/analytics/report-schedules/:id",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+ },
+ {
+  "file": "backend\\src\\analytics\\report-schedule.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/analytics/report-schedules/:id/archive",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+ },
+ {
+  "file": "backend\\src\\analytics\\report-schedule.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/analytics/report-schedules/:id/history",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+ },
+ {
   "file": "backend\\src\\app.controller.ts",
   "method": "GET",
   "path": "/",
@@ -1149,6 +1184,13 @@
  },
  {
   "file": "backend\\src\\auth\\auth.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/auth/gdpr/export/records/:section",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\auth\\auth.controller.ts",
   "method": "POST",
   "path": "/api/v1/auth/gdpr/delete/request",
   "pub": false,
@@ -1256,6 +1298,13 @@
   "file": "backend\\src\\catalog\\catalog.controller.ts",
   "method": "GET",
   "path": "/api/v1/public/catalog/admin/products/:id/variants/:variantId/stock-history",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+ },
+ {
+  "file": "backend\\src\\catalog\\catalog.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/public/catalog/admin/products/:id/variants/:variantId/stock-history/reconcile",
   "pub": false,
   "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
@@ -1755,6 +1804,48 @@
   "path": "/api/v1/private/document-holds/:id/release",
   "pub": false,
   "roles": "Role.OWNER, Role.WORKSPACE_OWNER, Role.ORG_ADMIN"
+ },
+ {
+  "file": "backend\\src\\document\\document-sharing.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/document-sharing/inbox",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER, Role.PRODUCT_DESIGNER, Role.VIEWER"
+ },
+ {
+  "file": "backend\\src\\document\\document-sharing.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/document-sharing/members",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+ },
+ {
+  "file": "backend\\src\\document\\document-sharing.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/document-sharing/:id/access",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+ },
+ {
+  "file": "backend\\src\\document\\document-sharing.controller.ts",
+  "method": "DELETE",
+  "path": "/api/v1/private/document-sharing/:id/access/:userId",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+ },
+ {
+  "file": "backend\\src\\document\\document-sharing.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/document-sharing/:id/file",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER, Role.PRODUCT_DESIGNER, Role.VIEWER"
+ },
+ {
+  "file": "backend\\src\\document\\document-sharing.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/document-sharing/:id/versions",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER, Role.PRODUCT_DESIGNER, Role.VIEWER"
  },
  {
   "file": "backend\\src\\document\\document.controller.ts",
@@ -3055,6 +3146,13 @@
   "file": "backend\\src\\inventory\\inventory.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/inventory/items/:itemId/lots/:lotId/trace",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+ },
+ {
+  "file": "backend\\src\\inventory\\inventory.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/inventory/items/:itemId/lots/:lotId/trace/:section",
   "pub": false,
   "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },

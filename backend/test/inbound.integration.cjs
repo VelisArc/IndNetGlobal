@@ -311,6 +311,30 @@ const { ApiKeyService } = require('../dist/auth/services/api-key.service');
     const guarded = await itemRepo.findOneBy({ id: guardedItem.id });
     guarded.is_active = false;
     await assert.rejects(itemRepo.save(guarded), /incoming stock plans/);
+    const importPo = await db.getRepository(PurchaseOrder).save({
+      organization_id: org.id, po_number: 'PO-IMPORT', supplier_id: randomUUID(),
+      status: 'acknowledged', supplier_name: 'Import Supplier',
+    });
+    const importLine = await db.getRepository(OrderItem).save({ purchase_order_id: importPo.id,
+      component_name: 'Imported line', quantity: 5, unit_price: 1 });
+    const row = { sku: item.sku, reference: 'PO import', expected_quantity: 2, expected_date: '2030-01-01',
+      purchase_order_id: importPo.id, order_line_id: importLine.id };
+    const payload = { warehouse_id: warehouse.id, rows: [row, { ...row, expected_quantity: 3 }] };
+    const overbooked = await inbound.validatePlansImport(actor, { ...payload, rows: [...payload.rows, { ...row, expected_quantity: 1 }] });
+    assert.equal(overbooked.invalid_count, 1);
+    await assert.rejects(inbound.commitPlansImport(actor, { ...payload, rows: [...payload.rows, { ...row, expected_quantity: 1 }] }), /Import aborted/);
+    const invalid = await inbound.validatePlansImport(actor, { warehouse_id: warehouse.id, rows: [
+      { ...row, expected_quantity: 0.00001, expected_date: '2030-02-31' },
+      { ...row, order_line_id: '' }, { ...row, expected_quantity: 1.5 },
+    ] });
+    assert.equal(invalid.invalid_count, 3);
+    await assert.rejects(inbound.validatePlansImport(outsider, payload), /not found/);
+    const imported = await inbound.commitPlansImport(actor, payload);
+    assert.equal(imported.created_count, 2);
+    const importedPlans = await db.getRepository(InboundPlan).findBy({ purchase_order_id: importPo.id });
+    assert.equal(importedPlans.length, 2);
+    assert.ok(importedPlans.every(p => p.order_line_id === importLine.id && p.supplier_name === 'Import Supplier'));
+    await assert.rejects(inbound.commitPlansImport(actor, payload), /Import aborted/);
     console.log(
       'PASS inbound: atomic balances, partial/rejected receipts, linked lots, idempotency, PO allocations, supplier quality, legacy guards, tenant isolation, planner/Operations integration',
     );

@@ -20,6 +20,7 @@ export const RESOURCE_TYPES = [
   'shipment',
   'inventory',
   'inventory_lot',
+  'variant_stock',
   'stocktake',
   'inbound_plan',
   'inbound_return',

@@ -3,6 +3,8 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { DocumentController } from './document.controller';
 import { PublicSignatureController } from './public-signature.controller';
 import { DocumentService } from './document.service';
+import { DocumentSharingService } from './document-sharing.service';
+import { DocumentSharingController } from './document-sharing.controller';
 import { DocumentHold } from './entities/document-hold.entity';
 import { DocumentHoldService } from './document-hold.service';
 import { DocumentEvidenceService } from './document-evidence.service';
@@ -38,8 +40,8 @@ import { User } from '../iam/entities/user.entity';
       User,
     ]),
   ],
-  controllers: [DocumentController, PublicSignatureController, DocumentHoldController],
-  providers: [DocumentService, DocumentHoldService, DocumentEvidenceService],
+  controllers: [DocumentController, PublicSignatureController, DocumentHoldController, DocumentSharingController],
+  providers: [DocumentService, DocumentHoldService, DocumentEvidenceService, DocumentSharingService],
   exports: [DocumentService],
 })
 export class DocumentModule {}

@@ -27,6 +27,9 @@ import { Shipment } from '../shipment/entities/shipment.entity';
 import { ShipmentIncident } from '../shipment/entities/shipment-incident.entity';
 import { Dispute } from '../dispute/entities/dispute.entity';
 import { InventoryItem, InventoryLot } from '../inventory/entities';
+import { Product } from '../catalog/entities/product.entity';
+import { ProductVariant } from '../catalog/entities/product-variant.entity';
+import { VariantStockEvent } from '../catalog/entities/variant-stock-event.entity';
 import { Invoice } from '../payment/entities';
 import { NotificationService, StagedNotifications } from '../notifications/services/notification.service';
 import { Stocktake } from '../stock-control/entities/stocktake.entity';
@@ -217,6 +220,11 @@ export class OperationsService {
   }
   async detail(actor: Actor, id: string) {
     const task = await this.get(actor, id);
+    const variantLink = task.resource_type === 'variant_stock' && task.resource_id
+      ? await this.resource(actor, 'variant_stock', task.resource_id)
+          .then(variant => `/workspace/products?variantProduct=${(variant as ProductVariant).product_id}&variant=${task.resource_id}`)
+          .catch(error => { if (error instanceof NotFoundException) return null; throw error; })
+      : null;
     const lotLink = task.resource_type === 'inventory_lot' && task.resource_id
       ? await this.resource(actor, 'inventory_lot', task.resource_id)
           .then((lot) => `/workspace/inventory?lotItem=${(lot as InventoryLot).item_id}&lot=${task.resource_id}`)
@@ -237,7 +245,7 @@ export class OperationsService {
       : null;
     return {
       ...task,
-      linked_href: lotLink || disputeLink || (geoLead ? `/workspace/geo?lead=${geoLead.id}` :
+      linked_href: variantLink || lotLink || disputeLink || (geoLead ? `/workspace/geo?lead=${geoLead.id}` :
         task.resource_type === 'shipment_incident' && task.resource_id
           ? (await this.resource(actor, 'shipment_incident', task.resource_id).catch((error) => {
               if (error instanceof NotFoundException) return null;
@@ -336,6 +344,13 @@ export class OperationsService {
     id: string,
     manager = this.db.manager,
   ) {
+    if (type === 'variant_stock') {
+      const variant = await manager.getRepository(ProductVariant).createQueryBuilder('v')
+        .innerJoinAndMapOne('v.product', Product, 'p', 'CAST(p.id AS TEXT) = v.product_id')
+        .where('v.id = :id AND p.organization_id = :org', { id, org: this.org(actor) }).getOne();
+      if (!variant) throw new NotFoundException('Catalog variant not found');
+      return variant;
+    }
     if (type === 'inventory_lot') {
       const lot = await manager.getRepository(InventoryLot)
         .createQueryBuilder('lot')
@@ -695,6 +710,23 @@ export class OperationsService {
       href: '/workspace/inventory',
     };
   }
+
+  private async variantStockSignal(variant: ProductVariant): Promise<Signal | null> {
+    if (!variant.is_active || !variant.product?.is_active) return null;
+    const last = await this.db.getRepository(VariantStockEvent).findOne({
+      where: { variant_id: variant.id, product_id: variant.product_id, organization_id: variant.product.organization_id },
+      order: { sequence: 'DESC' },
+    });
+    if (last && Number(last.quantity_after) === Number(variant.stock_quantity)) return null;
+    return {
+      resource_type: 'variant_stock', resource_id: variant.id,
+      title: `Reconcile catalog stock: ${variant.sku}`.slice(0, 200),
+      description: `${variant.product.name} · ${variant.name}: current stock ${variant.stock_quantity}; ${last ? `last recorded balance ${last.quantity_after}` : 'no opening balance'}. Verify the physical count and record a reconciliation.`,
+      priority: 'high', due_at: new Date(),
+      href: `/workspace/products?variantProduct=${variant.product_id}&variant=${variant.id}`,
+      source_key: `variant_stock:${variant.id}:${last?.sequence || 0}:${variant.stock_quantity}`,
+    };
+  }
   private shipmentSignal(item: Shipment): Signal | null {
     if (
       ['delivered', 'returned', 'lost', 'cancelled'].includes(item.status) ||
@@ -873,6 +905,11 @@ export class OperationsService {
     const org = this.org(actor);
     const now = new Date();
     const today = now.toISOString().slice(0, 10);
+    const variantStockQb = this.db.getRepository(ProductVariant).createQueryBuilder('v')
+      .innerJoinAndMapOne('v.product', Product, 'p', 'CAST(p.id AS TEXT) = v.product_id')
+      .where('p.organization_id = :org AND p.is_active = :active AND v.is_active = :active', { org, active: true })
+      .andWhere('COALESCE((SELECT e.quantity_after FROM catalog_variant_stock_events e WHERE e.variant_id = CAST(v.id AS TEXT) ORDER BY e.sequence DESC LIMIT 1), -1) <> v.stock_quantity')
+      .orderBy('v.sku', 'ASC').addOrderBy('v.id', 'ASC').take(50);
     const lotsQb = this.db.getRepository(InventoryLot).createQueryBuilder('lot')
       .innerJoinAndSelect('lot.item', 'item')
       .innerJoin('item.warehouse', 'warehouse')
@@ -992,6 +1029,7 @@ export class OperationsService {
       { org, open: 'open', proposed: 'seller_responded', pending: 'pending', submitted: 'submitted' })
       .orderBy('d.updated_at', 'ASC').addOrderBy('d.id', 'ASC').take(50);
     const [
+      [variantItems, variantTotal],
       [lotItems, lotTotal],
       [inventoryItems, stockTotal],
       [shipmentItems, shipmentTotal],
@@ -1005,6 +1043,7 @@ export class OperationsService {
       [incidentItems, incidentTotal],
       [disputeItems, disputeTotal],
     ] = await Promise.all([
+      variantStockQb.getManyAndCount(),
       lotsQb.getManyAndCount(),
       stock.getManyAndCount(),
       shipments.getManyAndCount(),
@@ -1019,6 +1058,7 @@ export class OperationsService {
       disputesQb.getManyAndCount(),
     ]);
     const items = [
+      ...await Promise.all(variantItems.map(item => this.variantStockSignal(item))),
       ...lotItems.map((item) => this.lotExpirySignal(item)),
       ...inventoryItems.map((item) => this.inventorySignal(item)),
       ...shipmentItems.map((item) => this.shipmentSignal(item)),
@@ -1051,6 +1091,7 @@ export class OperationsService {
     return {
       items,
       totals: {
+        variant_stock: variantTotal,
         inventory_lot: lotTotal,
         inventory: stockTotal,
         shipment: shipmentTotal,
@@ -1071,7 +1112,9 @@ export class OperationsService {
   async triage(actor: Actor, dto: SignalDto) {
     const item = await this.resource(actor, dto.resource_type, dto.resource_id);
     const signal =
-      dto.resource_type === 'dispute_case' || dto.resource_type === 'dispute_settlement'
+      dto.resource_type === 'variant_stock'
+        ? await this.variantStockSignal(item as ProductVariant)
+      : dto.resource_type === 'dispute_case' || dto.resource_type === 'dispute_settlement'
         ? this.disputeSignal(item as Dispute, this.org(actor), dto.resource_type)
       : dto.resource_type === 'inventory_lot'
         ? this.lotExpirySignal(item as InventoryLot)

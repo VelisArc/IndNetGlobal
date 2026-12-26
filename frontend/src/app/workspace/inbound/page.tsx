@@ -1135,9 +1135,9 @@ export default function InboundPage() {
         isOpen={importOpen}
         onClose={() => setImportOpen(false)}
         title="Bulk import incoming stock plans"
-        description="Validate and commit up to 500 expected delivery plans for the selected warehouse."
+        description="Validate up to 500 plans. To allocate against a PO, include both purchase_order_id and order_line_id."
         templateFilename="inbound-plans-template.csv"
-        templateCsv={"sku,reference,expected_quantity,expected_date,supplier_name,notes\nSKU-001,ASN-2026-001,50,2026-12-31,Acme Supply,Initial lot"}
+        templateCsv={"sku,reference,expected_quantity,expected_date,supplier_name,notes,purchase_order_id,order_line_id\nSKU-001,ASN-2026-001,50,2026-12-31,Acme Supply,Initial lot,,"}
         validateUrl={`${BASE}/plans/import/validate`}
         commitUrl={`${BASE}/plans/import/commit`}
         extraPayload={{ warehouse_id: importWarehouseId }}

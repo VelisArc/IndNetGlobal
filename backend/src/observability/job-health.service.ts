@@ -6,6 +6,7 @@ const JOBS = {
   recurring_invoices: 3_600_000,
   operations_reminders: 60_000,
   operations_schedules: 60_000,
+  report_schedules: 60_000,
   geo_search_alerts: 300_000,
   saved_search_alerts: 300_000,
   notification_deliveries: 30_000,
@@ -16,6 +17,7 @@ const RUN_BUDGET_MS: Record<JobName, number> = {
   recurring_invoices: 15 * 60_000,
   operations_reminders: 5 * 60_000,
   operations_schedules: 5 * 60_000,
+  report_schedules: 10 * 60_000,
   geo_search_alerts: 10 * 60_000,
   saved_search_alerts: 10 * 60_000,
   notification_deliveries: 15 * 60_000,
@@ -120,6 +122,7 @@ export class JobHealthService {
       const job = shared?.get(name) ?? local;
       const disabled = (name === 'operations_reminders' && process.env.OPERATIONS_REMINDERS_ENABLED === 'false') ||
         (name === 'operations_schedules' && process.env.OPERATIONS_SCHEDULES_ENABLED === 'false') ||
+        (name === 'report_schedules' && process.env.REPORT_SCHEDULES_ENABLED === 'false') ||
         (name === 'notification_deliveries' && process.env.NOTIFICATION_DELIVERIES_ENABLED === 'false') ||
         (name === 'geo_search_alerts' && process.env.GEO_SEARCH_ALERTS_ENABLED === 'false') ||
         (name === 'saved_search_alerts' && process.env.SAVED_SEARCH_ALERTS_ENABLED === 'false');

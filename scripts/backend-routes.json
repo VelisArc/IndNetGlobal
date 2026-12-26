@@ -3425,6 +3425,13 @@
  {
   "file": "backend\\src\\notifications\\notification.controller.ts",
   "method": "POST",
+  "path": "/api/v1/private/notifications/delivery-queue/:id/cancel",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.WORKSPACE_OWNER"
+ },
+ {
+  "file": "backend\\src\\notifications\\notification.controller.ts",
+  "method": "POST",
   "path": "/api/v1/private/notifications/delivery-queue/:id/retry",
   "pub": false,
   "roles": "Role.ORG_ADMIN, Role.WORKSPACE_OWNER"

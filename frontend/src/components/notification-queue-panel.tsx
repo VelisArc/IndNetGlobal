@@ -33,7 +33,8 @@ export function NotificationQueuePanel() {
     setLoading(true);
     try {
       const data = await apiGet<{ items: QueueItem[]; total_pages: number }>(
-        '/private/notifications/delivery-queue', { page, limit: 20 },
+        '/private/notifications/delivery-queue',
+        { page, limit: 20 },
       );
       setItems(data.items || []);
       setPages(data.total_pages || 1);
@@ -44,7 +45,9 @@ export function NotificationQueuePanel() {
     }
   }, [allowed, page]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   const retry = async (id: string) => {
     setRetrying(id);
@@ -60,43 +63,32 @@ export function NotificationQueuePanel() {
   };
 
   if (!allowed) return null;
-  const statusChip = (status: QueueItem['status']) => {
-    const styles: Record<QueueItem['status'], string> = {
-      sent: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-      pending: 'border-amber-200 bg-amber-50 text-amber-700',
-      processing: 'border-blue-200 bg-blue-50 text-blue-700',
-      skipped: 'border-slate-200 bg-slate-100 text-slate-600',
-      failed: 'border-rose-200 bg-rose-50 text-rose-700',
-    };
-    return `inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold capitalize ${styles[status] || styles.skipped}`;
-  };
+
   return (
-    <section className="space-y-3" aria-label="Workspace delivery queue">
+    <section className="mt-6 space-y-3 border-t border-border pt-4" aria-label="Workspace delivery queue">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h4 className="text-sm font-bold text-slate-900">Workspace Delivery Queue</h4>
-          <p className="text-xs text-slate-500">Review outbound email delivery status and retry failed jobs.</p>
+          <h3 className="text-sm font-semibold text-text">Workspace delivery queue</h3>
+          <p className="text-xs text-text-muted">Review email delivery status and retry failed jobs.</p>
         </div>
-        <Button type="button" size="sm" variant="outline" onClick={() => void load()} disabled={loading}>Refresh</Button>
+        <Button type="button" size="sm" variant="outline" onClick={() => void load()} disabled={loading}>
+          Refresh
+        </Button>
       </div>
       {loading && !items.length ? (
-        <p className="text-xs text-slate-500">Loading deliveries…</p>
+        <p className="text-xs text-text-muted">Loading deliveries…</p>
       ) : !items.length ? (
-        <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50/60 px-4 py-3 text-xs text-slate-500">
-          No queued deliveries for this workspace.
-        </div>
+        <p className="text-xs text-text-muted">No queued deliveries for this workspace.</p>
       ) : (
-        <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
+        <ul className="divide-y divide-border rounded-md border border-border">
           {items.map((item) => (
-            <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-              <div className="min-w-0 space-y-1">
-                <p className="truncate text-xs font-semibold text-slate-900">{item.subject}</p>
-                <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-                  <span className={statusChip(item.status)}>{item.status}</span>
-                  <span>{item.attempts} attempt{item.attempts === 1 ? '' : 's'}</span>
-                  <span>·</span>
-                  <span>{new Date(item.created_at).toLocaleString()}</span>
-                </div>
+            <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-text">{item.subject}</p>
+                <p className="text-[11px] text-text-muted">
+                  {item.status} · {item.attempts} attempt{item.attempts === 1 ? '' : 's'} ·{' '}
+                  {new Date(item.created_at).toLocaleString()}
+                </p>
               </div>
               {item.status === 'failed' && (
                 <Button
@@ -114,22 +106,14 @@ export function NotificationQueuePanel() {
         </ul>
       )}
       {pages > 1 && (
-        <div className="flex items-center justify-between text-xs text-slate-500">
-          <button
-            type="button"
-            className="rounded border border-slate-200 px-2.5 py-1 hover:bg-slate-50 disabled:opacity-40"
-            disabled={page <= 1}
-            onClick={() => setPage(page - 1)}
-          >
+        <div className="flex items-center gap-3 text-xs text-text-muted">
+          <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)}>
             Previous
           </button>
-          <span>Page {page} of {pages}</span>
-          <button
-            type="button"
-            className="rounded border border-slate-200 px-2.5 py-1 hover:bg-slate-50 disabled:opacity-40"
-            disabled={page >= pages}
-            onClick={() => setPage(page + 1)}
-          >
+          <span>
+            Page {page} of {pages}
+          </span>
+          <button type="button" disabled={page >= pages} onClick={() => setPage(page + 1)}>
             Next
           </button>
         </div>

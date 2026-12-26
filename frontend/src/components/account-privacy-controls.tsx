@@ -8,11 +8,9 @@ import {
   Clock,
   Database,
   Download,
-  HeadphonesIcon,
   KeyRound,
   MailWarning,
   RefreshCw,
-  ShieldAlert,
   ShieldCheck,
   Trash2,
   UserX,
@@ -20,7 +18,9 @@ import {
 import { toast } from 'sonner';
 import { apiGet, apiPost, apiErrorMessage } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth-store';
+import { Card, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { Modal } from '@/components/ui/modal';
 
 interface DeletionStatus {
@@ -70,7 +70,6 @@ export function AccountPrivacyControls() {
   const [statusError, setStatusError] = useState('');
   const [exportBusy, setExportBusy] = useState(false);
 
-  // Modal & multi-step OTP deletion flow
   const [modalOpen, setModalOpen] = useState(false);
   const [step, setStep] = useState<'review' | 'otp'>('review');
   const [reason, setReason] = useState(DELETION_REASONS[0]);
@@ -215,222 +214,180 @@ export function AccountPrivacyControls() {
   const retentionDays = status?.policy?.retention_days_after_deletion ?? 180;
 
   return (
-    <div className="space-y-5">
-      {/* GDPR Export Card */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3.5">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-blue-200 bg-blue-50 text-blue-600">
-              <Download className="h-5 w-5" />
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-slate-900">Export Account Data</h3>
-              <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500">
-                Download a portable JSON copy of your profile details, registered devices, security alerts, and backup-code count before making changes to your account.
-              </p>
-            </div>
+    <div className="space-y-6">
+      <Card>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle>Export Account Data</CardTitle>
+            <p className="mt-1 text-sm text-text-muted">
+              Download your account profile, security alerts, registered devices, and backup-code count as JSON.
+            </p>
           </div>
           <Button
             variant="outline"
-            className="shrink-0 border-slate-200 text-slate-800 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+            className="shrink-0"
             isLoading={exportBusy}
             leftIcon={<Download className="h-4 w-4" />}
             onClick={() => void exportData()}
           >
-            Download JSON Archive
+            Download account data
           </Button>
         </div>
-      </section>
+      </Card>
 
-      {/* Account Deletion & Recovery Lifecycle Center */}
-      <section className="rounded-xl border border-rose-200 bg-white shadow-xs overflow-hidden">
-        <div className="border-b border-rose-100 bg-gradient-to-r from-rose-50/80 via-white to-amber-50/40 px-5 py-4 sm:px-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-3.5">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-rose-200 bg-rose-100/70 text-rose-700">
-                <Trash2 className="h-5 w-5" />
-              </div>
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-base font-bold text-slate-900">Delete Account &amp; Deactivation Lifecycle</h3>
-                  <span className="inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-rose-700">
-                    OTP Protected
-                  </span>
-                </div>
-                <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                  Every deletion request requires 6-digit email OTP verification (plus 2FA if enabled) to prevent unauthorized or fake requests.
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => void loadStatus()}
-              disabled={statusLoading}
-              className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-50 sm:self-auto"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${statusLoading ? 'animate-spin' : ''}`} />
-              Refresh status
-            </button>
-          </div>
-        </div>
-
-        <div className="p-5 sm:p-6 space-y-6">
-          {/* 4-Stage Visual Lifecycle */}
+      <Card className="border-danger-200 space-y-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between border-b border-border pb-4">
           <div>
-            <p className="mb-3 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              How Account Deletion Works
+            <div className="flex flex-wrap items-center gap-2">
+              <CardTitle>Account Deletion &amp; Deactivation</CardTitle>
+              <Badge variant="danger">OTP Verified</Badge>
+            </div>
+            <p className="mt-1 text-sm text-text-muted">
+              Deleting your account requires 6-digit email OTP verification (plus 2FA if enabled) to protect against unauthorized requests.
             </p>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <div className="rounded-lg border border-blue-100 bg-blue-50/40 p-3.5">
-                <div className="flex items-center gap-2 text-blue-700">
-                  <KeyRound className="h-4 w-4 shrink-0" />
-                  <span className="text-xs font-bold">1. Verify OTP</span>
-                </div>
-                <p className="mt-1.5 text-[11px] leading-relaxed text-slate-600">
-                  Confirm ownership with a 6-digit code sent to your verified email address.
-                </p>
-              </div>
-              <div className="rounded-lg border border-amber-200/80 bg-amber-50/50 p-3.5">
-                <div className="flex items-center gap-2 text-amber-800">
-                  <UserX className="h-4 w-4 shrink-0" />
-                  <span className="text-xs font-bold">2. {graceDays}-Day Deactivation</span>
-                </div>
-                <p className="mt-1.5 text-[11px] leading-relaxed text-slate-600">
-                  Account locks immediately &amp; sessions revoke. Self-reactivate anytime within {graceDays} days.
-                </p>
-              </div>
-              <div className="rounded-lg border border-rose-200/80 bg-rose-50/50 p-3.5">
-                <div className="flex items-center gap-2 text-rose-700">
-                  <Clock className="h-4 w-4 shrink-0" />
-                  <span className="text-xs font-bold">3. Deletion Applied</span>
-                </div>
-                <p className="mt-1.5 text-[11px] leading-relaxed text-slate-600">
-                  If unreactivated after {graceDays} days, deletion applies and self-login turns off permanently.
-                </p>
-              </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-3.5">
-                <div className="flex items-center gap-2 text-slate-700">
-                  <Database className="h-4 w-4 shrink-0" />
-                  <span className="text-xs font-bold">4. {retentionDays}-Day Retention</span>
-                </div>
-                <p className="mt-1.5 text-[11px] leading-relaxed text-slate-600">
-                  Data is kept for {retentionDays} days for Support recovery, then permanently purged from our database.
-                </p>
-              </div>
-            </div>
           </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void loadStatus()}
+            disabled={statusLoading}
+            leftIcon={<RefreshCw className={`h-3.5 w-3.5 ${statusLoading ? 'animate-spin' : ''}`} />}
+          >
+            Refresh
+          </Button>
+        </div>
 
-          {/* Eligibility Checks */}
-          {statusLoading ? (
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-xs text-slate-500">
-              Checking account deletion eligibility…
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-md border border-border bg-surface-muted p-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-text">
+              <KeyRound className="h-3.5 w-3.5 text-primary-600" />
+              1. Verify OTP
             </div>
-          ) : statusError ? (
-            <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 p-4 text-xs text-rose-700">
-              <span>{statusError}</span>
-              <Button size="sm" variant="outline" onClick={() => void loadStatus()}>Retry</Button>
+            <p className="mt-1 text-xs text-text-muted">
+              Confirm with a 6-digit code sent to your verified email.
+            </p>
+          </div>
+          <div className="rounded-md border border-border bg-surface-muted p-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-text">
+              <UserX className="h-3.5 w-3.5 text-warning-600" />
+              2. {graceDays}-Day Deactivation
             </div>
-          ) : status ? (
-            <div className="space-y-3">
-              <div className="grid gap-2.5 sm:grid-cols-3">
-                <div className="flex items-center gap-2.5 rounded-lg border border-slate-200 bg-slate-50/50 px-3.5 py-2.5">
-                  {status.email_verified ? (
-                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-                  ) : (
-                    <MailWarning className="h-4 w-4 shrink-0 text-amber-600" />
-                  )}
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-bold text-slate-800">Email Verification</p>
-                    <p className="truncate text-[11px] text-slate-500">
-                      {status.email_verified ? `Verified (${status.email_masked})` : 'Not verified'}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2.5 rounded-lg border border-slate-200 bg-slate-50/50 px-3.5 py-2.5">
-                  <ShieldCheck className={`h-4 w-4 shrink-0 ${status.requires_2fa ? 'text-blue-600' : 'text-slate-400'}`} />
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-bold text-slate-800">Two-Factor Check</p>
-                    <p className="truncate text-[11px] text-slate-500">
-                      {status.requires_2fa ? 'OTP + Authenticator required' : 'Email OTP required'}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2.5 rounded-lg border border-slate-200 bg-slate-50/50 px-3.5 py-2.5">
-                  <ShieldAlert className={`h-4 w-4 shrink-0 ${status.can_request_deletion ? 'text-emerald-600' : 'text-amber-600'}`} />
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-bold text-slate-800">Workspace Impact</p>
-                    <p className="truncate text-[11px] text-slate-500">
-                      {status.will_deactivate_organization
-                        ? 'Solo workspace pauses with you'
-                        : status.blocked_reason
-                          ? 'Ownership transfer needed'
-                          : 'Only your member access pauses'}
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {!status.email_verified && (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
-                  <span>Verify your email address first so we can send you the security OTP before deletion.</span>
-                  <Link
-                    href="/workspace/account?tab=profile"
-                    className="font-bold text-amber-900 underline hover:text-amber-950"
-                  >
-                    Go to Profile to Verify
-                  </Link>
-                </div>
-              )}
-
-              {status.email_verified && !status.email_delivery_configured && (
-                <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
-                  Email OTP delivery is temporarily unavailable on this environment. Please contact Customer Support for account deletion assistance.
-                </div>
-              )}
-
-              {status.email_verified && status.blocked_reason && (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
-                  <span>{status.blocked_reason}</span>
-                  <Link
-                    href="/workspace/team"
-                    className="font-bold text-amber-900 underline hover:text-amber-950"
-                  >
-                    Manage Team Ownership
-                  </Link>
-                </div>
-              )}
+            <p className="mt-1 text-xs text-text-muted">
+              Access locks immediately. Self-reactivate anytime within {graceDays} days.
+            </p>
+          </div>
+          <div className="rounded-md border border-border bg-surface-muted p-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-text">
+              <Clock className="h-3.5 w-3.5 text-danger-600" />
+              3. Deletion Applied
             </div>
-          ) : null}
-
-          {/* Action Footer */}
-          <div className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-2.5 text-xs text-slate-600">
-              <HeadphonesIcon className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
-              <p>
-                Changed your mind after 30 days? Your account data stays retained for{' '}
-                <strong className="text-slate-900">{retentionDays} days</strong> after deletion applies.{' '}
-                <Link href="/contact" className="font-semibold text-blue-700 hover:underline">
-                  Contact Customer Support
-                </Link>{' '}
-                to recover it before permanent purge.
-              </p>
+            <p className="mt-1 text-xs text-text-muted">
+              After {graceDays} days without reactivation, self-login disables.
+            </p>
+          </div>
+          <div className="rounded-md border border-border bg-surface-muted p-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-text">
+              <Database className="h-3.5 w-3.5 text-slate-600" />
+              4. {retentionDays}-Day Retention
             </div>
-            <Button
-              variant="danger"
-              className="shrink-0 !bg-rose-600 hover:!bg-rose-700"
-              disabled={!status?.can_request_deletion}
-              leftIcon={<Trash2 className="h-4 w-4" />}
-              onClick={openDeletionModal}
-            >
-              {status?.pending_otp && otpSecondsLeft > 0 ? 'Enter Deletion OTP' : 'Delete Account'}
-            </Button>
+            <p className="mt-1 text-xs text-text-muted">
+              Support can restore data up to {retentionDays} days; purged after.
+            </p>
           </div>
         </div>
-      </section>
 
-      {/* Multi-step OTP Account Deletion Modal */}
+        {statusLoading ? (
+          <p className="text-xs text-text-muted">Checking account deletion eligibility…</p>
+        ) : statusError ? (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-danger-200 bg-danger-50/50 p-3 text-xs text-danger-700">
+            <span>{statusError}</span>
+            <Button size="sm" variant="outline" onClick={() => void loadStatus()}>Retry</Button>
+          </div>
+        ) : status ? (
+          <div className="space-y-3">
+            <div className="grid gap-3 sm:grid-cols-3 text-xs">
+              <div className="flex items-center gap-2 rounded-md border border-border px-3 py-2.5">
+                {status.email_verified ? (
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-success-600" />
+                ) : (
+                  <MailWarning className="h-4 w-4 shrink-0 text-warning-600" />
+                )}
+                <div className="min-w-0">
+                  <p className="font-semibold text-text">Email verification</p>
+                  <p className="truncate text-text-muted">
+                    {status.email_verified ? status.email_masked : 'Not verified'}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 rounded-md border border-border px-3 py-2.5">
+                <ShieldCheck className="h-4 w-4 shrink-0 text-primary-600" />
+                <div className="min-w-0">
+                  <p className="font-semibold text-text">Verification factor</p>
+                  <p className="truncate text-text-muted">
+                    {status.requires_2fa ? 'Email OTP + 2FA' : 'Email OTP'}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 rounded-md border border-border px-3 py-2.5">
+                <AlertTriangle className={`h-4 w-4 shrink-0 ${status.can_request_deletion ? 'text-success-600' : 'text-warning-600'}`} />
+                <div className="min-w-0">
+                  <p className="font-semibold text-text">Workspace impact</p>
+                  <p className="truncate text-text-muted">
+                    {status.will_deactivate_organization
+                      ? 'Solo workspace pauses'
+                      : status.blocked_reason
+                        ? 'Transfer ownership first'
+                        : 'Only your account pauses'}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {!status.email_verified && (
+              <p className="rounded-md border border-warning-200 bg-warning-50/60 px-3 py-2 text-xs text-warning-700">
+                Verify your email address first so we can send the deletion OTP.{' '}
+                <Link href="/workspace/account?tab=profile" className="font-semibold underline">
+                  Go to Profile
+                </Link>
+              </p>
+            )}
+
+            {status.email_verified && !status.email_delivery_configured && (
+              <p className="rounded-md border border-warning-200 bg-warning-50/60 px-3 py-2 text-xs text-warning-700">
+                Email OTP delivery is temporarily unavailable. Please contact Customer Support for assistance.
+              </p>
+            )}
+
+            {status.email_verified && status.blocked_reason && (
+              <p className="rounded-md border border-warning-200 bg-warning-50/60 px-3 py-2 text-xs text-warning-700">
+                {status.blocked_reason}{' '}
+                <Link href="/workspace/team" className="font-semibold underline">
+                  Manage team
+                </Link>
+              </p>
+            )}
+          </div>
+        ) : null}
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+          <p className="text-xs text-text-muted">
+            Changed your mind after {graceDays} days? Data stays retained for {retentionDays} days.{' '}
+            <Link href="/contact" className="font-semibold text-primary-700 hover:underline">
+              Contact Customer Support
+            </Link>{' '}
+            for recovery before permanent purge.
+          </p>
+          <Button
+            variant="danger"
+            disabled={!status?.can_request_deletion}
+            leftIcon={<Trash2 className="h-4 w-4" />}
+            onClick={openDeletionModal}
+          >
+            {status?.pending_otp && otpSecondsLeft > 0 ? 'Enter Deletion OTP' : 'Delete Account'}
+          </Button>
+        </div>
+      </Card>
+
       <Modal
         isOpen={modalOpen}
         onClose={() => !busy && setModalOpen(false)}
@@ -439,29 +396,23 @@ export function AccountPrivacyControls() {
       >
         {step === 'review' ? (
           <div className="space-y-4">
-            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3.5 text-xs leading-relaxed text-amber-900">
-              <div className="flex items-start gap-2">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
-                <div>
-                  <p className="font-bold">Immediate lockout after OTP confirmation</p>
-                  <ul className="mt-1 list-disc space-y-1 pl-4">
-                    <li>All active sessions and API keys are revoked immediately.</li>
-                    <li>You will have <strong>{graceDays} days</strong> to self-reactivate via OTP on the login page.</li>
-                    <li>After {graceDays} days, deletion is applied; data stays retained for <strong>{retentionDays} days</strong> for Customer Support recovery.</li>
-                    <li>After {retentionDays} days post-deletion, personal account data is permanently deleted from the database.</li>
-                  </ul>
-                </div>
-              </div>
+            <div className="rounded-md border border-warning-200 bg-warning-50/60 p-3 text-xs leading-relaxed text-text">
+              <p className="font-semibold">Immediate deactivation after OTP verification</p>
+              <ul className="mt-1 list-disc space-y-1 pl-4 text-text-muted">
+                <li>Active sessions and API keys are revoked immediately and access is blocked.</li>
+                <li>You can self-reactivate anytime within {graceDays} days by signing in with OTP.</li>
+                <li>After {graceDays} days, deletion applies; data is retained for {retentionDays} days for Support recovery before permanent DB removal.</li>
+              </ul>
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-bold text-slate-700">
-                Why are you leaving? (Optional)
+              <label className="mb-1.5 block text-xs font-semibold text-text">
+                Reason (optional)
               </label>
               <select
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                className="w-full rounded-md border border-border bg-white px-3 py-2 text-sm text-text outline-none focus:border-primary-500"
               >
                 {DELETION_REASONS.map((item) => (
                   <option key={item} value={item}>{item}</option>
@@ -470,47 +421,45 @@ export function AccountPrivacyControls() {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-bold text-slate-700">
-                Additional feedback (Optional)
+              <label className="mb-1.5 block text-xs font-semibold text-text">
+                Additional feedback (optional)
               </label>
               <textarea
                 rows={3}
                 maxLength={2000}
                 value={feedback}
                 onChange={(e) => setFeedback(e.target.value)}
-                placeholder="Tell us how we could improve your experience…"
-                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                placeholder="Tell us why you're closing your account…"
+                className="w-full rounded-md border border-border bg-white px-3 py-2 text-sm text-text outline-none focus:border-primary-500"
               />
             </div>
 
-            <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-slate-200 bg-slate-50 p-3">
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-md border border-border bg-surface-muted p-3">
               <input
                 type="checkbox"
                 checked={acknowledged}
                 onChange={(e) => setAcknowledged(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500"
+                className="mt-0.5 h-4 w-4 rounded border-border accent-blue-600"
               />
-              <span className="text-xs leading-relaxed text-slate-700">
-                I understand my account will be deactivated immediately once I verify the OTP, blocking access until reactivated.
+              <span className="text-xs text-text-muted">
+                I understand my account will be deactivated immediately once I verify the OTP and I will lose access until reactivated.
               </span>
             </label>
 
             {modalError && (
-              <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+              <p role="alert" className="rounded-md border border-danger-200 bg-danger-50/60 px-3 py-2 text-xs text-danger-700">
                 {modalError}
-              </div>
+              </p>
             )}
 
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <div className="flex justify-end gap-2">
               <Button variant="outline" disabled={busy} onClick={() => setModalOpen(false)}>
                 Cancel
               </Button>
               <Button
                 variant="danger"
-                className="!bg-rose-600 hover:!bg-rose-700"
                 disabled={!acknowledged || busy}
                 isLoading={busy}
-                leftIcon={<KeyRound className="h-4 w-4" />}
                 onClick={() => void requestOtp()}
               >
                 Send 6-Digit OTP
@@ -519,7 +468,7 @@ export function AccountPrivacyControls() {
           </div>
         ) : (
           <form className="space-y-4" onSubmit={(e) => void confirmDeactivation(e)}>
-            <div className="rounded-lg border border-blue-200 bg-blue-50/70 p-3.5 text-xs text-blue-900">
+            <div className="rounded-md border border-primary-200 bg-primary-50/60 p-3 text-xs text-text">
               <p>
                 A 6-digit verification code was sent to <strong>{maskedEmail || status?.email_masked}</strong>.
               </p>
@@ -529,7 +478,7 @@ export function AccountPrivacyControls() {
             </div>
 
             <div>
-              <label htmlFor="delete-otp-input" className="mb-1.5 block text-xs font-bold text-slate-700">
+              <label htmlFor="delete-otp-input" className="mb-1.5 block text-xs font-semibold text-text">
                 6-Digit Email OTP
               </label>
               <input
@@ -542,14 +491,14 @@ export function AccountPrivacyControls() {
                 value={otp}
                 onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
                 required
-                className="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-center font-mono text-2xl font-bold tracking-[0.45em] text-slate-900 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
+                className="w-full rounded-md border border-border bg-white px-4 py-2.5 text-center font-mono text-xl font-bold tracking-[0.4em] text-text outline-none focus:border-primary-500"
               />
             </div>
 
             {status?.requires_2fa && (
               <div>
-                <label htmlFor="delete-mfa-input" className="mb-1.5 block text-xs font-bold text-slate-700">
-                  6-Digit Authenticator App Code (2FA)
+                <label htmlFor="delete-mfa-input" className="mb-1.5 block text-xs font-semibold text-text">
+                  6-Digit Authenticator Code (2FA)
                 </label>
                 <input
                   id="delete-mfa-input"
@@ -561,48 +510,42 @@ export function AccountPrivacyControls() {
                   value={mfaCode}
                   onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   required
-                  className="w-full rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-center font-mono text-lg font-bold tracking-[0.35em] text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                  className="w-full rounded-md border border-border bg-white px-4 py-2 text-center font-mono text-lg font-bold tracking-[0.3em] text-text outline-none focus:border-primary-500"
                 />
               </div>
             )}
 
             <div className="flex items-center justify-between text-xs">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => setStep('review')}
-                className="font-semibold text-slate-600 hover:text-slate-900"
-              >
+              <button type="button" disabled={busy} onClick={() => setStep('review')} className="font-semibold text-text-muted hover:text-text">
                 ← Change reason
               </button>
               <button
                 type="button"
                 disabled={busy || resendCooldown > 0}
                 onClick={() => void requestOtp()}
-                className="font-semibold text-blue-700 hover:underline disabled:text-slate-400 disabled:no-underline"
+                className="font-semibold text-primary-700 hover:underline disabled:text-text-light disabled:no-underline"
               >
                 {resendCooldown > 0 ? `Resend OTP in ${resendCooldown}s` : 'Resend OTP'}
               </button>
             </div>
 
             {modalError && (
-              <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+              <p role="alert" className="rounded-md border border-danger-200 bg-danger-50/60 px-3 py-2 text-xs text-danger-700">
                 {modalError}
-              </div>
+              </p>
             )}
 
-            <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
+            <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" disabled={busy} onClick={() => setModalOpen(false)}>
                 Cancel
               </Button>
               <Button
                 type="submit"
                 variant="danger"
-                className="!bg-rose-600 hover:!bg-rose-700"
                 disabled={busy || otp.length !== 6 || (status?.requires_2fa && mfaCode.length !== 6)}
                 isLoading={busy}
               >
-                Verify OTP &amp; Deactivate Account
+                Verify OTP &amp; Deactivate
               </Button>
             </div>
           </form>

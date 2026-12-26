@@ -55,6 +55,20 @@ export default {
     ctx.expect(!!userId, 'workspace user id missing', me);
     const orgId = ctx.config.orgId;
 
+    await ctx.test('owner overview and action queues', async () => {
+      const overview = await ctx.platform.get('/private/admin/overview');
+      const body = ctx.data(overview, 'owner overview');
+      ctx.expect(Array.isArray(body.action_center), 'overview action queues missing', overview);
+      const queues = await ctx.platform.get('/private/admin/action-center');
+      const list = ctx.data(queues, 'action center');
+      ctx.expect(Array.isArray(list), 'action center must return a list', queues);
+      ctx.expect(body.action_center.every(q => typeof q.id === 'string' &&
+        typeof q.href === 'string' && (q.count === null || Number.isInteger(q.count))),
+      'invalid overview queue data', overview);
+      ctx.expect(!body.action_center.some(q => q.count === null),
+        'one or more action queue counts are unavailable', overview);
+    });
+
     await ctx.test('platform API key templates', async () => {
       if (!platformAdmin) {
         ctx.skip('platform API key templates', 'QA_PLATFORM_TOKEN is required for human-only key management');

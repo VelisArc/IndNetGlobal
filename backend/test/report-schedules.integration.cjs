@@ -14,6 +14,7 @@ const { NotificationDeliveryJob } = require('../dist/notifications/entities/noti
 const { NotificationService } = require('../dist/notifications/services/notification.service');
 const { NotificationDeliveryWorker } = require('../dist/notifications/services/notification-delivery-worker.service');
 const { workspaceNotificationChannels } = require('../dist/notifications/notification-channel-policy');
+const { ReportSchedules20261230120000 } = require('../dist/migrations/20261230120000-ReportSchedules');
 
 (async () => {
   const { db, close } = await openIsolatedDatabase({ prefix: 'report_schedules' });
@@ -98,6 +99,18 @@ const { workspaceNotificationChannels } = require('../dist/notifications/notific
     failAudit = false;
     await analytics.deleteReport(definition.id, org.id, user.id);
     assert.ok(await repo(Report).findOneBy({ id: snapshot.id }));
+    if (db.options.type === 'postgres') {
+      // Simulate a table created by an older schema bootstrap before request keys existed.
+      await db.query('ALTER TABLE analytics_report_schedules DROP COLUMN request_id CASCADE, DROP COLUMN request_hash');
+      const runner = db.createQueryRunner();
+      try {
+        await runner.connect();
+        await new ReportSchedules20261230120000().up(runner);
+        const [recovered] = await runner.query('SELECT request_id, request_hash FROM analytics_report_schedules WHERE id = $1', [schedule.id]);
+        assert.equal(recovered.request_id, schedule.id);
+        assert.match(recovered.request_hash, /^[0-9a-f]{64}$/);
+      } finally { await runner.release(); }
+    }
     console.log('Report schedules integration passed');
   } finally { await close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

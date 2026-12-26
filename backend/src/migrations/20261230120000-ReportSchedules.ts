@@ -13,6 +13,25 @@ export class ReportSchedules20261230120000 implements MigrationInterface {
       retry_after timestamp, failure_count integer NOT NULL DEFAULT 0, last_generated_at timestamp,
       last_error varchar(100), created_at timestamp NOT NULL DEFAULT now(), updated_at timestamp NOT NULL DEFAULT now()
     )`);
+    // An earlier schema bootstrap may have created the table before request
+    // idempotency and lifecycle fields were introduced. Preserve those rows.
+    await runner.query(`ALTER TABLE analytics_report_schedules
+      ADD COLUMN IF NOT EXISTS request_id uuid,
+      ADD COLUMN IF NOT EXISTS request_hash varchar(64),
+      ADD COLUMN IF NOT EXISTS archived boolean NOT NULL DEFAULT false,
+      ADD COLUMN IF NOT EXISTS version integer NOT NULL DEFAULT 1,
+      ADD COLUMN IF NOT EXISTS retry_after timestamp,
+      ADD COLUMN IF NOT EXISTS failure_count integer NOT NULL DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS last_generated_at timestamp,
+      ADD COLUMN IF NOT EXISTS last_error varchar(100)`);
+    // Legacy schedules had no client request key. Their immutable row IDs
+    // provide stable, distinct keys and a non-client hash for replay checks.
+    await runner.query(`UPDATE analytics_report_schedules SET
+      request_id = COALESCE(request_id, id),
+      request_hash = COALESCE(request_hash, md5('legacy-report-schedule:' || id::text) || md5('legacy-report-schedule:' || id::text))
+      WHERE request_id IS NULL OR request_hash IS NULL`);
+    await runner.query(`ALTER TABLE analytics_report_schedules
+      ALTER COLUMN request_id SET NOT NULL, ALTER COLUMN request_hash SET NOT NULL`);
     await runner.query('CREATE UNIQUE INDEX IF NOT EXISTS "UQ_report_schedule_request" ON analytics_report_schedules (organization_id, request_id)');
     await runner.query('CREATE INDEX IF NOT EXISTS "IDX_report_schedule_due" ON analytics_report_schedules (enabled, next_due_at, retry_after)');
     await runner.query(`CREATE TABLE IF NOT EXISTS analytics_report_schedule_runs (

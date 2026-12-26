@@ -146,3 +146,11 @@ verification. A failed branch lookup stops deployment. The workflow lock
 serializes releases, while the head check prevents rerunning an old workflow
 from rolling back a newer release. A commit can still arrive after the check;
 the next successful workflow deploys that commit.
+# Report schedule migration compatibility
+
+The report schedule migration adds request keys and lifecycle fields to legacy
+tables created before those fields existed. Existing schedules retain their IDs.
+Missing request keys are backfilled from the row ID with a deterministic legacy
+hash, so a conflicting client request cannot be mistaken for a replay. A unique
+index is installed after backfill. Back up the database before deployment and
+investigate any existing duplicate request keys if index creation fails.

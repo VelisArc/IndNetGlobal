@@ -36,6 +36,7 @@ const { ApiKeyService } = require('../dist/auth/services/api-key.service');
     require('dotenv').config({ path: process.env.STOCK_CONTROL_TEST_ENV_FILE });
     connection = {
       type: 'postgres',
+      installExtensions: false,
       url: process.env.DATABASE_URL,
       host: process.env.DATABASE_URL
         ? undefined
@@ -57,10 +58,13 @@ const { ApiKeyService } = require('../dist/auth/services/api-key.service');
       synchronize: false,
     }).initialize();
     await bootstrap.query(`CREATE SCHEMA "${schema}"`);
+    // Match the isolated PostgreSQL harness without installing global extensions.
+    await bootstrap.query(`CREATE FUNCTION "${schema}".uuid_generate_v4() RETURNS uuid LANGUAGE SQL VOLATILE AS $$ SELECT gen_random_uuid() $$`);
   }
   const db = new DataSource({
     ...connection,
     schema,
+    ...(schema ? { extra: { ...connection.extra, options: `-c search_path=${schema},public` } } : {}),
     entities: [join(__dirname, '../dist/**/entities/*.js')],
     synchronize: true,
   });

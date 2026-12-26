@@ -10,6 +10,13 @@ import {
 } from 'typeorm';
 import { Product } from './product.entity';
 
+// PostgreSQL returns numeric columns as strings. Keep the entity contract
+// consistent with SQLite and with variant validation and API responses.
+const decimalNumber = {
+  to: (value: number | null) => value,
+  from: (value: string | number | null) => value == null ? null : Number(value),
+};
+
 @Entity('catalog_product_variants')
 @Index(['product_id'])
 @Index(['sku'], { unique: true })
@@ -26,10 +33,10 @@ export class ProductVariant {
   @Column({ length: 100, unique: true })
   sku: string;
 
-  @Column({ type: 'decimal', precision: 12, scale: 2 })
+  @Column({ type: 'decimal', precision: 12, scale: 2, transformer: decimalNumber })
   price: number;
 
-  @Column({ nullable: true, type: 'decimal', precision: 12, scale: 2 })
+  @Column({ nullable: true, type: 'decimal', precision: 12, scale: 2, transformer: decimalNumber })
   compare_at_price: number;
 
   @Column({ nullable: true, type: 'simple-json' })

@@ -13,5 +13,11 @@ The snapshot has a separate ID and its CSV export uses stored values, even if
 orders subsequently change. Report access and generation are workspace scoped.
 Older snapshots without a recorded currency are exported as unspecified.
 
+Financial reports group invoice and completed transaction values by currency.
+Refunds are reported separately and deducted from net payments. Pending invoice
+value includes the full face value of pending, issued, sent, partial and overdue
+invoices; it is not an outstanding-balance measure. Historical snapshots retain
+their original values and export with an unspecified currency when necessary.
+
 Run `node test/procurement-analytics.integration.cjs` after the backend build.
 The test covers currency and date scope, tenant isolation, and snapshot exports.

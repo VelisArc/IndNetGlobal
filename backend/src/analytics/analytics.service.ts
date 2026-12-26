@@ -157,14 +157,8 @@ export class AnalyticsService {
         columns = ['SupplierID', 'Reliability', 'LeadTime', 'UnitCost', 'Delivery', 'Quality'];
         break;
       case 'financial':
-        rows = [
-          { Metric: 'Invoice total', Amount: data.invoices?.total },
-          { Metric: 'Invoice paid', Amount: data.invoices?.paid },
-          { Metric: 'Invoice pending', Amount: data.invoices?.pending },
-          { Metric: 'Payments received', Amount: data.payments?.total_payments },
-          { Metric: 'Payment count', Amount: data.payments?.payment_count },
-        ];
-        columns = ['Metric', 'Amount'];
+        rows = this.financialExportRows(data);
+        columns = ['Currency', 'Metric', 'Amount'];
         break;
       case 'inventory':
         rows = (data.by_status || []).map((r: any) => ({
@@ -736,31 +730,29 @@ export class AnalyticsService {
   }
 
   async getFinancialAnalytics(orgId: string): Promise<any> {
-    try {
-      const revenue = await this.runRawQuery(
-        `SELECT COALESCE(SUM(total_amount), 0) as total,
-                COALESCE(SUM(CASE WHEN status = 'paid' THEN total_amount ELSE 0 END), 0) as paid,
-                COALESCE(SUM(CASE WHEN status = 'pending' THEN total_amount ELSE 0 END), 0) as pending
-         FROM payment_invoices WHERE organization_id = $1`,
-        [orgId],
-      );
-      const payments = await this.runRawQuery(
-        `SELECT COALESCE(SUM(amount), 0) as total_payments,
-                COUNT(*) as payment_count
-         FROM payment_transactions WHERE organization_id = $1 AND status = 'completed'`,
-        [orgId],
-      );
-      return {
-        invoices: revenue[0] || { total: 0, paid: 0, pending: 0 },
-        payments: payments[0] || { total_payments: 0, payment_count: 0 },
-      };
-    } catch (err) {
-      this.logger.error(`Financial analytics error: ${err.message}`);
-      return {
-        invoices: { total: 0, paid: 0, pending: 0 },
-        payments: { total_payments: 0, payment_count: 0 },
-      };
-    }
+    const [invoices, payments] = await Promise.all([
+      this.runRawQuery(
+        `SELECT UPPER(TRIM(currency)) as currency, COALESCE(SUM(total_amount), 0) as total,
+          COALESCE(SUM(CASE WHEN status = 'paid' THEN total_amount ELSE 0 END), 0) as paid,
+          COALESCE(SUM(CASE WHEN status IN ('pending','issued','sent','partial','overdue')
+            THEN total_amount ELSE 0 END), 0) as pending
+         FROM payment_invoices WHERE organization_id = $1 GROUP BY UPPER(TRIM(currency))`, [orgId]),
+      this.runRawQuery(
+        `SELECT UPPER(TRIM(currency)) as currency,
+          COALESCE(SUM(CASE WHEN transaction_type <> 'refund' THEN amount ELSE 0 END), 0) as total_payments,
+          COALESCE(SUM(CASE WHEN transaction_type = 'refund' THEN amount ELSE 0 END), 0) as refunds,
+          COUNT(*) as payment_count FROM payment_transactions
+         WHERE organization_id = $1 AND status = 'completed' GROUP BY UPPER(TRIM(currency))`, [orgId]),
+    ]);
+    const currencies = [...new Set([...invoices, ...payments].map(row => row.currency))].sort();
+    return { by_currency: currencies.map(currency => {
+      const invoice = invoices.find(row => row.currency === currency);
+      const payment = payments.find(row => row.currency === currency);
+      const gross = Number(payment?.total_payments || 0), refunds = Number(payment?.refunds || 0);
+      return { currency, invoices: { total: Number(invoice?.total || 0), paid: Number(invoice?.paid || 0),
+        pending: Number(invoice?.pending || 0) }, payments: { total_payments: gross, refunds,
+        net_payments: Math.round((gross - refunds) * 100) / 100, payment_count: Number(payment?.payment_count || 0) } };
+    }) };
   }
 
   async getSummary(orgId: string): Promise<any> {
@@ -1104,20 +1096,8 @@ export class AnalyticsService {
         break;
       case 'financial':
         const fin = await this.getFinancialAnalytics(orgId);
-        data = [
-          { Metric: 'Invoice total', Amount: fin.invoices?.total ?? 0 },
-          { Metric: 'Invoice paid', Amount: fin.invoices?.paid ?? 0 },
-          { Metric: 'Invoice pending', Amount: fin.invoices?.pending ?? 0 },
-          {
-            Metric: 'Payments received',
-            Amount: fin.payments?.total_payments ?? 0,
-          },
-          {
-            Metric: 'Payment count',
-            Amount: fin.payments?.payment_count ?? 0,
-          },
-        ];
-        columns = ['Metric', 'Amount'];
+        data = this.financialExportRows(fin);
+        columns = ['Currency', 'Metric', 'Amount'];
         break;
       case 'inventory':
         const inv = await this.getInventoryAnalytics(orgId);
@@ -1139,6 +1119,17 @@ export class AnalyticsService {
       content: csv,
       mime_type: 'text/csv',
     };
+  }
+
+  private financialExportRows(data: any): Array<{ Currency: string; Metric: string; Amount: number }> {
+    const buckets = Array.isArray(data.by_currency) ? data.by_currency : [{ ...data, currency: 'unspecified' }];
+    return buckets.flatMap((bucket: any) => [
+      ['Invoice total', bucket.invoices?.total], ['Invoice paid', bucket.invoices?.paid],
+      ['Invoice pending', bucket.invoices?.pending], ['Payments received', bucket.payments?.total_payments],
+      ['Refunds', bucket.payments?.refunds], ['Net payments', bucket.payments?.net_payments],
+      ['Payment count', bucket.payments?.payment_count],
+    ].filter(([, value]) => value !== undefined && value !== null)
+      .map(([metric, amount]) => ({ Currency: bucket.currency || 'unspecified', Metric: String(metric), Amount: Number(amount) })));
   }
 
   private toCSV(data: any[], columns: string[]): string {

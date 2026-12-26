@@ -2,6 +2,7 @@
 // Dynamic URLs and controller paths built from constants require manual review.
 const fs = require('node:fs');
 const path = require('node:path');
+const ts = require('../backend/node_modules/typescript');
 
 function files(root) {
   return fs.readdirSync(root, { withFileTypes: true }).flatMap((entry) => {
@@ -33,27 +34,54 @@ function matches(route, url) {
 }
 
 const roots = ['frontend/src/app/admin', 'frontend/src/app/workspace'];
+// Include shared components and helpers imported by panel pages.
+const panelFiles = new Set(roots.flatMap(files).filter(name => /\.[jt]sx?$/.test(name)));
+for (const file of panelFiles) {
+  const source = fs.readFileSync(file, 'utf8');
+  for (const match of source.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*)['"]([^'"]+)['"]/g)) {
+    const specifier = match[1];
+    const base = specifier.startsWith('@/') ? path.join('frontend/src', specifier.slice(2))
+      : specifier.startsWith('.') ? path.join(path.dirname(file), specifier) : null;
+    if (!base) continue;
+    const resolved = [base, ...['.ts', '.tsx', '.js', '.jsx', '/index.ts', '/index.tsx']
+      .map(extension => base + extension)].find(candidate =>
+      fs.existsSync(candidate) && fs.statSync(candidate).isFile() && /\.[jt]sx?$/.test(candidate));
+    if (resolved) panelFiles.add(resolved);
+  }
+}
 let checked = 0;
 let missing = 0;
-for (const file of roots.flatMap(files).filter((name) => /\.[jt]sx?$/.test(name))) {
+function urlPart(node) {
+  if (!node) return ':param';
+  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
+  if (ts.isParenthesizedExpression(node)) return urlPart(node.expression);
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken)
+    return urlPart(node.left) + urlPart(node.right);
+  if (ts.isTemplateExpression(node))
+    return node.head.text + node.templateSpans.map(span => urlPart(span.expression) + span.literal.text).join('');
+  if (ts.isConditionalExpression(node) && urlPart(node.whenTrue).startsWith('?')) return '?';
+  return ':param';
+}
+for (const file of panelFiles) {
   const source = fs.readFileSync(file, 'utf8');
-  for (const match of source.matchAll(/\bapi(Get|Post|Put|Patch|Delete|Upload)\s*(?:<[^\n]*?>)?\s*\(\s*(['"`])([^'"`]+)\2/g)) {
-    const method = match[1] === 'Upload' ? 'POST' : match[1].toUpperCase();
-    // Calls also use concatenation, for example '/users/' + member.id.
-    // Preserve the dynamic segment when the literal ends at a slash.
-    const remainder = source.slice(match.index + match[0].length);
-    const literal = match[3].split('?')[0].replace(/\$\{[^}]+\}/g, ':param');
-    const url = literal.endsWith('/') && /^\s*\+/.test(remainder)
-      ? `${literal}:param`
-      : literal;
-    if (!url.startsWith('/')) continue;
-    checked++;
-    if (!routes.some((route) => route.method === method && matches(route.url, url))) {
-      const line = source.slice(0, match.index).split('\n').length;
-      console.log(`${file}:${line} ${method} ${url}`);
-      missing++;
+  const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+  function visit(node) {
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.arguments.length) {
+      const methodName = /^api(Get|Post|Put|Patch|Delete|Upload)$/.exec(node.expression.text)?.[1];
+      const url = urlPart(node.arguments[0]).split('?')[0];
+      if (methodName && url.startsWith('/')) {
+        const method = methodName === 'Upload' ? 'POST' : methodName.toUpperCase();
+        checked++;
+        if (!routes.some(route => route.method === method && matches(route.url, url))) {
+          const line = ast.getLineAndCharacterOfPosition(node.getStart(ast)).line + 1;
+          console.log(`${file}:${line} ${method} ${url}`);
+          missing++;
+        }
+      }
     }
+    ts.forEachChild(node, visit);
   }
+  visit(ast);
 }
 console.log(`Checked ${checked} calls against ${routes.length} routes, ${missing} unmatched.`);
 if (missing) process.exitCode = 1;

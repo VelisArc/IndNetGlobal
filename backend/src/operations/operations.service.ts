@@ -906,7 +906,7 @@ export class OperationsService {
     const now = new Date();
     const today = now.toISOString().slice(0, 10);
     const variantStockQb = this.db.getRepository(ProductVariant).createQueryBuilder('v')
-      .innerJoinAndMapOne('v.product', Product, 'p', 'CAST(p.id AS TEXT) = v.product_id')
+      .innerJoinAndMapOne('v.product', Product, 'p', 'CAST(p.id AS TEXT) = CAST(v.product_id AS TEXT)')
       .where('p.organization_id = :org AND p.is_active = :active AND v.is_active = :active', { org, active: true })
       .andWhere('COALESCE((SELECT e.quantity_after FROM catalog_variant_stock_events e WHERE e.variant_id = CAST(v.id AS TEXT) ORDER BY e.sequence DESC LIMIT 1), -1) <> v.stock_quantity')
       .orderBy('v.sku', 'ASC').addOrderBy('v.id', 'ASC').take(50);

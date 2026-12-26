@@ -25,10 +25,11 @@ export class ApprovalPolicy {
   @Column({ type: 'simple-json', default: '{}' })
   rules: {
     min_amount: number;
-    max_amount: number;
-    categories: string[];
+    max_amount?: number;
+    currency?: string;
+    categories?: string[];
     required_approvers: number;
-    escalation_after_hours: number;
+    escalation_after_hours?: number;
   };
 
   @Column({ type: 'simple-json', nullable: true })

@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { CheckCircle, ThumbsUp, ThumbsDown, Eye, FileText, Clock, ShieldCheck, Users } from 'lucide-react';
+import { CheckCircle, ThumbsUp, ThumbsDown, Eye, FileText, Clock } from 'lucide-react';
+import { ApprovalPolicyManager } from '@/components/approval-policy-manager';
 import { apiGet, apiPost } from '@/lib/api';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -18,21 +19,7 @@ export default function ApprovalsPage() {
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<Approval | null>(null);
   const [approvalComment, setApprovalComment] = useState('');
-
-  // Customizer state
-  const [config, setConfig] = useState({
-    limit: 100000,
-    strict: false
-  });
-
-  const loadConfig = () => {
-    if (typeof window !== 'undefined') {
-      setConfig({
-        limit: Number(localStorage.getItem('indnet_approvals_limit') || 100000),
-        strict: localStorage.getItem('indnet_approvals_strict') === 'true'
-      });
-    }
-  };
+  const [busy, setBusy] = useState(false);
 
   const fetchApprovals = async () => {
     try { const data = await apiGet<Approval[]>('/private/procurement/approvals'); setApprovals(data); }
@@ -42,22 +29,26 @@ export default function ApprovalsPage() {
 
   useEffect(() => {
     fetchApprovals();
-    loadConfig();
-
-    const handleUpdate = (e: Event) => {
-      const customEvent = e as CustomEvent;
-      if (customEvent.detail?.reset || ['approvalsLimit', 'approvalsStrict'].includes(customEvent.detail?.key)) {
-        loadConfig();
-      }
-    };
-    window.addEventListener('indnet-ecosystem-update', handleUpdate);
-    return () => window.removeEventListener('indnet-ecosystem-update', handleUpdate);
   }, []);
 
   const decide = async (id: string, status: 'approved' | 'rejected', comment?: string) => {
-    try { await apiPost(`/private/procurement/approvals/${id}/decision`, { status, comment });
-      toast.success(`Approval ${status}`); setSelected(null); setApprovalComment(''); fetchApprovals(); }
+    if (busy) return;
+    setBusy(true);
+    try { const result = await apiPost<Approval>(`/private/procurement/approvals/${id}/decision`, { status, comment });
+      toast.success(result.status === 'approved' || result.status === 'rejected' ? `Approval ${result.status}` : 'Approval vote recorded');
+      setSelected(null); setApprovalComment(''); fetchApprovals(); }
     catch { toast.error('Failed to process decision'); }
+    finally { setBusy(false); }
+  };
+
+  const escalate = async (id: string) => {
+    if (busy || !approvalComment.trim()) return;
+    setBusy(true);
+    try {
+      await apiPost(`/private/procurement/approvals/${id}/escalate`, { reason: approvalComment.trim() });
+      toast.success('Approval escalated'); setSelected(null); setApprovalComment(''); await fetchApprovals();
+    } catch { toast.error('Failed to escalate approval'); }
+    finally { setBusy(false); }
   };
 
   return (
@@ -68,12 +59,12 @@ export default function ApprovalsPage() {
           <h2 className="text-2xl font-bold text-text">Approvals</h2>
           <p className="text-sm text-text-muted mt-1">
             Review and approve procurement requests &mdash;{' '}
-            <span className="font-semibold text-primary-600">
-              Dual-Approval Cap: ₹{config.limit.toLocaleString()}, Audits: {config.strict ? 'MANDATORY' : 'STANDARD'}
-            </span>
+            Decisions are recorded for the workspace.
           </p>
         </div>
       </div>
+
+      <ApprovalPolicyManager />
 
       {loading ? (
         <div className="space-y-4">{[1, 2, 3].map((i) => (<Card key={i}><Skeleton variant="text" className="w-1/3 mb-3" /><Skeleton variant="text" className="w-1/2" /></Card>))}</div>
@@ -86,7 +77,8 @@ export default function ApprovalsPage() {
             const amount = Number(a.metadata?.amount || 0);
             const currency = a.metadata?.currency || 'INR';
             const hasAmount = Number.isFinite(amount) && amount > 0;
-            const requiresDualApproval = hasAmount && amount > config.limit;
+            const requiredApprovers = Number(a.metadata?.required_approvers || 1);
+            const votes = Array.isArray(a.metadata?.approval_votes) ? a.metadata.approval_votes.length : 0;
             const resourceLabel = a.resource_type === 'purchase_order' || a.resource_type === 'po' 
               ? 'Purchase Order' 
               : a.resource_type === 'quote' 
@@ -94,19 +86,14 @@ export default function ApprovalsPage() {
                 : a.resource_type;
 
             return (
-              <Card key={a.id} hover className={`relative border transition-all ${requiresDualApproval ? 'border-amber-400 bg-amber-50/10' : 'border-border'}`}>
+              <Card key={a.id} hover className="relative border border-border transition-all">
                 <div className="flex items-center justify-between">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-1 flex-wrap">
                       <h3 className="font-semibold text-text">{resourceLabel} Approval</h3>
                       {getStatusBadge(a.status)}
                       <Badge variant={a.priority === 'high' ? 'danger' : a.priority === 'medium' ? 'warning' : 'default'}>{a.priority}</Badge>
-                      {requiresDualApproval && (
-                        <Badge variant="warning" size="sm" className="font-bold"><Users className="h-3.5 w-3.5 mr-0.5 inline" /> Dual approval</Badge>
-                      )}
-                      {config.strict && (
-                        <Badge variant="success" size="sm"><ShieldCheck className="h-3.5 w-3.5 mr-0.5 inline" /> Audit required</Badge>
-                      )}
+                      {requiredApprovers > 1 && <Badge variant="warning">{votes}/{requiredApprovers} approvals</Badge>}
                     </div>
                     
                     {/* Extra context metadata */}
@@ -131,11 +118,11 @@ export default function ApprovalsPage() {
                   <div className="flex items-center gap-2 ml-4 shrink-0">
                     <Button variant="ghost" size="sm" onClick={() => setSelected({ ...a, amount: hasAmount ? amount : null } as any)}
                       leftIcon={<Eye className="w-3 h-3" />}>Review</Button>
-                    {a.status === 'pending' && (
+                    {['pending', 'escalated'].includes(a.status) && (
                       <>
-                        <Button size="sm" variant="danger" onClick={() => decide(a.id, 'rejected')}
+                        <Button size="sm" disabled={busy} variant="danger" onClick={() => decide(a.id, 'rejected')}
                           leftIcon={<ThumbsDown className="w-3 h-3" />}>Reject</Button>
-                        <Button size="sm" onClick={() => decide(a.id, 'approved')}
+                        <Button size="sm" disabled={busy} onClick={() => decide(a.id, 'approved')}
                           leftIcon={<ThumbsUp className="w-3 h-3" />}>Approve</Button>
                       </>
                     )}
@@ -174,7 +161,12 @@ export default function ApprovalsPage() {
               <div><span className="text-text-muted">Requested by</span><p className="font-medium text-text">{(selected as any).requested_by_name || 'N/A'}</p></div>
               <div><span className="text-text-muted">Date</span><p className="font-medium text-text">{new Date(selected.created_at).toLocaleDateString()}</p></div>
               <div><span className="text-text-muted">Sourcing Value</span><p className="font-medium text-text font-semibold text-primary-700">{(selected as any).amount ? `${(selected as any).metadata?.currency || 'INR'} ${(selected as any).amount.toLocaleString()}` : 'Not available'}</p></div>
-              <div><span className="text-text-muted">Compliance Gate Status</span><p className="font-medium text-text">{config.strict ? 'Mandatory Verification Verified' : 'Standard Auto-Approve'}</p></div>
+              <div><span className="text-text-muted">Decision status</span><p className="font-medium text-text">{selected.status}</p></div>
+              {Number(selected.metadata?.required_approvers || 1) > 1 && (
+                <div><span className="text-text-muted">Approvals received</span><p className="font-medium text-text">
+                  {Array.isArray(selected.metadata?.approval_votes) ? selected.metadata.approval_votes.length : 0}/{selected.metadata?.required_approvers}
+                </p></div>
+              )}
               
               {selected.metadata?.po_number && (
                 <div><span className="text-text-muted">PO Number</span><p className="font-medium text-text font-semibold text-primary-700">{selected.metadata.po_number}</p></div>
@@ -189,21 +181,16 @@ export default function ApprovalsPage() {
               {selected.comment && <div className="col-span-2"><span className="text-text-muted">Comment</span><p className="font-medium text-text">{selected.comment}</p></div>}
             </div>
 
-            {(selected as any).amount && (selected as any).amount > config.limit && selected.status === 'pending' && (
-              <div className="p-3 bg-amber-50 border border-amber-300 rounded text-xs text-amber-800 space-y-1">
-                <p className="font-bold">Dual-approval validation</p>
-                <p>This transaction value exceeds the configured threshold of {(selected as any).metadata?.currency || 'INR'} {config.limit.toLocaleString()}. A secondary department lead approval is required upon sign-off.</p>
-              </div>
-            )}
-
-            {selected.status === 'pending' && (
+            {['pending', 'escalated'].includes(selected.status) && (
               <div className="space-y-3 pt-4 border-t border-border">
-                <Textarea label="Approval Note (optional)" value={approvalComment} onChange={(e) => setApprovalComment(e.target.value)}
+                <Textarea label="Decision note or escalation reason" value={approvalComment} onChange={(e) => setApprovalComment(e.target.value)}
                   placeholder="Add a note to your decision..." />
                 <div className="flex justify-end gap-3">
-                  <Button variant="danger" onClick={() => decide(selected.id, 'rejected', approvalComment)}
+                  {selected.status === 'pending' && <Button variant="outline" disabled={busy || !approvalComment.trim()}
+                    onClick={() => void escalate(selected.id)}>Escalate</Button>}
+                  <Button disabled={busy} variant="danger" onClick={() => decide(selected.id, 'rejected', approvalComment)}
                     leftIcon={<ThumbsDown className="w-4 h-4" />}>Reject</Button>
-                  <Button onClick={() => decide(selected.id, 'approved', approvalComment)}
+                  <Button disabled={busy} onClick={() => decide(selected.id, 'approved', approvalComment)}
                     leftIcon={<ThumbsUp className="w-4 h-4" />}>Approve</Button>
                 </div>
               </div>

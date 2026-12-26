@@ -438,6 +438,14 @@ export class ProcurementController {
     return this.procurementService.getApprovalPolicies(this.getOrgId(req));
   }
 
+  @Delete('approval-policies/:id')
+  @Roles(Role.ORG_ADMIN)
+  async deactivateApprovalPolicy(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
+    return this.procurementService.deactivateApprovalPolicy(
+      this.getOrgId(req), id, this.getActorId(req),
+    );
+  }
+
   // ============================================================
   // Purchase Orders
   // ============================================================

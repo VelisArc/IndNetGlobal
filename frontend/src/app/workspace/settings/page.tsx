@@ -6,7 +6,7 @@ import { AccountPrivacyControls } from '@/components/account-privacy-controls';
 
 import React, { useEffect, useState } from 'react';
 import { Bell, Shield, Sliders, Eye, Volume2, RotateCcw, Compass, Map, ShieldAlert, Globe, Activity, Truck, Coins, LayoutGrid, Users } from 'lucide-react';
-import { apiGet, apiPost, apiPut, apiDelete } from '@/lib/api';
+import { apiGet, apiPost, apiPut, apiDelete, apiErrorMessage } from '@/lib/api';
 import { Card, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
@@ -66,8 +66,6 @@ export default function SettingsPage() {
   const [layoutDensity, setLayoutDensity] = useState('cozy');
   const [pageTransitions, setPageTransitions] = useState('fluid');
   const [soundAlerts, setSoundAlerts] = useState(true);
-  const [approvalsLimit, setApprovalsLimit] = useState(100000);
-  const [approvalsStrict, setApprovalsStrict] = useState(false);
 
   const loadConfig = async () => {
     try {
@@ -83,8 +81,6 @@ export default function SettingsPage() {
         setLayoutDensity(serverPrefs.layoutDensity || 'cozy');
         setPageTransitions(serverPrefs.pageTransitions || 'fluid');
         setSoundAlerts(serverPrefs.soundAlerts !== false);
-        setApprovalsLimit(Number(serverPrefs.approvalsLimit || 100000));
-        setApprovalsStrict(serverPrefs.approvalsStrict === true);
         return;
       }
     } catch {
@@ -102,8 +98,6 @@ export default function SettingsPage() {
       setLayoutDensity(localStorage.getItem('indnet_layout_density') || 'cozy');
       setPageTransitions(localStorage.getItem('indnet_page_transitions') || 'fluid');
       setSoundAlerts(localStorage.getItem('indnet_sound_alerts') !== 'false');
-      setApprovalsLimit(Number(localStorage.getItem('indnet_approvals_limit') || 100000));
-      setApprovalsStrict(localStorage.getItem('indnet_approvals_strict') === 'true');
     }
   };
 
@@ -123,8 +117,6 @@ export default function SettingsPage() {
         setLayoutDensity('cozy');
         setPageTransitions('fluid');
         setSoundAlerts(true);
-        setApprovalsLimit(100000);
-        setApprovalsStrict(false);
         return;
       }
       
@@ -141,8 +133,6 @@ export default function SettingsPage() {
           case 'layoutDensity': setLayoutDensity(value); break;
           case 'pageTransitions': setPageTransitions(value); break;
           case 'soundAlerts': setSoundAlerts(value); break;
-          case 'approvalsLimit': setApprovalsLimit(Number(value)); break;
-          case 'approvalsStrict': setApprovalsStrict(value === 'true' || value === true); break;
           default: break;
         }
       } else {
@@ -158,13 +148,14 @@ export default function SettingsPage() {
     const prefs = {
       lmeRefresh, freightIndex, riskWeight, webhookAlerts, mapTheme,
       defaultZoom, markerClustering, layoutDensity, pageTransitions,
-      soundAlerts, approvalsLimit, approvalsStrict,
+      soundAlerts,
     };
 
     try {
       await apiPost('/private/settings/preferences', prefs);
-    } catch {
-      // Server save is best-effort
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Could not save workspace preferences'));
+      return;
     }
 
     if (typeof window !== 'undefined') {
@@ -178,8 +169,6 @@ export default function SettingsPage() {
       localStorage.setItem('indnet_layout_density', layoutDensity);
       localStorage.setItem('indnet_page_transitions', pageTransitions);
       localStorage.setItem('indnet_sound_alerts', String(soundAlerts));
-      localStorage.setItem('indnet_approvals_limit', String(approvalsLimit));
-      localStorage.setItem('indnet_approvals_strict', String(approvalsStrict));
 
       // Dispatch ecosystem updates
       window.dispatchEvent(new CustomEvent('indnet-ecosystem-update', { detail: { key: 'lmeRefresh', value: lmeRefresh } }));
@@ -192,14 +181,22 @@ export default function SettingsPage() {
       window.dispatchEvent(new CustomEvent('indnet-ecosystem-update', { detail: { key: 'layoutDensity', value: layoutDensity } }));
       window.dispatchEvent(new CustomEvent('indnet-ecosystem-update', { detail: { key: 'pageTransitions', value: pageTransitions } }));
       window.dispatchEvent(new CustomEvent('indnet-ecosystem-update', { detail: { key: 'soundAlerts', value: soundAlerts } }));
-      window.dispatchEvent(new CustomEvent('indnet-ecosystem-update', { detail: { key: 'approvalsLimit', value: approvalsLimit } }));
-      window.dispatchEvent(new CustomEvent('indnet-ecosystem-update', { detail: { key: 'approvalsStrict', value: approvalsStrict } }));
     }
 
     toast.success('Workspace customization settings saved and synced successfully!');
   };
 
-  const resetCustomizations = () => {
+  const resetCustomizations = async () => {
+    try {
+      await apiPost('/private/settings/preferences', {
+        lmeRefresh: 'fast', freightIndex: 'diesel', riskWeight: 'balanced',
+        webhookAlerts: true, mapTheme: 'standard', defaultZoom: 'balanced',
+        markerClustering: true, layoutDensity: 'cozy', pageTransitions: 'fluid', soundAlerts: true,
+      });
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Could not reset workspace preferences'));
+      return;
+    }
     setLmeRefresh('fast');
     setFreightIndex('diesel');
     setRiskWeight('balanced');
@@ -210,8 +207,6 @@ export default function SettingsPage() {
     setLayoutDensity('cozy');
     setPageTransitions('fluid');
     setSoundAlerts(true);
-    setApprovalsLimit(100000);
-    setApprovalsStrict(false);
 
     if (typeof window !== 'undefined') {
       localStorage.setItem('indnet_lme_refresh', 'fast');
@@ -224,8 +219,6 @@ export default function SettingsPage() {
       localStorage.setItem('indnet_layout_density', 'cozy');
       localStorage.setItem('indnet_page_transitions', 'fluid');
       localStorage.setItem('indnet_sound_alerts', 'true');
-      localStorage.setItem('indnet_approvals_limit', '100000');
-      localStorage.setItem('indnet_approvals_strict', 'false');
 
       window.dispatchEvent(new CustomEvent('indnet-ecosystem-update', { detail: { reset: true } }));
     }
@@ -719,61 +712,10 @@ export default function SettingsPage() {
               </div>
             </Card>
 
-            {/* Card 2: Sourcing Compliance & Approvals */}
-            <Card className="flex flex-col justify-between">
-              <div>
-                <CardTitle className="flex items-center gap-2 text-primary-700">
-                  <Users className="w-5 h-5 text-primary-600" />
-                  Sourcing Compliance & Approvals
-                </CardTitle>
-                <p className="text-xs text-text-muted mt-0.5">Define internal governance gate thresholds and audit rigor.</p>
-
-                <div className="space-y-5 mt-5">
-                  {/* Dual-Approval Cap Limit */}
-                  <div>
-                    <label className="block text-xs font-black text-text uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                      <Coins className="w-3.5 h-3.5 text-primary-600" />
-                      Dual-Approval Threshold (INR)
-                    </label>
-                    <input
-                      type="number"
-                      value={approvalsLimit}
-                      onChange={(e) => {
-                        const val = Number(e.target.value);
-                        if (val < 0) {
-                          toast.error('Approval threshold cannot be negative');
-                          return;
-                        }
-                        setApprovalsLimit(val);
-                      }}
-                      className="w-full px-3 py-2 rounded-lg border border-border bg-white text-text text-sm outline-none focus:ring-2 focus:ring-primary-500"
-                      min={0}
-                    />
-                    <p className="text-[10px] text-text-light mt-1.5 leading-normal">
-                      *Transactions exceeding this amount require secondary departmental head or multi-role sign-off before vendor execution.
-                    </p>
-                  </div>
-
-                  {/* Strict Audit mode */}
-                  <label className="flex items-center justify-between py-2.5 border-t border-border">
-                    <div className="pr-4">
-                      <span className="text-xs font-bold text-text flex items-center gap-1.5">
-                        <Shield className="w-3.5 h-3.5 text-primary-600" />
-                        Strict Compliance Gate Audit
-                      </span>
-                      <span className="block text-[10px] text-text-light leading-normal mt-0.5">
-                        Enforce manual verification audits and verify metadata conditions for all approval items.
-                      </span>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={approvalsStrict}
-                      onChange={(e) => setApprovalsStrict(e.target.checked)}
-                      className="rounded border-border text-primary-600 focus:ring-primary-500 w-5 h-5 cursor-pointer shrink-0"
-                    />
-                  </label>
-                </div>
-              </div>
+            <Card className="space-y-3">
+              <CardTitle className="flex items-center gap-2"><Shield className="h-5 w-5" /> Procurement approvals</CardTitle>
+              <p className="text-sm text-text-muted">Manage purchase order approval policies in the approvals workspace. Policies apply to the organization.</p>
+              <a href="/workspace/approvals" className="text-sm font-semibold text-primary-700 underline">Open approvals</a>
             </Card>
 
             {/* Card 3: Geo Commerce Interactive Map Settings */}

@@ -39,6 +39,7 @@ import { Shipment } from './entities/shipment.entity';
 import { ShipmentItem } from './entities/shipment-item.entity';
 import { Delivery } from './entities/delivery.entity';
 import { ApprovalPolicy } from './entities/approval-policy.entity';
+import { isOpenApproval } from './approval-state';
 import { ApprovalStep } from './entities/approval-step.entity';
 import { Budget } from './entities/budget.entity';
 import { CostCenter } from './entities/cost-center.entity';
@@ -1344,8 +1345,29 @@ export class ProcurementService {
         id: dto.approver_user_id, organization_id: orgId, status: 'active',
       } })) throw new NotFoundException('Active workspace approver not found');
       const approvals = manager.getRepository(Approval);
+      let policyId: string | undefined;
+      if (['purchase_order', 'po'].includes(dto.resource_type)) {
+        const lock = this.dataSource.options.type === 'postgres' ? { mode: 'pessimistic_write' as const } : undefined;
+        const po = await manager.getRepository(PurchaseOrder).findOne({
+          where: { id: dto.resource_id, organization_id: orgId }, ...(lock ? { lock } : {}),
+        });
+        if (!po) throw new NotFoundException('Purchase order not found');
+        if (po.status !== 'pending_approval') throw new ConflictException('Purchase order is not awaiting approval');
+        if (await approvals.findOne({ where: { organization_id: orgId, resource_id: po.id, resource_type: In(['purchase_order', 'po']) } })) {
+          throw new ConflictException('A purchase order approval already exists');
+        }
+        const policies = await manager.getRepository(ApprovalPolicy).find({ where: { organization_id: orgId, is_active: true } });
+        const policy = policies.filter(p => (!p.rules?.currency || p.rules.currency.toUpperCase() === (po.currency || 'INR').toUpperCase()) &&
+          Number(po.total_amount) >= Number(p.rules?.min_amount ?? 0) && Number(po.total_amount) <= Number(p.rules?.max_amount ?? Infinity))
+          .sort((a, b) => Number(b.rules?.required_approvers ?? 1) - Number(a.rules?.required_approvers ?? 1))[0];
+        policyId = policy?.id;
+        metadata.required_approvers = Number(policy?.rules?.required_approvers ?? 1);
+        delete metadata.approval_votes;
+      }
       const saved = await approvals.save(approvals.create({
-        ...dto, organization_id: orgId, requested_by_user_id: actorId || dto.requested_by_user_id,
+        resource_type: dto.resource_type, resource_id: dto.resource_id, approver_user_id: dto.approver_user_id,
+        comment: dto.comment, priority: dto.priority, policy_id: policyId,
+        organization_id: orgId, requested_by_user_id: actorId || dto.requested_by_user_id,
         status: 'pending', metadata,
       }));
       if (actorId) await manager.getRepository(AuditLog).save({
@@ -1410,7 +1432,30 @@ export class ProcurementService {
       where: { id: approvalId, organization_id: orgId },
     });
     if (!approval) throw new NotFoundException('Approval not found');
-    if (approval.status !== 'pending') {
+    if (approval.resource_type === 'purchase_order' || approval.resource_type === 'po') {
+      let policy: ApprovalPolicy | null = null;
+      if (approval.policy_id) {
+        policy = await this.approvalPolicyRepo.findOne({ where: { id: approval.policy_id, organization_id: orgId } });
+        if (!policy) throw new ConflictException('Approval policy is unavailable');
+      } else {
+        const siblings = await this.approvalRepo.find({ where: {
+          organization_id: orgId, resource_id: approval.resource_id, resource_type: In(['purchase_order', 'po']),
+        } });
+        if (siblings.some(row => row.id !== approval.id && row.policy_id)) {
+          throw new ConflictException('Use the purchase order’s policy-linked approval');
+        }
+        const po = await this.poRepo.findOne({ where: { id: approval.resource_id, organization_id: orgId } });
+        if (!po) throw new NotFoundException('Purchase order not found');
+        const policies = await this.getApprovalPolicies(orgId);
+        policy = policies.filter(p => (!p.rules?.currency || p.rules.currency.toUpperCase() === (po.currency || 'INR').toUpperCase()) &&
+          Number(po.total_amount) >= Number(p.rules?.min_amount ?? 0) && Number(po.total_amount) <= Number(p.rules?.max_amount ?? Infinity))
+          .sort((a, b) => Number(b.rules?.required_approvers ?? 1) - Number(a.rules?.required_approvers ?? 1))[0] || null;
+      }
+      const required = Math.max(Number(approval.metadata?.required_approvers ?? 1), Number(policy?.rules?.required_approvers ?? 1));
+      if (![1, 2].includes(required)) throw new ConflictException('Unsupported approval policy');
+      if (required === 2) return this.decideDualPurchaseOrderApproval(orgId, approvalId, dto, actorId);
+    }
+    if (!isOpenApproval(approval.status)) {
       // Idempotent: a repeated decision must not re-run side effects such as
       // resetting a rejected PO back to pending_acknowledgement.
       return approval;
@@ -1566,6 +1611,56 @@ export class ProcurementService {
     return saved;
   }
 
+  private async decideDualPurchaseOrderApproval(orgId: string, id: string, dto: DecideApprovalDto, actorId?: string): Promise<Approval> {
+    if (!actorId) throw new ForbiddenException('An authenticated approver is required');
+    const result = await this.dataSource.transaction(async manager => {
+      const approvals = manager.getRepository(Approval);
+      const lock = this.dataSource.options.type === 'postgres' ? { mode: 'pessimistic_write' as const } : undefined;
+      const approval = await approvals.findOne({ where: { id, organization_id: orgId }, ...(lock ? { lock } : {}) });
+      if (!approval) throw new NotFoundException('Approval not found');
+      if (!isOpenApproval(approval.status)) return { approval, staged: [] as StagedNotifications[] };
+      if (approval.requested_by_user_id === actorId) throw new ForbiddenException('Requesters cannot approve their own purchase orders');
+      const votes: Array<{ user_id: string; at: string; comment?: string }> = Array.isArray(approval.metadata?.approval_votes)
+        ? approval.metadata.approval_votes : [];
+      if (votes.some(vote => vote.user_id === actorId)) throw new ConflictException('Your approval has already been recorded');
+      const staged: StagedNotifications[] = [];
+      const metadata = { ...(approval.metadata || {}), required_approvers: 2 };
+      if (dto.status === 'approved') votes.push({ user_id: actorId, at: new Date().toISOString(), comment: dto.comment });
+      approval.metadata = { ...metadata, approval_votes: votes };
+      if (dto.status === 'rejected' || votes.length >= 2) {
+        const orders = manager.getRepository(PurchaseOrder);
+        const po = await orders.findOne({ where: { id: approval.resource_id, organization_id: orgId }, ...(lock ? { lock } : {}) });
+        if (!po) throw new NotFoundException('Purchase order not found');
+        const next = dto.status === 'approved' ? 'pending_acknowledgement' : 'rejected';
+        if (!(this.ALLOWED_PO_TRANSITIONS[po.status] || []).includes(next)) {
+          throw new ConflictException(`Cannot decide a purchase order in status '${po.status}'`);
+        }
+        po.status = next;
+        if (dto.status === 'rejected') po.rejection_reason = dto.comment || 'Rejected by approval workflow';
+        await orders.save(po);
+        approval.status = dto.status;
+        approval.approver_user_id = actorId;
+        approval.decided_at = new Date();
+        approval.comment = dto.comment || approval.comment;
+        if (dto.status === 'approved') {
+          const supplier = await manager.getRepository(SupplierProfile).findOne({ where: { id: po.supplier_id } });
+          if (supplier?.org_id) staged.push(await this.notificationService.stageWorkspaceNotification(manager, supplier.org_id, {
+            type: 'po_received', title: 'Purchase order received',
+            body: `${po.po_number} has been approved internally and is awaiting acknowledgement.`, priority: 'high',
+            metadata: { po_id: po.id, buyer_org_id: orgId, action: '/workspace/orders' },
+          }));
+        }
+      }
+      const saved = await approvals.save(approval);
+      await manager.getRepository(AuditLog).save({ organization_id: orgId, actor_user_id: actorId,
+        action: dto.status === 'approved' ? 'approval.vote' : 'approval.rejected', resource_type: 'approval', resource_id: id,
+        metadata: { decision: dto.status, comment: dto.comment, votes: votes.length, required_approvers: 2 } });
+      return { approval: saved, staged };
+    });
+    await this.notificationService.publishStaged(result.staged);
+    return result.approval;
+  }
+
   async listApprovals(orgId: string, status?: string): Promise<Approval[]> {
     const where: any = { organization_id: orgId };
     if (status) where.status = status;
@@ -1586,10 +1681,27 @@ export class ProcurementService {
     ) {
       throw new BadRequestException('rules must be an object');
     }
+    const rules = data.rules || {};
+    const min = Number(rules.min_amount ?? 0);
+    const max = rules.max_amount == null ? undefined : Number(rules.max_amount);
+    const currency = rules.currency ? String(rules.currency).toUpperCase() : undefined;
+    if (!Number.isFinite(min) || min < 0 ||
+      (max !== undefined && (!Number.isFinite(max) || max < min)) ||
+      (currency !== undefined && !/^[A-Z]{3}$/.test(currency))) {
+      throw new BadRequestException('Invalid approval amount range or currency');
+    }
+    if (rules.required_approvers != null && ![1, 2].includes(Number(rules.required_approvers))) {
+      throw new BadRequestException('Approval policies require one or two approvers');
+    }
+    if (Object.keys(rules).some(key => !['min_amount', 'max_amount', 'currency', 'required_approvers'].includes(key))) {
+      throw new BadRequestException('Unsupported approval policy rule');
+    }
     const policy = this.approvalPolicyRepo.create({
-      ...data,
       name,
+      description: typeof data.description === 'string' ? data.description : undefined,
       organization_id: orgId,
+      rules: { min_amount: min, max_amount: max, currency, required_approvers: Number(rules.required_approvers ?? 1) },
+      is_active: true,
     });
     const saved = (await this.approvalPolicyRepo.save(
       policy,
@@ -1610,6 +1722,16 @@ export class ProcurementService {
     return this.approvalPolicyRepo.find({
       where: { organization_id: orgId, is_active: true },
     });
+  }
+
+  async deactivateApprovalPolicy(orgId: string, id: string, actorId?: string) {
+    const policy = await this.approvalPolicyRepo.findOne({ where: { id, organization_id: orgId } });
+    if (!policy) throw new NotFoundException('Approval policy not found');
+    if (!policy.is_active) return policy;
+    policy.is_active = false;
+    const saved = await this.approvalPolicyRepo.save(policy);
+    await this.audit(orgId, actorId, 'approval_policy.deactivate', 'approval_policy', id, {});
+    return saved;
   }
 
   // ============================================================
@@ -1700,12 +1822,17 @@ export class ProcurementService {
       const policies = await this.getApprovalPolicies(orgId);
       for (const policy of policies) {
         const rules = policy.rules;
+        if (rules?.currency && rules.currency.toUpperCase() !== (quote.currency || 'INR').toUpperCase()) continue;
         const min = Number(rules?.min_amount ?? 0);
         const max = Number(rules?.max_amount ?? Infinity);
         if (calculatedTotal >= min && calculatedTotal <= max) {
+          if (![1, 2].includes(Number(rules?.required_approvers ?? 1))) {
+            throw new ConflictException('This approval policy requires an unsupported number of approvers');
+          }
           requiresApproval = true;
-          matchingPolicy = policy;
-          break;
+          if (!matchingPolicy || Number(rules?.required_approvers ?? 1) > Number(matchingPolicy.rules?.required_approvers ?? 1)) {
+            matchingPolicy = policy;
+          }
         }
       }
     }
@@ -1807,6 +1934,7 @@ export class ProcurementService {
                 currency: order.currency,
                 po_number: order.po_number,
                 supplier_name: order.supplier_name,
+                required_approvers: Number(matchingPolicy.rules?.required_approvers ?? 1),
               },
             });
           }
@@ -1987,6 +2115,9 @@ export class ProcurementService {
         throw new BadRequestException(
           'Purchase order acknowledgement is recorded by the supplier',
         );
+      }
+      if (po.status === 'pending_approval' && dto.status === 'pending_acknowledgement') {
+        throw new ConflictException('Use the approval workflow to release this purchase order');
       }
       const allowedNext = this.ALLOWED_PO_TRANSITIONS[po.status] || [];
       if (!allowedNext.includes(dto.status)) {
@@ -3170,6 +3301,9 @@ export class ProcurementService {
         query.setLock('pessimistic_write');
       const pos = await query.getMany();
       if (!pos.length) return { updated: 0 };
+      if (status === 'pending_acknowledgement' && pos.some(po => po.status === 'pending_approval')) {
+        throw new ConflictException('Use the approval workflow to release purchase orders');
+      }
       const invalid = pos.filter(
         (po) =>
           !(this.ALLOWED_PO_TRANSITIONS[po.status] || []).includes(status),
@@ -3259,7 +3393,11 @@ export class ProcurementService {
       where: { id: approvalId, organization_id: orgId },
     });
     if (!approval) throw new NotFoundException('Approval not found');
+    if (!isOpenApproval(approval.status)) {
+      throw new ConflictException('Only open approvals can be delegated');
+    }
     approval.delegated_to_user_id = delegateToUserId;
+    approval.delegated_at = new Date();
     const saved = await this.approvalRepo.save(approval);
     await this.audit(
       orgId,
@@ -3282,8 +3420,13 @@ export class ProcurementService {
       where: { id: approvalId, organization_id: orgId },
     });
     if (!approval) throw new NotFoundException('Approval not found');
+    if (!isOpenApproval(approval.status)) {
+      throw new ConflictException('Only open approvals can be escalated');
+    }
+    if (approval.status === 'escalated') return approval;
     approval.status = 'escalated';
     approval.escalation_reason = reason;
+    approval.escalated_at = new Date();
     const saved = await this.approvalRepo.save(approval);
     await this.audit(
       orgId,

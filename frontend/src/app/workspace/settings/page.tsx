@@ -41,6 +41,10 @@ export default function SettingsPage() {
   const [notificationLoaded, setNotificationLoaded] = useState(false);
 
   const [sessions, setSessions] = useState<any[]>([]);
+  const [sessionsLoading, setSessionsLoading] = useState(false);
+  const [sessionsError, setSessionsError] = useState(false);
+  const [twoFactorLoading, setTwoFactorLoading] = useState(false);
+  const [twoFactorError, setTwoFactorError] = useState(false);
 
   // 2FA State
   const [showTwoFactorModal, setShowTwoFactorModal] = useState(false);
@@ -227,6 +231,8 @@ export default function SettingsPage() {
 
 
   const loadTwoFactorStatus = async () => {
+    setTwoFactorLoading(true);
+    setTwoFactorError(false);
     try {
       const status = await apiGet<{
         enabled: boolean;
@@ -236,12 +242,34 @@ export default function SettingsPage() {
       setTwoFactorStatus(status);
     } catch {
       setTwoFactorStatus(null);
+      setTwoFactorError(true);
+    } finally {
+      setTwoFactorLoading(false);
     }
   };
 
   const loadSessions = async () => {
+    setSessionsLoading(true);
+    setSessionsError(false);
     try { const data = await apiGet<any[]>('/auth/sessions'); setSessions(data); }
-    catch { setSessions([]); }
+    catch { setSessionsError(true); }
+    finally { setSessionsLoading(false); }
+  };
+
+  const cancelTwoFactorSetup = async () => {
+    if (twoFactorBusy) return;
+    setShowTwoFactorModal(false);
+    setTwoFactorData(null);
+    setTwoFactorCode('');
+    setTwoFactorBusy(true);
+    try {
+      await apiDelete('/auth/2fa/disable');
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Could not cancel 2FA setup'));
+    } finally {
+      await loadTwoFactorStatus();
+      setTwoFactorBusy(false);
+    }
   };
   useEffect(() => {
     if (activeTab === 'security') {
@@ -357,14 +385,14 @@ export default function SettingsPage() {
           <Card>
             <CardTitle>Change Password</CardTitle>
             <form onSubmit={async (e) => {
-              e.preventDefault(); const fd = new FormData(e.currentTarget);
+              e.preventDefault(); const form = e.currentTarget; const fd = new FormData(form);
               const current_password = fd.get('current_password') as string;
               const new_password = fd.get('new_password') as string;
               const confirm_password = fd.get('confirm_password') as string;
               if (new_password !== confirm_password) { toast.error('Passwords do not match'); return; }
               try { await apiPost('/auth/change-password', { current_password, new_password, confirm_password });
-                toast.success('Password changed'); e.currentTarget.reset(); }
-              catch { toast.error('Failed to change password'); }
+                form.reset(); toast.success('Password changed'); }
+              catch (error) { toast.error(apiErrorMessage(error, 'Failed to change password')); }
             }} className="space-y-4 mt-4">
               <div>
                 <label className="block text-sm font-medium text-text mb-1">Current Password</label>
@@ -403,7 +431,12 @@ export default function SettingsPage() {
                     </p>
                   )}
                 </div>
-                {twoFactorStatus?.enabled ? (
+                {twoFactorLoading ? <p className="text-xs text-text-muted">Loading 2FA status…</p> : twoFactorError || !twoFactorStatus ? (
+                  <div role="alert" className="space-y-1">
+                    <p className="text-xs text-danger-700">Could not load 2FA status.</p>
+                    <Button variant="outline" size="sm" onClick={() => void loadTwoFactorStatus()}>Retry</Button>
+                  </div>
+                ) : twoFactorStatus.enabled ? (
                   <Button
                     variant="outline"
                     onClick={() => setShowDisable2FA((value) => !value)}
@@ -478,7 +511,7 @@ export default function SettingsPage() {
               {showTwoFactorModal && twoFactorData && (
                 <Modal
                   isOpen={showTwoFactorModal}
-                  onClose={() => setShowTwoFactorModal(false)}
+                  onClose={() => void cancelTwoFactorSetup()}
                   title="Two-Factor Authentication Setup"
                 >
                   <div className="space-y-4">
@@ -538,15 +571,8 @@ export default function SettingsPage() {
                       </Button>
                       <Button
                         variant="outline"
-                        onClick={async () => {
-                          setShowTwoFactorModal(false);
-                          try {
-                            await apiDelete('/auth/2fa/disable');
-                            await loadTwoFactorStatus();
-                          } catch {
-                            // Pending enrollment may already be gone; nothing to do.
-                          }
-                        }}
+                        disabled={twoFactorBusy}
+                        onClick={() => void cancelTwoFactorSetup()}
                       >
                         Cancel setup
                       </Button>
@@ -560,7 +586,12 @@ export default function SettingsPage() {
             <CardTitle>Active Sessions</CardTitle>
             <div className="mt-4 space-y-3">
               <p className="text-sm text-text-muted">Manage devices where you're logged in.</p>
-              {sessions.length === 0 ? (
+              {sessionsLoading ? <p className="text-xs text-text-muted">Loading sessions…</p> : sessionsError ? (
+                <div role="alert" className="space-y-1">
+                  <p className="text-xs text-danger-700">Could not load active sessions.</p>
+                  <Button variant="outline" size="sm" onClick={() => void loadSessions()}>Retry</Button>
+                </div>
+              ) : sessions.length === 0 ? (
                 <p className="text-xs text-text-muted">No active sessions found.</p>
               ) : (
                 sessions.map((s: any) => (

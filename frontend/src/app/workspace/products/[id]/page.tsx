@@ -1,10 +1,10 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, Package, Plus, Trash2 } from 'lucide-react';
-import { apiDelete, apiGet, apiPost } from '@/lib/api';
+import { ArrowLeft, Package, Pencil, Plus, Trash2 } from 'lucide-react';
+import { apiDelete, apiGet, apiPost, apiPut, apiErrorMessage } from '@/lib/api';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { getStatusBadge } from '@/components/ui/badge';
@@ -14,23 +14,28 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import { Toaster, toast } from 'sonner';
-import type { Blueprint } from '@/lib/types';
+import type { Blueprint, BOMItem } from '@/lib/types';
+import { useAuthStore } from '@/stores/auth-store';
 
 export default function BlueprintDetailPage() {
   const params = useParams();
-  const router = useRouter();
+  const { user } = useAuthStore();
+  const canManage = user?.role === 'org_admin' || user?.role === 'procurement_manager';
   const [bp, setBp] = useState<Blueprint | null>(null);
   const [loading, setLoading] = useState(true);
   const [showAddItem, setShowAddItem] = useState(false);
+  const [editItem, setEditItem] = useState<BOMItem | null>(null);
+  const [savingItem, setSavingItem] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [deleteItemId, setDeleteItemId] = useState<string | null>(null);
 
   const fetchBp = async () => {
+    setLoadFailed(false);
     try {
       const data = await apiGet<Blueprint>(`/private/procurement/blueprints/${params.id}`);
       setBp(data);
     } catch {
-      toast.error('Blueprint not found');
-      router.push('/workspace/products');
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -42,20 +47,24 @@ export default function BlueprintDetailPage() {
 
   const addItem = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (savingItem) return;
     const fd = new FormData(e.currentTarget);
+    const payload = {
+      component_name: fd.get('component_name'), component_code: fd.get('component_code') || null,
+      quantity: Number(fd.get('quantity')), target_cost: Number(fd.get('target_cost')), unit: fd.get('unit') || null,
+    };
+    setSavingItem(true);
     try {
-      await apiPost(`/private/procurement/blueprints/${params.id}/bom-items`, {
-        component_name: fd.get('component_name'),
-        component_code: fd.get('component_code') || undefined,
-        quantity: Number(fd.get('quantity') || 1),
-        target_cost: Number(fd.get('target_cost') || 0),
-        unit: fd.get('unit') || undefined,
-      });
-      toast.success('BOM item added');
+      if (editItem) await apiPut(`/private/procurement/bom-items/${editItem.id}`, payload);
+      else await apiPost(`/private/procurement/blueprints/${params.id}/bom-items`, payload);
+      toast.success(editItem ? 'BOM item updated' : 'BOM item added');
       setShowAddItem(false);
-      fetchBp();
-    } catch {
-      toast.error('Failed to add item');
+      setEditItem(null);
+      await fetchBp();
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Could not save BOM item'));
+    } finally {
+      setSavingItem(false);
     }
   };
 
@@ -80,6 +89,7 @@ export default function BlueprintDetailPage() {
     );
   }
 
+  if (loadFailed && !bp) return <div role="alert" className="space-y-3"><p>Could not load this blueprint.</p><Button onClick={() => void fetchBp()}>Retry</Button> <Link href="/workspace/products?tab=blueprints">Back to blueprints</Link></div>;
   if (!bp) return null;
 
   const bomItems = bp.bom_items || [];
@@ -89,7 +99,7 @@ export default function BlueprintDetailPage() {
   return (
     <div className="space-y-5">
       <Toaster position="top-right" />
-      <Link href="/workspace/products" className="inline-flex items-center gap-1 text-sm text-text-muted hover:text-primary-600">
+      <Link href="/workspace/products?tab=blueprints" className="inline-flex items-center gap-1 text-sm text-text-muted hover:text-primary-600">
         <ArrowLeft className="w-4 h-4" /> Back to Blueprints
       </Link>
 
@@ -101,7 +111,7 @@ export default function BlueprintDetailPage() {
           </div>
           {bp.description && <p className="mt-1 text-sm text-text-muted">{bp.description}</p>}
         </div>
-        <Button onClick={() => setShowAddItem(true)} leftIcon={<Plus className="w-4 h-4" />}>Add BOM Item</Button>
+        {canManage && <Button onClick={() => { setEditItem(null); setShowAddItem(true); }} leftIcon={<Plus className="w-4 h-4" />}>Add BOM Item</Button>}
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
@@ -115,7 +125,7 @@ export default function BlueprintDetailPage() {
           icon={<Package className="w-8 h-8 text-text-light" />}
           title="No BOM items"
           description="Add components to build your bill of materials."
-          action={{ label: 'Add Item', onClick: () => setShowAddItem(true) }}
+          action={canManage ? { label: 'Add Item', onClick: () => { setEditItem(null); setShowAddItem(true); } } : undefined}
         />
       ) : (
         <Card variant="premium" className="overflow-x-auto p-0">
@@ -141,10 +151,11 @@ export default function BlueprintDetailPage() {
                     <td className="px-4 py-3 text-right text-text">{quantity}</td>
                     <td className="px-4 py-3 text-right text-text">INR {unitCost.toLocaleString()}</td>
                     <td className="px-4 py-3 text-right font-medium text-text">INR {(quantity * unitCost).toLocaleString()}</td>
-                    <td className="px-4 py-3 text-right">
-                      <button onClick={() => setDeleteItemId(item.id)} className="rounded p-1 text-text-light hover:text-danger-500">
+                    <td className="px-4 py-3 text-right">{canManage && <>
+                      <button type="button" aria-label={`Edit ${item.component_name}`} onClick={() => { setEditItem(item); setShowAddItem(true); }} className="rounded p-1 text-text-light hover:text-primary-600"><Pencil className="w-4 h-4" /></button>
+                      <button type="button" aria-label={`Remove ${item.component_name}`} onClick={() => setDeleteItemId(item.id)} className="rounded p-1 text-text-light hover:text-danger-500">
                         <Trash2 className="w-4 h-4" />
-                      </button>
+                      </button></>}
                     </td>
                   </tr>
                 );
@@ -161,18 +172,18 @@ export default function BlueprintDetailPage() {
         </Card>
       )}
 
-      <Modal isOpen={showAddItem} onClose={() => setShowAddItem(false)} title="Add BOM Item">
-        <form onSubmit={addItem} className="space-y-4">
-          <Input label="Component Name" name="component_name" required placeholder="e.g., Steel Rod 12mm" />
-          <Input label="Component Code / Specification" name="component_code" placeholder="e.g., Grade 304, 12mm x 6m" />
+      <Modal isOpen={showAddItem} onClose={() => { if (!savingItem) { setShowAddItem(false); setEditItem(null); } }} title={editItem ? 'Edit BOM Item' : 'Add BOM Item'}>
+        <form key={editItem?.id || 'new'} onSubmit={addItem} className="space-y-4">
+          <Input label="Component Name" name="component_name" required defaultValue={editItem?.component_name} placeholder="e.g., Steel Rod 12mm" />
+          <Input label="Component Code / Specification" name="component_code" defaultValue={editItem?.component_code} placeholder="e.g., Grade 304, 12mm x 6m" />
           <div className="grid grid-cols-2 gap-4">
-            <Input label="Quantity" name="quantity" type="number" defaultValue="1" required />
-            <Input label="Target Unit Cost (INR)" name="target_cost" type="number" defaultValue="0" required />
+            <Input label="Quantity" name="quantity" type="number" min={1} step={1} defaultValue={editItem?.quantity ?? 1} required />
+            <Input label="Target Unit Cost (INR)" name="target_cost" type="number" min={0} step="0.01" defaultValue={editItem?.target_cost ?? 0} required />
           </div>
-          <Input label="Unit" name="unit" placeholder="pcs, kg, meter" />
+          <Input label="Unit" name="unit" defaultValue={editItem?.unit} placeholder="pcs, kg, meter" />
           <div className="flex justify-end gap-3">
-            <Button variant="outline" onClick={() => setShowAddItem(false)}>Cancel</Button>
-            <Button type="submit">Add Item</Button>
+            <Button type="button" variant="outline" disabled={savingItem} onClick={() => { setShowAddItem(false); setEditItem(null); }}>Cancel</Button>
+            <Button type="submit" isLoading={savingItem}>{editItem ? 'Save Item' : 'Add Item'}</Button>
           </div>
         </form>
       </Modal>

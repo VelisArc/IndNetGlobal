@@ -10,13 +10,14 @@ import { circular as circularPolygon } from 'ol/geom/Polygon';
 import OlMap from 'ol/Map';
 import View from 'ol/View';
 import { defaults as defaultControls } from 'ol/control/defaults';
-import { isEmpty } from 'ol/extent';
+import { boundingExtent, isEmpty } from 'ol/extent';
 import TileLayer from 'ol/layer/Tile';
 import VectorLayer from 'ol/layer/Vector';
 import { fromLonLat, toLonLat } from 'ol/proj';
 import OSM from 'ol/source/OSM';
 import XYZ from 'ol/source/XYZ';
 import VectorSource from 'ol/source/Vector';
+import Cluster from 'ol/source/Cluster';
 import { Circle as CircleStyle, Fill, Stroke, Style, Text } from 'ol/style';
 import type { FeatureLike } from 'ol/Feature';
 
@@ -268,6 +269,9 @@ export function OpenLayersMap({
   const mapRef = useRef<OlMap | null>(null);
   const sourceRef = useRef<VectorSource | null>(null);
   const layerRef = useRef<VectorLayer<VectorSource> | null>(null);
+  const clusterLayerRef = useRef<VectorLayer<Cluster> | null>(null);
+  const clusteringRef = useRef(true);
+  const clusterClickRef = useRef<{ key: string; index: number } | null>(null);
   const gpsSourceRef = useRef<VectorSource | null>(null);
   const activeIdRef = useRef<string | null>(initialActiveId);
   
@@ -307,6 +311,10 @@ export function OpenLayersMap({
         // left the view at whatever zoom the host page passed in.
         const storedZoom = localStorage.getItem('indnet_default_zoom');
         setZoomSetting(PREFERRED_ZOOM[storedZoom || ''] ?? zoom);
+        clusteringRef.current = localStorage.getItem('indnet_marker_clustering') !== 'false';
+        clusterLayerRef.current?.setVisible(clusteringRef.current);
+        layerRef.current?.changed();
+      clusterLayerRef.current?.changed();
       } catch {
         // localStorage not available
       }
@@ -318,7 +326,7 @@ export function OpenLayersMap({
     setPortalReady(true);
     const handleUpdate = (e: Event) => {
       const ce = e as CustomEvent;
-      if (ce.detail?.reset || ['geoTile', 'mapTheme', 'geoThickness'].includes(ce.detail?.key)) loadMapConfig();
+      if (ce.detail?.reset || ['geoTile', 'mapTheme', 'geoThickness', 'defaultZoom', 'markerClustering'].includes(ce.detail?.key)) loadMapConfig();
     };
     window.addEventListener('indnet-ecosystem-update', handleUpdate);
     return () => window.removeEventListener('indnet-ecosystem-update', handleUpdate);
@@ -330,6 +338,7 @@ export function OpenLayersMap({
       activeIdRef.current = selectedId;
       setActiveId(selectedId);
       layerRef.current?.changed();
+      clusterLayerRef.current?.changed();
       const loc = locations.find((l) => l.id === selectedId);
       if (loc && mapRef.current) {
         mapRef.current.getView().animate({ center: fromLonLat(loc.coordinates), zoom: 7.5, duration: 500 });
@@ -340,6 +349,7 @@ export function OpenLayersMap({
   useEffect(() => {
     activeIdRef.current = activeId;
     layerRef.current?.changed();
+      clusterLayerRef.current?.changed();
   }, [activeId]);
 
   // Full-screen
@@ -415,9 +425,36 @@ export function OpenLayersMap({
       source,
       style: (feature: FeatureLike) => {
         if (feature.get('kind') === 'corridor') return corridorStyle;
+        if (clusteringRef.current) return undefined;
         const loc = feature.get('location') as OpenLayersLocation | undefined;
         if (!loc) return undefined;
         return getMarkerStyle(loc, loc.id === activeIdRef.current);
+      },
+    });
+
+    // Corridors stay in the original layer. Only point markers are clustered.
+    const clusterSource = new Cluster({
+      distance: 36, minDistance: 12, source,
+      geometryFunction: feature => {
+        const geometry = feature.getGeometry();
+        return feature.get('kind') === 'marker' && geometry instanceof Point ? geometry : null;
+      },
+    });
+    const clusterLayer = new VectorLayer({
+      source: clusterSource,
+      visible: clusteringRef.current,
+      style: feature => {
+        const members = feature.get('features') as Feature[] | undefined;
+        if (!members?.length) return undefined;
+        if (members.length === 1) {
+          const loc = members[0].get('location') as OpenLayersLocation;
+          return getMarkerStyle(loc, loc.id === activeIdRef.current);
+        }
+        const selected = members.some(member => member.get('location')?.id === activeIdRef.current);
+        return new Style({
+          image: new CircleStyle({ radius: 15, fill: new Fill({ color: selected ? '#047857' : '#1d4ed8' }), stroke: new Stroke({ color: '#fff', width: 2 }) }),
+          text: new Text({ text: String(members.length), fill: new Fill({ color: '#fff' }), font: 'bold 12px sans-serif' }),
+        });
       },
     });
 
@@ -465,7 +502,7 @@ export function OpenLayersMap({
 
     const mapInstance = new OlMap({
       target: mapElementRef.current,
-      layers: [new TileLayer({ source: tileSource }), boundaryLayer, layer, gpsLayer],
+      layers: [new TileLayer({ source: tileSource }), boundaryLayer, layer, clusterLayer, gpsLayer],
       view: new View({ center: fromLonLat(startCenter), zoom: startZoom, minZoom: 2, maxZoom: 18 }),
       controls: defaultControls({ rotate: false }),
     });
@@ -495,9 +532,10 @@ export function OpenLayersMap({
       const feature = mapInstance.forEachFeatureAtPixel(
         event.pixel,
         (c) => c,
-        { layerFilter: (candidate) => candidate === layer },
+        { layerFilter: (candidate) => candidate === layer || candidate === clusterLayer },
       );
-      const loc = feature?.get('location') as OpenLayersLocation | undefined;
+      const members = feature?.get('features') as Feature[] | undefined;
+      let loc = feature?.get('location') as OpenLayersLocation | undefined;
 
       if (setLocationModeRef.current) {
         const coords = toLonLat(event.coordinate) as [number, number];
@@ -505,6 +543,24 @@ export function OpenLayersMap({
         return;
       }
 
+      if (members?.length) {
+        if (members.length > 1) {
+          const extent = boundingExtent(members.map(member => (member.getGeometry() as Point).getCoordinates()));
+          const view = mapInstance.getView();
+          const zoom = view.getZoom() ?? 0;
+          if ((extent[0] !== extent[2] || extent[1] !== extent[3]) && zoom < 17) {
+            view.fit(extent, { padding: [48, 48, 48, 48], maxZoom: Math.min(zoom + 3, 18), duration: 300 });
+            return;
+          }
+          // Coincident markers cannot be separated by zooming. Cycle through them.
+          const key = members.map(member => member.get('location').id).sort().join('|');
+          const index = clusterClickRef.current?.key === key ? (clusterClickRef.current.index + 1) % members.length : 0;
+          clusterClickRef.current = { key, index };
+          loc = members[index].get('location') as OpenLayersLocation;
+        } else {
+          loc = members[0].get('location') as OpenLayersLocation;
+        }
+      }
       if (!loc) {
         window.dispatchEvent(new CustomEvent('ol-map-click-empty'));
         return;
@@ -515,6 +571,7 @@ export function OpenLayersMap({
 
     sourceRef.current = source;
     layerRef.current = layer;
+    clusterLayerRef.current = clusterLayer;
     gpsSourceRef.current = gpsSource;
     mapRef.current = mapInstance;
     setMap(mapInstance);
@@ -523,9 +580,11 @@ export function OpenLayersMap({
       boundaryDisposed = true;
       mapInstance.getView().un('change:resolution', syncBoundaryVisibility);
       mapInstance.setTarget(undefined); 
+      clusterSource.setSource(null);
       mapRef.current = null; 
       sourceRef.current = null; 
       layerRef.current = null; 
+      clusterLayerRef.current = null;
       gpsSourceRef.current = null; 
       setMap(null); 
     };
@@ -586,6 +645,7 @@ export function OpenLayersMap({
     }
 
     layerRef.current?.changed();
+      clusterLayerRef.current?.changed();
   }, [map, center, locations, showCorridor, zoomSetting]);
 
   // Fly-to GPS

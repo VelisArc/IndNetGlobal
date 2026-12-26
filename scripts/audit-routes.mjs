@@ -50,6 +50,16 @@ for (const file of walk('backend/src')) {
     }
   }
 }
-fs.writeFileSync('scripts/backend-routes.json', JSON.stringify(routes, null, 1));
+if (process.argv.includes('--check')) {
+  const normalize = entries => entries.map(route => JSON.stringify({ ...route, file: route.file.replaceAll('\\', '/') })).sort();
+  const expected = normalize(JSON.parse(fs.readFileSync('scripts/backend-routes.json', 'utf8')));
+  const actual = normalize(routes);
+  if (JSON.stringify(expected) !== JSON.stringify(actual)) {
+    console.error('Route inventory is stale. Run node scripts/audit-routes.mjs and commit the result.');
+    process.exit(1);
+  }
+} else {
+  fs.writeFileSync('scripts/backend-routes.json', JSON.stringify(routes, null, 1));
+}
 console.log(`Inventoried ${routes.length} routes from TypeScript decorators, including inherited and multiline permissions.`);
 if (process.argv.includes('--verbose')) for (const route of routes) console.log(`${route.method.padEnd(7)} ${route.path} ${route.pub ? 'PUBLIC' : route.roles}`);

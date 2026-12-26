@@ -73,6 +73,14 @@ const { Approval } = require('../dist/procurement/entities/approval.entity');
     assert.equal(filtered.items[0].retryable, false);
     assert.equal('body' in page.items[0], false);
     assert.equal('recipient_fingerprint' in page.items[0], false);
+    await assert.rejects(worker.cancelPending(other.id, job.id, randomUUID()), error => error.status === 404);
+    await worker.cancelPending(org.id, job.id, randomUUID());
+    const cancelled = await jobs.findOneByOrFail({ id: job.id });
+    assert.equal(cancelled.status, 'skipped');
+    assert.equal(cancelled.last_error, 'operator_cancelled');
+    assert.equal(auditCalls.at(-1).action, 'notification.delivery.cancel');
+    await assert.rejects(worker.cancelPending(org.id, job.id, randomUUID()), error => error.status === 409);
+    assert.equal(await worker.claim(job.id, new Date()), null);
     const before = await repo(Notification).count();
     const beforeJobs = await jobs.count();
     await assert.rejects(db.transaction(async manager => {

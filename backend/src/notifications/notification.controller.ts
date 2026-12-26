@@ -53,6 +53,13 @@ export class NotificationController {
     });
   }
 
+  @Post('delivery-queue/:id/cancel')
+  @UseGuards(OrgScopeGuard, RolesGuard)
+  @Roles(Role.ORG_ADMIN, Role.WORKSPACE_OWNER)
+  async cancelDelivery(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
+    return this.deliveryWorker.cancelPending(req.user.organization_id, id, req.user.id);
+  }
+
   @Post('delivery-queue/:id/retry')
   @UseGuards(OrgScopeGuard, RolesGuard)
   @Roles(Role.ORG_ADMIN, Role.WORKSPACE_OWNER)

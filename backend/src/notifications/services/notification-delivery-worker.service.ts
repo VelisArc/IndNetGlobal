@@ -211,6 +211,26 @@ export class NotificationDeliveryWorker implements OnModuleInit, OnModuleDestroy
     };
   }
 
+  /** Cancel only unclaimed work. A processing job may already be at the provider. */
+  async cancelPending(orgId: string, id: string, actorId: string) {
+    if (!orgId || !actorId) throw new NotFoundException('Workspace not found');
+    return this.jobs.manager.transaction(async manager => {
+      const repo = manager.getRepository(NotificationDeliveryJob);
+      const result = await repo.update({ id, recipient_org_id: orgId, status: 'pending' }, {
+        status: 'skipped', completed_at: new Date(), last_error: 'operator_cancelled',
+        lease_token: null, lease_until: null,
+      });
+      if (result.affected !== 1) {
+        const exists = await repo.exist({ where: { id, recipient_org_id: orgId } });
+        if (!exists) throw new NotFoundException('Delivery job not found');
+        throw new ConflictException('Only pending deliveries can be cancelled');
+      }
+      await this.audit.log({ organization_id: orgId, actor_user_id: actorId,
+        action: 'notification.delivery.cancel', resource_type: 'notification_delivery_job', resource_id: id }, manager);
+      return { id, status: 'skipped' as const };
+    });
+  }
+
   async retryFailed(orgId: string, id: string, actorId: string) {
     if (!orgId || !actorId) throw new NotFoundException('Workspace not found');
     return this.jobs.manager.transaction(async manager => {

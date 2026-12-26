@@ -73,6 +73,21 @@ export function NotificationQueuePanel() {
     }
   };
 
+  const cancel = async (id: string) => {
+    if (!window.confirm('Cancel this pending delivery? It will not be sent.')) return;
+    setRetrying(id);
+    try {
+      await apiPost(`/private/notifications/delivery-queue/${id}/cancel`, {});
+      toast.success('Pending delivery cancelled');
+      await load();
+    } catch {
+      toast.error('Could not cancel this delivery. It may already be processing.');
+      await load();
+    } finally {
+      setRetrying(null);
+    }
+  };
+
   if (!allowed) return null;
 
   return (
@@ -120,6 +135,12 @@ export function NotificationQueuePanel() {
                 </p>
                 {item.last_error && <p className="text-[11px] text-text-muted">{item.last_error.replace(/_/g, ' ')}</p>}
               </div>
+              {item.status === 'pending' && (
+                <Button type="button" size="sm" variant="outline" disabled={retrying !== null}
+                  onClick={() => void cancel(item.id)}>
+                  Cancel delivery
+                </Button>
+              )}
               {item.retryable && (
                 <Button
                   type="button"

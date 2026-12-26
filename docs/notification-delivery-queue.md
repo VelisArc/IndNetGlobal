@@ -24,6 +24,12 @@ The queue supports status and channel filters and displays workspace-wide status
 counts. The API marks failed jobs as retryable only while they remain in the
 23-hour window. Counts cover both channels regardless of the selected filter.
 
+Administrators can cancel a pending delivery with
+`POST /api/v1/private/notifications/delivery-queue/:id/cancel`. Cancellation
+marks the job skipped and records an audit event in the same transaction.
+Processing deliveries cannot be cancelled because the provider may already
+have accepted them. Cancelled jobs are not eligible for retry.
+
 GET /api/v1/private/notifications/delivery-queue accepts `page`, `limit`,
 `status` (pending, processing, sent, skipped, failed) and `channel` (email,
 webhook). Responses exclude message bodies and recipient fingerprints.

@@ -43,4 +43,12 @@ describe('API key company eligibility', () => {
     await expect(service.assertCompanyAccount(orgId)).rejects.toBeInstanceOf(ForbiddenException);
     await expect(service.assertCompanyAccount()).rejects.toBeInstanceOf(ForbiddenException);
   });
+
+  it('prevents re-enabling keys after company eligibility is lost', async () => {
+    profileRepo.findOne.mockResolvedValue({ company_name: 'Acme' });
+    service.getManageableKey = jest.fn();
+    await expect(service.setEnabled('workspace', 'key', { organization_id: orgId }, true))
+      .rejects.toBeInstanceOf(ForbiddenException);
+    expect(service.getManageableKey).not.toHaveBeenCalled();
+  });
 });

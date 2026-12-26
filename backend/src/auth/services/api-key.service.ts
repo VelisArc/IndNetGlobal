@@ -776,6 +776,7 @@ export class ApiKeyService {
     actor: any,
     enabled: boolean,
   ) {
+    if (enabled && scope === 'workspace') await this.assertCompanyAccount(actor.organization_id);
     const key = await this.getManageableKey(scope, id, actor);
     if (key.revoked_at)
       throw new BadRequestException('A revoked API key cannot be re-enabled');

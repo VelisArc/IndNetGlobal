@@ -70,6 +70,9 @@ export class JwtAuthGuard implements CanActivate {
     }
     const apiKeyHeader = request.headers['x-api-key'];
     if (apiKeyHeader) {
+      if (/^\/api\/v1\/private\/(?:admin\/)?api-keys(?:\/|$)/i.test(request.path)) {
+        throw new ForbiddenException('API key management requires a bearer session');
+      }
       if (Array.isArray(apiKeyHeader) || request.headers.authorization) {
         throw new UnauthorizedException('Send one API key credential only');
       }
@@ -346,10 +349,16 @@ export class JwtAuthGuard implements CanActivate {
     }
     const isPlatformRoute = this.isPlatformOnlyPath(path);
     if (!isPlatformRoute) return null;
+    // Key management requires a human session so a stolen integration key
+    // cannot mint or rotate credentials with broader scopes.
+    if (/\/private\/admin\/api-keys(?:\/|$)/i.test(path)) return null;
     const mappings: Array<[RegExp, string]> = [
       [/\/private\/admin\/action-center(?:\/|$)/i, 'analytics'],
       [/\/private\/admin\/capabilities(?:\/|$)/i, 'configuration'],
       [/\/private\/payment\/gateway\/refund-reviews(?:\/|$)/i, 'payments'],
+      [/\/disputes(?:\/|$)/i, 'disputes'],
+      [/\/geo\/entities(?:\/|$)/i, 'geo'],
+      [/\/trials(?:\/|$)/i, 'billing'],
       // Platform key management rides on the configuration scopes held by
       // platform administrators.
       [/api-keys/i, 'configuration'],

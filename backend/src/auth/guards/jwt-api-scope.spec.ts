@@ -35,4 +35,12 @@ describe('platform API key scope routing', () => {
     expect(scope(path, 'GET', 'workspace')).toBeNull();
     expect(guard.isPlatformOnlyPath('/api/v1/' + path)).toBe(true);
   });
+
+  it('routes domain scopes and requires a session for key management', () => {
+    expect(scope('private/admin/disputes')).toBe('disputes:read');
+    expect(scope('private/admin/disputes/id', 'PATCH')).toBe('disputes:write');
+    expect(scope('geo/entities', 'POST')).toBe('geo:write');
+    expect(scope('admin/trials/expire', 'POST')).toBe('billing:write');
+    expect(scope('private/admin/api-keys', 'POST')).toBeNull();
+  });
 });

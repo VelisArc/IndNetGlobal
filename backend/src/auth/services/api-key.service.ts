@@ -69,6 +69,10 @@ const WORKSPACE_SCOPES = [
 ];
 
 const PLATFORM_SCOPES = [
+  'disputes:read',
+  'disputes:write',
+  'geo:read',
+  'geo:write',
   'organizations:read',
   'organizations:write',
   'users:read',
@@ -213,6 +217,11 @@ const PLATFORM_ROLE_SCOPES: Record<string, string[]> = {
   super_admin: PLATFORM_SCOPES,
   platform_admin: PLATFORM_SCOPES,
   platform_operations: [
+    'disputes:read',
+    'disputes:write',
+    'geo:read',
+    'geo:write',
+    'billing:read',
     'organizations:read',
     'organizations:write',
     'users:read',
@@ -234,6 +243,9 @@ const PLATFORM_ROLE_SCOPES: Record<string, string[]> = {
     'notifications:write',
   ],
   platform_support: [
+    'disputes:read',
+    'geo:read',
+    'configuration:read',
     'organizations:read',
     'users:read',
     'users:write',
@@ -252,6 +264,10 @@ const PLATFORM_ROLE_SCOPES: Record<string, string[]> = {
     'verifications:write',
   ],
   platform_finance: [
+    'disputes:read',
+    'geo:read',
+    'configuration:read',
+    'notifications:read',
     'organizations:read',
     'payments:read',
     'payments:write',
@@ -260,6 +276,8 @@ const PLATFORM_ROLE_SCOPES: Record<string, string[]> = {
     'analytics:read',
   ],
   platform_auditor: [
+    'disputes:read',
+    'geo:read',
     'organizations:read',
     'users:read',
     'teams:read',
@@ -277,6 +295,9 @@ const PLATFORM_ROLE_SCOPES: Record<string, string[]> = {
     'verifications:read',
   ],
   platform_viewer: [
+    'disputes:read',
+    'geo:read',
+    'configuration:read',
     'organizations:read',
     'users:read',
     'teams:read',

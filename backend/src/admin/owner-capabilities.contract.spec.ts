@@ -13,6 +13,8 @@ import { FeedbackController } from '../feedback/feedback.controller';
 import { GeoController } from '../geo/geo.controller';
 import { PublicProfileController } from '../public-profile/public-profile.controller';
 import { PaymentGatewayController } from '../payment/payment-gateway.controller';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { ApiKeyService } from '../auth/services/api-key.service';
 
 describe('registered owner workflows', () => {
   const controllers = [AdminController, OwnerCapabilitiesController, ActivityAdminController,
@@ -51,6 +53,26 @@ describe('registered owner workflows', () => {
             mismatches.push(role + ' can open ' + page.path + ' but cannot read ' + route.path);
           }
         }
+      }
+    }
+    expect(mismatches).toEqual([]);
+  });
+
+  it('routes platform key permissions to a scope available to each authorized role', () => {
+    const guard = Object.create(JwtAuthGuard.prototype) as any;
+    const mismatches: string[] = [];
+    for (const page of pages) for (const route of page.routes) {
+      const path = '/api/v1' + route.path;
+      if (!guard.isPlatformOnlyPath(path) || !route.roles?.length) continue;
+      // Credential management is deliberately restricted to human sessions.
+      if (route.path.startsWith('/private/admin/api-keys')) {
+        expect(guard.requiredApiScope(path, route.method, 'platform')).toBeNull();
+        continue;
+      }
+      const scope = guard.requiredApiScope(path, route.method, 'platform');
+      for (const role of route.roles) {
+        if (!scope || !ApiKeyService.roleCanUseScope('platform', role, scope))
+          mismatches.push(role + ' ' + route.method + ' ' + route.path + ' -> ' + scope);
       }
     }
     expect(mismatches).toEqual([]);

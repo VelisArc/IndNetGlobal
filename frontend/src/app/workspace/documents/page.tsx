@@ -86,6 +86,7 @@ export default function DocumentsPage() {
 
   useEffect(() => {
     if (canViewVersions) void fetchDocs();
+    else setLoading(false);
   }, [canViewVersions]);
 
   const filtered = docs.filter((doc) => {
@@ -250,7 +251,9 @@ export default function DocumentsPage() {
           />
         </div>
 
-        {loading ? (
+        {!canViewVersions ? (
+          <div role="alert" className="text-sm text-text-secondary">You do not have permission to view documents.</div>
+        ) : loading ? (
           <div className="space-y-3">{[1, 2, 3].map((i) => (<Skeleton key={i} variant="card" />))}</div>
         ) : loadError ? (
           <div role="alert" className="space-y-2">

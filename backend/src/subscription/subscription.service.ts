@@ -8,7 +8,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, MoreThanOrEqual, IsNull, Brackets, EntityManager } from 'typeorm';
+import { Repository, MoreThanOrEqual, IsNull, Brackets, EntityManager, In } from 'typeorm';
 import { createHash } from 'node:crypto';
 import {
   Subscription,
@@ -502,7 +502,7 @@ export class SubscriptionService implements OnModuleInit {
       relations: ['buyer_organization', 'supplier_organization'],
     });
     if (!inquiry) throw new NotFoundException('Inquiry not found');
-    if (inquiry.buyer_org_id !== orgId && inquiry.supplier_org_id !== orgId) {
+    if (!orgId || (inquiry.buyer_org_id !== orgId && inquiry.supplier_org_id !== orgId)) {
       throw new NotFoundException('Inquiry not accessible');
     }
 
@@ -571,34 +571,36 @@ export class SubscriptionService implements OnModuleInit {
   }
 
   async getInquiryReplies(orgId: string, inquiryId: string): Promise<any[]> {
-    await this.getInquiryDetails(orgId, inquiryId);
+    const inquiry = await this.getInquiryDetails(orgId, inquiryId);
     const replies = await this.replyRepo.find({
       where: { inquiry_id: inquiryId },
-      order: { created_at: 'ASC' },
+      order: { created_at: 'ASC', id: 'ASC' },
     });
-
-    return Promise.all(
-      replies.map(async (reply) => {
-        let senderUser = null;
-        if (reply.sender_user_id) {
-          senderUser = await this.userRepo.findOne({
-            where: { id: reply.sender_user_id },
-            select: [
-              'id',
-              'first_name',
-              'last_name',
-              'email',
-              'avatar_url',
-              'role',
-            ] as any,
-          });
-        }
-        return {
-          ...reply,
-          sender_user: senderUser,
-        };
-      }),
-    );
+    if (!replies.length) return [];
+    // Resolve only identities belonging to the organization recorded on the reply.
+    // Never expose private email addresses to the counterparty.
+    const byOrganization = new Map<string, Set<string>>();
+    for (const reply of replies) {
+      if (!reply.sender_user_id || !reply.sender_org_id ||
+          ![inquiry.buyer_org_id, inquiry.supplier_org_id].includes(reply.sender_org_id)) continue;
+      const ids = byOrganization.get(reply.sender_org_id) || new Set<string>();
+      ids.add(reply.sender_user_id);
+      byOrganization.set(reply.sender_org_id, ids);
+    }
+    const users = byOrganization.size ? await this.userRepo.find({
+      where: [...byOrganization].map(([organization_id, ids]) => ({
+        organization_id, id: In([...ids]),
+      })),
+      select: ['id', 'organization_id', 'first_name', 'last_name', 'avatar_url'],
+    }) : [];
+    const identities = new Map(users.map(user => [
+      `${user.organization_id}:${user.id}`, {
+        first_name: user.first_name, last_name: user.last_name, avatar_url: user.avatar_url,
+      },
+    ]));
+    return replies.map(reply => ({
+      ...reply, sender_user: identities.get(`${reply.sender_org_id}:${reply.sender_user_id}`) || null,
+    }));
   }
 
   async updateInquiryStatus(

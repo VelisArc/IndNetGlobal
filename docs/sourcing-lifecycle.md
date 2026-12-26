@@ -11,7 +11,8 @@ the change and audit record. Socket delivery and delivery-history publication
 occur after commit. Email and webhook jobs are processed by the existing
 notification worker. Replayed creation and cancellation do not enqueue a
 second notification. Replies notify the counterparty without including the
-message in email.
+message in email. Reply identities are resolved in batches within the recorded
+partner organization and omit private email addresses.
 
 The SQLite integration run exercises sequential transitions and rollback.
 The PostgreSQL CI run also races two suppliers for one open request. Run

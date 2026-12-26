@@ -86,7 +86,7 @@ interface InquiryReply {
   sender_org_id: string;
   message: string;
   created_at: string;
-  sender_user?: { first_name: string; last_name: string; email: string; avatar_url?: string };
+  sender_user?: { first_name: string; last_name: string; avatar_url?: string };
 }
 
 export default function InquiriesPage() {

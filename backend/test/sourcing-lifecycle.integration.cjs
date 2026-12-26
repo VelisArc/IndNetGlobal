@@ -49,6 +49,11 @@ const { NotificationDeliveryJob } = require('../dist/notifications/entities/noti
     await service.replyToInquiry(supplier.id, supplierUser.id, first.id, 'Quote details');
     assert.equal((await repo(Inquiry).findOneByOrFail({ id: first.id })).status, 'responded');
     assert.equal(await repo(Notification).countBy({ user_id: buyerUser.id, type: 'inquiry_reply' }), 1);
+    await repo(InquiryReply).save({ inquiry_id: first.id, sender_user_id: rivalUser.id,
+      sender_org_id: supplier.id, message: 'Historical mismatched identity' });
+    const replies = await service.getInquiryReplies(buyer.id, first.id);
+    assert.equal(replies.find(r => r.sender_user_id === supplierUser.id).sender_user.email, undefined);
+    assert.equal(replies.find(r => r.sender_user_id === rivalUser.id).sender_user, null);
     await service.decideSourcingRequest(buyer.id, buyerUser.id, first.id, 'approved');
     await assert.rejects(service.cancelSourcingRequest(buyer.id, buyerUser.id, first.id));
     await assert.rejects(service.updateInquiryStatus(buyer.id, first.id, 'pending'));

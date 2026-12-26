@@ -86,7 +86,13 @@ export class NotificationDeliveryWorker implements OnModuleInit, OnModuleDestroy
         await this.notifications.recordWebhookDelivery(job, 'skipped');
         return 'skipped';
       }
-      const sent = await deliverWorkspaceWebhook(url, job.subject, job.body, job.event_id);
+      let sent = false;
+      try {
+        sent = await deliverWorkspaceWebhook(url, job.subject, job.body, job.event_id);
+      } catch {
+        // Treat unexpected transport failures like provider failures so the
+        // retry schedule and attempt limit still apply.
+      }
       if (sent || job.attempts >= MAX_ATTEMPTS) {
         const status = sent ? 'sent' : 'failed';
         await this.finish(job, { status, completed_at: now, last_error: sent ? null : 'webhook_unavailable' });

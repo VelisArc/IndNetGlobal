@@ -90,7 +90,8 @@ interface InquiryReply {
 }
 
 export default function InquiriesPage() {
-  const { isPersonal } = useAccountKind();
+  const { kind, isLoading: kindLoading } = useAccountKind();
+  const isPersonal = kind !== 'company';
   const { user } = useAuthStore();
   const [sentInquiries, setSentInquiries] = useState<Inquiry[]>([]);
   const [receivedInquiries, setReceivedInquiries] = useState<Inquiry[]>([]);
@@ -226,7 +227,7 @@ export default function InquiriesPage() {
   // Who created, replied to or changed this inquiry — the deal's audit trail.
   useEffect(() => {
     let cancelled = false;
-    if (!selectedInquiry?.id) {
+    if (!selectedInquiry?.id || kind !== 'company' || kindLoading) {
       setRecordTrail([]);
       return;
     }
@@ -240,7 +241,7 @@ export default function InquiriesPage() {
     return () => {
       cancelled = true;
     };
-  }, [selectedInquiry?.id]);
+  }, [selectedInquiry?.id, kind, kindLoading]);
 
   const handleCreateInquiry = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -283,9 +284,13 @@ export default function InquiriesPage() {
   };
 
   useEffect(() => {
-    fetchAllData();
+    if (kindLoading) return;
+    void fetchAllData();
+    void fetchSuppliers();
+  }, [kind, kindLoading]);
+
+  useEffect(() => {
     loadConfig();
-    fetchSuppliers();
 
     const handleUpdate = (e: Event) => {
       const customEvent = e as CustomEvent;

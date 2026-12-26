@@ -248,6 +248,8 @@ export class CancelReturnDto {
 }
 
 export class RecoverReturnDto {
+  @IsOptional() @IsUUID() client_request_id?: string;
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 4 }) @Min(0.0001) @Max(MAX_STOCK_QUANTITY) quantity?: number;
   @IsInt() @Min(1) version: number;
   @Transform(trim) @IsString() @MinLength(3) @MaxLength(2000) reason: string;
   @IsBoolean() physical_return_confirmed: boolean;

@@ -17,6 +17,7 @@ import {
   ACTIVE_RETURN_STATUSES,
   InboundReturn,
   InboundReturnEvent,
+  InboundReturnRecovery,
   OPEN_RETURN_STATUSES,
 } from './entities/inbound-return.entity';
 import {
@@ -438,7 +439,7 @@ export class InboundReturnsService {
         const priorRow = await manager
           .getRepository(InboundReturn)
           .createQueryBuilder('ret')
-          .select('COALESCE(SUM(ret.returned_quantity), 0)', 'returned')
+          .select('COALESCE(SUM(ret.returned_quantity - ret.recovered_quantity), 0)', 'returned')
           .where(
             'ret.organization_id = :org AND ret.receipt_id = :receipt AND ret.status IN (:...statuses)',
             {
@@ -1067,7 +1068,7 @@ export class InboundReturnsService {
               amount: dto.amount,
               reason:
                 dto.reason?.trim() ||
-                `Supplier return ${current.return_number} (${current.returned_quantity} ${current.unit || 'units'} of ${current.sku})`,
+                `Supplier return ${current.return_number} (${stockQuantity(stockUnits(current.returned_quantity) - stockUnits(current.recovered_quantity || 0))} ${current.unit || 'units'} of ${current.sku})`,
               notes:
                 dto.notes?.trim() ||
                 `Linked to return ${current.return_number} on receipt ${current.receipt_id}`,
@@ -1171,8 +1172,8 @@ export class InboundReturnsService {
   private async restoreReturnStock(
     manager: EntityManager, actor: Actor, record: InboundReturn,
     reason: string, mode: 'cancelled' | 'recovered',
+    qtyUnits = stockUnits(record.returned_quantity),
   ) {
-    const qtyUnits = stockUnits(record.returned_quantity);
     if (!record.stock_reversed || !Number.isSafeInteger(qtyUnits) || qtyUnits <= 0) {
       throw new ConflictException('This return has no stock movement to restore');
     }
@@ -1307,7 +1308,7 @@ export class InboundReturnsService {
         item_id: item.id,
         warehouse_id: item.warehouse_id,
         movement_type: 'in',
-        quantity: record.returned_quantity,
+        quantity: stockQuantity(qtyUnits),
         reference: record.return_number,
         reference_type: mode === 'recovered' ? 'inbound_return_recovery' : 'inbound_return_cancel',
         notes: `${mode === 'recovered' ? 'Recovered' : 'Cancelled'} return: ${reason}`.slice(0, 2000),
@@ -1348,27 +1349,84 @@ export class InboundReturnsService {
         typeof dto.reason !== 'string' || dto.reason.trim().length < 3) {
       throw new BadRequestException('Confirm physical receipt, absence of credit, and provide a reason');
     }
-    await this.db.transaction(async (manager) => {
-      const record = await this.getReturn(actor, id, manager, true);
-      if (record.status === 'recovered') return;
-      this.assertVersion(record, dto.version);
-      if (record.return_type !== 'supplier_return' || !['dispatched', 'acknowledged'].includes(record.status)) {
-        throw new ConflictException('Only dispatched or acknowledged supplier returns can be recovered');
-      }
-      if (record.credit_note_invoice_id || record.credit_status === 'credited') {
-        throw new ConflictException('Reverse the linked credit note through finance before reconciling this return');
-      }
-      const { reverseMovement, plan } = await this.restoreReturnStock(manager, actor, record, dto.reason.trim(), 'recovered');
-      await this.updateReturn(manager, record, {
-        status: 'recovered', stock_reversed: false, reverse_movement_id: reverseMovement.id,
-        closed_at: new Date(), credit_status: record.credit_status === 'pending_claim' ? 'waived' : record.credit_status,
+    const reason = dto.reason.trim();
+    const hasQuantity = dto.quantity !== undefined;
+    if (hasQuantity !== Boolean(dto.client_request_id)) {
+      throw new BadRequestException('Provide both quantity and client_request_id for a recovery request');
+    }
+    if (hasQuantity && (!Number.isFinite(dto.quantity) || stockUnits(dto.quantity!) <= 0 ||
+        stockQuantity(stockUnits(dto.quantity!)) !== dto.quantity || dto.quantity! > MAX_STOCK_QUANTITY)) {
+      throw new BadRequestException('Recovery quantity must be a positive supported value');
+    }
+    try {
+      await this.db.transaction(async manager => {
+        const record = await this.getReturn(actor, id, manager, true);
+        const recoveries = manager.getRepository(InboundReturnRecovery);
+        if (dto.client_request_id) {
+          const existing = await recoveries.findOne({ where: {
+            organization_id: this.org(actor), client_request_id: dto.client_request_id,
+          } });
+          if (existing) {
+            if (existing.return_id !== id || stockUnits(existing.quantity) !== stockUnits(dto.quantity!) || existing.reason !== reason) {
+              throw new ConflictException('Recovery request ID was used with different details');
+            }
+            return;
+          }
+        } else if (record.status === 'recovered') {
+          return;
+        }
+        this.assertVersion(record, dto.version);
+        if (record.return_type !== 'supplier_return' || !['dispatched', 'acknowledged'].includes(record.status)) {
+          throw new ConflictException('Only dispatched or acknowledged supplier returns can be recovered');
+        }
+        if (record.credit_note_invoice_id || record.credit_status === 'credited') {
+          throw new ConflictException('Reverse the linked credit note through finance before reconciling this return');
+        }
+        const alreadyRecovered = stockUnits(record.recovered_quantity || 0);
+        if (!dto.client_request_id && alreadyRecovered) {
+          throw new ConflictException('Use a recovery request ID after a partial recovery');
+        }
+        const remaining = stockUnits(record.returned_quantity) - alreadyRecovered;
+        const quantity = hasQuantity ? stockUnits(dto.quantity!) : remaining;
+        if (quantity <= 0 || quantity > remaining) {
+          throw new ConflictException('Recovery exceeds the remaining returned quantity');
+        }
+        if (record.order_line_id && quantity % 10000 !== 0) {
+          throw new BadRequestException('PO-linked recoveries must use whole units');
+        }
+        const { reverseMovement, plan } = await this.restoreReturnStock(manager, actor, record, reason, 'recovered', quantity);
+        const complete = quantity === remaining;
+        const cents = record.credit_amount == null ? undefined : invoiceCents(record.credit_amount);
+        const remainingCredit = cents === undefined ? undefined :
+          Number((cents * BigInt(remaining - quantity) + BigInt(Math.floor(remaining / 2))) / BigInt(remaining)) / 100;
+        await this.updateReturn(manager, record, {
+          recovered_quantity: stockQuantity(alreadyRecovered + quantity),
+          ...(complete ? { status: 'recovered' as const, stock_reversed: false, closed_at: new Date(),
+            credit_status: record.credit_status === 'pending_claim' ? 'waived' as const : record.credit_status } : {}),
+          ...(remainingCredit === undefined ? {} : { credit_amount: remainingCredit }),
+          reverse_movement_id: reverseMovement.id,
+        });
+        const recovery = await recoveries.save({
+          organization_id: this.org(actor), return_id: record.id,
+          client_request_id: dto.client_request_id || randomUUID(), quantity: stockQuantity(quantity),
+          movement_id: reverseMovement.id, actor_id: actor.id, reason,
+        });
+        await this.addEvent(manager, actor, record.id, complete ? 'recovered' : 'partially_recovered',
+          `Restored ${stockQuantity(quantity)} units from supplier return. Reason: ${reason}`,
+          { recovery_id: recovery.id, quantity: stockQuantity(quantity), reverse_movement_id: reverseMovement.id,
+            physical_return_confirmed: true, no_credit_confirmed: true });
+        await this.addPlanEvent(manager, actor, plan.id, 'return_recovered',
+          `${record.return_number}: ${stockQuantity(quantity)} units restored`, { return_id: record.id, recovery_id: recovery.id });
+        await manager.getRepository(AuditLog).save({
+          organization_id: this.org(actor), actor_user_id: actor.id, action: 'inbound.return_recovered',
+          resource_type: 'inbound_return', resource_id: record.id,
+          metadata: { recovery_id: recovery.id, quantity: stockQuantity(quantity), movement_id: reverseMovement.id },
+        });
       });
-      await this.addEvent(manager, actor, record.id, 'recovered',
-        `Goods returned from supplier and restored to stock. Reason: ${dto.reason.trim()}`,
-        { reverse_movement_id: reverseMovement.id, physical_return_confirmed: true, no_credit_confirmed: true });
-      await this.addPlanEvent(manager, actor, plan.id, 'return_recovered',
-        `${record.return_number} recovered; stock restored`, { return_id: record.id });
-    });
+    } catch (error) {
+      if (isUniqueViolation(error)) throw new ConflictException('Recovery request ID was already used');
+      throw error;
+    }
     return this.detail(actor, id);
   }
 

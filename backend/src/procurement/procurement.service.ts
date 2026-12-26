@@ -2976,7 +2976,7 @@ export class ProcurementService {
           { orgId, poId, activeStatuses: ACTIVE_RETURN_STATUSES },
         )
         .select('ret.order_line_id', 'order_item_id')
-        .addSelect('SUM(ret.returned_quantity)', 'returned')
+        .addSelect('SUM(ret.returned_quantity - ret.recovered_quantity)', 'returned')
         .addSelect('COUNT(*)', 'return_count')
         .addSelect(
           "SUM(CASE WHEN ret.credit_status = 'pending_claim' THEN 1 ELSE 0 END)",

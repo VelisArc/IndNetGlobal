@@ -55,6 +55,7 @@ export type ReturnCreditStatus = (typeof RETURN_CREDIT_STATUSES)[number];
 
 @Entity('inbound_rma_returns')
 @Check('CHK_inbound_rma_return_quantity', 'returned_quantity > 0')
+@Check('CHK_inbound_return_recovered_quantity', "recovered_quantity >= 0 AND recovered_quantity <= returned_quantity AND (status <> 'recovered' OR recovered_quantity = returned_quantity) AND (recovered_quantity < returned_quantity OR status = 'recovered') AND (status <> 'cancelled' OR recovered_quantity = 0)")
 @Check('CHK_inbound_rma_recovered_evidence', "status <> 'recovered' OR (stock_reversed = false AND reverse_movement_id IS NOT NULL AND credit_note_invoice_id IS NULL AND credit_status <> 'credited')")
 @Index('UQ_inbound_rma_return_number', ['organization_id', 'return_number'], {
   unique: true,
@@ -94,6 +95,7 @@ export class InboundReturn {
   @Column('varchar', { length: 30, default: 'supplier_return' })
   return_type: InboundReturnType;
   @Column('decimal', { precision: 12, scale: 4 }) returned_quantity: number;
+  @Column('decimal', { precision: 12, scale: 4, default: 0 }) recovered_quantity: number;
   @Column({ default: false }) reopen_commitment: boolean;
   @Column('varchar', { length: 40, default: 'quality_failure' })
   reason_category: ReturnReasonCategory;
@@ -143,5 +145,22 @@ export class InboundReturnEvent {
     string,
     unknown
   >;
+  @CreateDateColumn() created_at: Date;
+}
+
+/** Immutable physical recoveries, each identified by a client retry key. */
+@Entity('inbound_return_recoveries')
+@Check('CHK_inbound_return_recovery_quantity', 'quantity > 0')
+@Index('UQ_inbound_return_recovery_request', ['organization_id', 'client_request_id'], { unique: true })
+@Index('IDX_inbound_return_recovery_history', ['organization_id', 'return_id', 'created_at'])
+export class InboundReturnRecovery {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column() organization_id: string;
+  @Column('uuid') return_id: string;
+  @Column('uuid') client_request_id: string;
+  @Column('decimal', { precision: 12, scale: 4 }) quantity: number;
+  @Column('uuid') movement_id: string;
+  @Column('uuid') actor_id: string;
+  @Column('text') reason: string;
   @CreateDateColumn() created_at: Date;
 }

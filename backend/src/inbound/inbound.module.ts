@@ -9,6 +9,7 @@ import {
 import {
   InboundReturn,
   InboundReturnEvent,
+  InboundReturnRecovery,
 } from './entities/inbound-return.entity';
 import { InboundController } from './inbound.controller';
 import { InboundService } from './inbound.service';
@@ -25,6 +26,7 @@ import { ReceiptLotAllocationService } from './receipt-lot-allocation.service';
       InboundEvent,
       InboundReturn,
       InboundReturnEvent,
+      InboundReturnRecovery,
       ReceiptLotAllocation,
     ]),
   ],

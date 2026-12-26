@@ -96,6 +96,8 @@ export function InboundReturnsPanel({
   const [notes, setNotes] = useState("");
   const [physicalConfirmed, setPhysicalConfirmed] = useState(false);
   const [noCreditConfirmed, setNoCreditConfirmed] = useState(false);
+  const [recoveryQuantity, setRecoveryQuantity] = useState("");
+  const recoveryRequest = useRef<{ id: string; returnId: string; version: number } | null>(null);
   const [invoiceId, setInvoiceId] = useState("");
   const [creditAmount, setCreditAmount] = useState("");
   const [invoices, setInvoices] = useState<
@@ -242,9 +244,11 @@ export function InboundReturnsPanel({
         toast.success("Return cancelled and stock restored");
       } else if (kind === "recover") {
         await apiPost(`${BASE}/returns/${detail.id}/recover`, {
-          version: detail.version, reason: notes,
+          version: detail.version, reason: notes, quantity: Number(recoveryQuantity),
+          client_request_id: recoveryRequest.current?.id,
           physical_return_confirmed: physicalConfirmed, no_credit_confirmed: noCreditConfirmed,
         });
+        recoveryRequest.current = null;
         toast.success("Returned goods restored to stock");
       }
       setActionModal("");
@@ -532,6 +536,9 @@ export function InboundReturnsPanel({
                 <p className="text-xs text-text-muted">Quantity</p>
                 <p className="font-semibold">
                   {stockNumber(detail.returned_quantity)} {detail.unit || "units"}
+                  {Number(detail.recovered_quantity || 0) > 0 && <span className="block text-xs text-text-muted">
+                    {stockNumber(detail.recovered_quantity)} recovered
+                  </span>}
                 </p>
               </div>
               <div>
@@ -614,6 +621,10 @@ export function InboundReturnsPanel({
                   !detail.credit_note_invoice_id && (
                     <Button variant="outline" onClick={() => {
                       setNotes(""); setPhysicalConfirmed(false); setNoCreditConfirmed(false);
+                      setRecoveryQuantity(String(Math.round((Number(detail.returned_quantity) - Number(detail.recovered_quantity || 0)) * 10000) / 10000));
+                      if (recoveryRequest.current?.returnId !== detail.id || recoveryRequest.current.version !== detail.version) {
+                        recoveryRequest.current = { id: crypto.randomUUID(), returnId: detail.id, version: detail.version };
+                      }
                       setActionModal("recover");
                     }}>Record goods returned to stock</Button>
                   )}
@@ -760,14 +771,19 @@ export function InboundReturnsPanel({
       <Modal isOpen={actionModal === "recover"} onClose={() => !busy && setActionModal("")}
         title="Recover dispatched goods">
         <div className="space-y-3">
-          <p className="text-sm text-text-muted">Restore the full return quantity and its lot after physical receipt. Replacement receipts and linked credit notes can prevent recovery.</p>
+          <p className="text-sm text-text-muted">Restore the physically received quantity and its lot. Replacement receipts and linked credit notes can prevent recovery.</p>
+          <Input label="Quantity received" type="number" min={detail?.order_line_id ? 1 : 0.0001}
+            step={detail?.order_line_id ? 1 : 0.0001} value={recoveryQuantity} onChange={e => setRecoveryQuantity(e.target.value)} />
           <Input label="Recovery reason" minLength={3} maxLength={2000} value={notes}
             onChange={e => setNotes(e.target.value)} />
           <label className="flex gap-2 text-sm"><input type="checkbox" checked={physicalConfirmed}
-            onChange={e => setPhysicalConfirmed(e.target.checked)} /> The full quantity was physically received and is usable.</label>
+            onChange={e => setPhysicalConfirmed(e.target.checked)} /> The entered quantity was physically received and is usable.</label>
           <label className="flex gap-2 text-sm"><input type="checkbox" checked={noCreditConfirmed}
             onChange={e => setNoCreditConfirmed(e.target.checked)} /> No supplier credit was issued for this return.</label>
-          <Button isLoading={busy === "recover"} disabled={notes.trim().length < 3 || !physicalConfirmed || !noCreditConfirmed}
+          <Button isLoading={busy === "recover"} disabled={notes.trim().length < 3 || !physicalConfirmed || !noCreditConfirmed ||
+            !detail || !Number.isFinite(Number(recoveryQuantity)) || Number(recoveryQuantity) <= 0 ||
+            Number(recoveryQuantity) > Math.round((Number(detail.returned_quantity) - Number(detail.recovered_quantity || 0)) * 10000) / 10000 ||
+            Boolean(detail.order_line_id && !Number.isInteger(Number(recoveryQuantity)))}
             onClick={() => void runAction("recover")}>Confirm stock recovery</Button>
         </div>
       </Modal>

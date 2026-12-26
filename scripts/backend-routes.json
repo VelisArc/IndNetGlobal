@@ -414,6 +414,13 @@
  },
  {
   "file": "backend\\src\\analytics\\analytics.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/analytics/reports/:id/history",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER"
+ },
+ {
+  "file": "backend\\src\\analytics\\analytics.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/analytics/reports/:id/generate",
   "pub": false,
@@ -3141,6 +3148,20 @@
   "path": "/api/v1/private/inventory/alerts",
   "pub": false,
   "roles": ""
+ },
+ {
+  "file": "backend\\src\\marketplace\\marketplace-variant-returns.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/marketplace/orders/:id/variant-returns",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.WORKSPACE_OWNER, Role.SUPER_ADMIN"
+ },
+ {
+  "file": "backend\\src\\marketplace\\marketplace-variant-returns.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/marketplace/orders/:id/variant-returns",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.WORKSPACE_OWNER, Role.SUPER_ADMIN"
  },
  {
   "file": "backend\\src\\marketplace\\marketplace.controller.ts",

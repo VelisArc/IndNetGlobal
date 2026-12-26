@@ -40,7 +40,7 @@ const { CompanyProfile } = require('../dist/public-profile/entities/company-prof
       productRepo, orderRepo: db.getRepository(MarketplaceOrder), userRepo: db.getRepository(User),
       profileRepo: db.getRepository(CompanyProfile), auditService, notifyOrderEvent: async () => {},
       notifications: require('./support/test-notifications.cjs').testNotifications(db),
-      closeOpenShippingRequests: async () => {},
+      closeOpenShippingRequests: async () => [],
     });
     const user = { id: actor, organization_id: buyer };
     const order = { product_id: product.id, shipping_address: { name: 'Buyer', phone: '1234567890',

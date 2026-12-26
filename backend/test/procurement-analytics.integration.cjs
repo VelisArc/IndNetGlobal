@@ -22,7 +22,7 @@ const { Organization } = require('../dist/iam/entities/organization.entity');
         created_at: new Date('2000-01-01T00:00:00Z') },
     ]);
     const service = Object.assign(Object.create(AnalyticsService.prototype), {
-      poRepo, reportRepo: db.getRepository(Report),
+      poRepo, reportRepo: db.getRepository(Report), auditService: { log: async () => {} },
     });
     const inr = await service.getDashboard(org, 'month', 'INR');
     assert.equal(inr.summary.total_procurement_value, 100);

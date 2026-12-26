@@ -37,9 +37,9 @@ export class IntegrationDeliveryController {
   }
 
   @Post('subscriptions/:id/requeue')
-  requeue(@Req() req: any, @Param('id') id: string) {
+  requeue(@Req() req: any, @Param('id') id: string, @Body() body: any) {
     this.session(req);
-    return this.service.requeue(req.user.organization_id, req.user.id, id);
+    return this.service.requeue(req.user.organization_id, req.user.id, id, body?.delivery_ids);
   }
 
   @Get('subscriptions/:id/deliveries')

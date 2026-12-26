@@ -83,6 +83,9 @@ const { IntegrationDeliveryHistory20270103100000 } = require('../dist/migrations
     assert.equal((await service.claim(org, key.id, 10)).events.length, 0);
     assert.equal((await service.configuration(org)).subscriptions[0].dead_lettered, 1);
     assert.equal((await service.history(org, sub.id, 1, 25, 'failed')).total, 1);
+    await assert.rejects(service.requeue(org, actor, sub.id, [exhausted.id, randomUUID()]));
+    await assert.rejects(service.requeue(org, actor, sub.id, [exhausted.id, exhausted.id]));
+    assert.equal((await service.history(org, sub.id, 1, 25, 'failed')).total, 1);
     const historyPage = await service.history(org, sub.id, 2, 1);
     assert.equal(historyPage.total, 2);
     assert.equal(historyPage.totalPages, 2);
@@ -92,9 +95,16 @@ const { IntegrationDeliveryHistory20270103100000 } = require('../dist/migrations
     const recovered = await service.claim(org, key.id, 10);
     assert.equal(recovered.events[0].attempt, 1);
     await service.settle(org, key.id, recovered.lease_token, [recovered.events[0].id], 'acknowledge');
+    await audit.log(event);
+    const selectedFailure = await repo(IntegrationDelivery).findOneByOrFail({ subscription_id: sub.id, acknowledged_at: require('typeorm').IsNull() });
+    await repo(IntegrationDelivery).update(selectedFailure.id, { attempts: 10 });
+    assert.equal((await service.claim(org, key.id, 10)).events.length, 0);
+    assert.equal((await service.requeue(org, actor, sub.id, [selectedFailure.id])).requeued, 1);
+    const selectedRecovery = await service.claim(org, key.id, 10);
+    await service.settle(org, key.id, selectedRecovery.lease_token, [selectedFailure.id], 'acknowledge');
     await service.setEnabled(org, actor, sub.id, false);
     await audit.log(event);
-    assert.equal(await repo(IntegrationDelivery).count(), 2);
+    assert.equal(await repo(IntegrationDelivery).count(), 3);
     await service.setEnabled(org, actor, sub.id, true);
     await audit.log(event);
     await repo(ApiKey).update(key.id, { scopes: ['integrations:write'] });

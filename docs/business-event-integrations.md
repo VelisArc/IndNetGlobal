@@ -47,6 +47,10 @@ with GET `/api/v1/private/integrations/subscriptions/:id/deliveries`.
 The optional `state` filter accepts pending, leased, retrying, failed, or
 acknowledged. Use `page` and `limit` for pagination, with a maximum limit of
 100. History excludes lease tokens and audit metadata.
+Select failed deliveries in history to requeue only those entries. The
+requeue endpoint also accepts an optional `{"delivery_ids":["<uuid>"]}`
+body containing up to 1,000 unique failed delivery IDs. The operation rejects
+the entire selection if any ID is no longer failed in that subscription.
 
 Apply `IntegrationDeliveries20270101090000` before starting the release.
 Apply `IntegrationDeliveryRecovery20270102100000` for retry and recovery state.

@@ -87,7 +87,7 @@ export function IntegrationEventSettings() {
             onClick={() => setHistoryId(historyId === sub.id ? '' : sub.id)}>History</Button>
           <Button variant="outline" size="sm" disabled={busy} onClick={() => void toggle(sub)}>{sub.enabled ? 'Pause' : 'Resume'}</Button>
           </div>
-          {historyId === sub.id && <IntegrationDeliveryHistory key={sub.id} subscriptionId={sub.id} />}
+          {historyId === sub.id && <IntegrationDeliveryHistory key={sub.id} subscriptionId={sub.id} onChanged={load} />}
         </div>)}
       </div>
     </>}

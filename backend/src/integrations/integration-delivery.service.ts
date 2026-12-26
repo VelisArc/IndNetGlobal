@@ -157,23 +157,33 @@ export class IntegrationDeliveryService {
     });
   }
 
-  async requeue(org: string, actor: string, id: string) {
+  async requeue(org: string, actor: string, id: string, deliveryIds?: unknown) {
     requireUuid(id, 'subscription_id');
     if (!org || !actor) throw new ForbiddenException('Workspace administrator required');
+    if (deliveryIds !== undefined) {
+      if (!Array.isArray(deliveryIds) || !deliveryIds.length || deliveryIds.length > 1000 ||
+          new Set(deliveryIds).size !== deliveryIds.length)
+        throw new BadRequestException('Provide 1 to 1000 unique delivery IDs');
+      for (const deliveryId of deliveryIds) requireUuid(deliveryId, 'delivery_id');
+    }
     return this.db.transaction(async manager => {
       const subscription = await manager.getRepository(IntegrationSubscription).findOneBy({ id, organization_id: org });
       if (!subscription) throw new NotFoundException('Subscription not found');
       await this.lock(manager, org, subscription.api_key_id);
       const repo = manager.getRepository(IntegrationDelivery);
-      const rows = await repo.createQueryBuilder('d').where('d.organization_id = :org AND d.subscription_id = :id', { org, id })
-        .andWhere('d.dead_lettered_at IS NOT NULL AND d.acknowledged_at IS NULL')
-        .orderBy('d.created_at', 'ASC').addOrderBy('d.id', 'ASC').limit(1000).getMany();
+      const query = repo.createQueryBuilder('d').where('d.organization_id = :org AND d.subscription_id = :id', { org, id })
+        .andWhere('d.dead_lettered_at IS NOT NULL AND d.acknowledged_at IS NULL');
+      if (Array.isArray(deliveryIds)) query.andWhere('d.id IN (:...deliveryIds)', { deliveryIds });
+      const rows = await query.orderBy('d.created_at', 'ASC').addOrderBy('d.id', 'ASC').limit(1000).getMany();
+      if (Array.isArray(deliveryIds) && rows.length !== deliveryIds.length)
+        throw new ConflictException('One or more deliveries are not failed in this subscription');
       if (!rows.length) return { requeued: 0 };
       await repo.update({ id: In(rows.map(row => row.id)) }, {
         attempts: 0, dead_lettered_at: null, lease_token: null, lease_until: null, available_at: new Date(),
       });
       await this.audit.log({ organization_id: org, actor_user_id: actor, action: 'integration.deliveries_requeued',
-        resource_type: 'integration_subscription', resource_id: id, metadata: { count: rows.length } }, manager);
+        resource_type: 'integration_subscription', resource_id: id,
+        metadata: { count: rows.length, ...(Array.isArray(deliveryIds) ? { delivery_ids: deliveryIds } : {}) } }, manager);
       return { requeued: rows.length };
     });
   }

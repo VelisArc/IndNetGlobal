@@ -7,6 +7,7 @@ import { User } from '../../iam/entities/user.entity';
 import { JobHealthService } from '../../observability/job-health.service';
 import { DeliveryJobStatus, NotificationDeliveryJob } from '../entities/notification-delivery-job.entity';
 import { workspaceNotificationChannels } from '../notification-channel-policy';
+import { canManageWorkspaceReports } from '../../utils/report-access.util';
 import { deliverWorkspaceWebhook, webhookAdminEnabled, webhookFingerprint, workspaceWebhook } from '../workspace-webhook';
 import { NotificationService } from './notification.service';
 import { WorkspaceWebhookConfigService } from './workspace-webhook-config.service';
@@ -115,6 +116,7 @@ export class NotificationDeliveryWorker implements OnModuleInit, OnModuleDestroy
     });
     const fingerprint = user?.email ? createHash('sha256').update(user.email.trim().toLowerCase()).digest('hex') : '';
     if (!user || !user.email_verified || !user.email || fingerprint !== job.recipient_fingerprint ||
+        (job.notification_type === 'report_generated' && !canManageWorkspaceReports(user.role)) ||
         !workspaceNotificationChannels(user.preferences, job.notification_type).email) {
       await this.finish(job, { status: 'skipped', completed_at: now, last_error: 'recipient_unavailable_or_opted_out' });
       return 'skipped';

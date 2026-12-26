@@ -1,12 +1,13 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { createHash } from 'crypto';
 import { DataSource, EntityManager } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import { User } from '../iam/entities/user.entity';
-import { Notification } from '../notifications/entities/notification.entity';
+import { NotificationService, StagedNotifications } from '../notifications/services/notification.service';
 import { dueScheduleWindow } from '../operations/schedule-calendar';
 import { SCHEDULE_FREQUENCIES, ScheduleFrequency } from '../operations/entities/operation-schedule.entity';
 import { requireDate, requireEnum, requireUuid } from '../utils/validation.util';
+import { canManageWorkspaceReports } from '../utils/report-access.util';
 import { AnalyticsService } from './analytics.service';
 import { Report } from './entities';
 import { ReportSchedule, ReportScheduleRun } from './entities/report-schedule.entity';
@@ -15,8 +16,9 @@ type ScheduleInput = { frequency: ScheduleFrequency; next_due_at: string; enable
 
 @Injectable()
 export class ReportScheduleService {
+  private readonly logger = new Logger(ReportScheduleService.name);
   constructor(private readonly db: DataSource, private readonly analytics: AnalyticsService,
-    private readonly audit: AuditService) {}
+    private readonly audit: AuditService, private readonly notifications: NotificationService) {}
 
   private async schedule(manager: EntityManager, org: string, id: string, lock = false) {
     const row = await manager.getRepository(ReportSchedule).findOne({
@@ -133,6 +135,7 @@ export class ReportScheduleService {
       id: candidate.definition_id, organization_id: candidate.organization_id, status: 'saved',
     });
     const data = definition ? await this.analytics.generateReport(candidate.organization_id, definition.type, definition.parameters || {}) : null;
+    let staged: StagedNotifications | undefined;
     await this.db.transaction(async manager => {
       const row = await this.schedule(manager, candidate.organization_id, candidate.id, true);
       if (!row.enabled || row.archived || row.version !== candidate.version ||
@@ -144,7 +147,7 @@ export class ReportScheduleService {
       const current = await manager.getRepository(Report).findOne({ where: {
         id: row.definition_id, organization_id: row.organization_id, status: 'saved',
       }, ...lock });
-      const allowed = owner && ['owner', 'super_admin', 'workspace_owner', 'org_admin', 'procurement_manager'].includes(owner.role);
+      const allowed = owner && canManageWorkspaceReports(owner.role);
       if (!allowed || !current || !definition || current.type !== definition.type ||
           JSON.stringify(current.parameters) !== JSON.stringify(definition.parameters)) {
         Object.assign(row, { enabled: false, last_error: !allowed ? 'Owner no longer authorized' : 'Definition unavailable or changed',
@@ -161,14 +164,20 @@ export class ReportScheduleService {
       await this.audit.log({ organization_id: row.organization_id, actor_user_id: row.owner_id,
         action: 'report.generated', resource_type: 'analytics_report', resource_id: snapshot.id,
         metadata: { definition_id: current.id, schedule_id: row.id } }, manager);
-      await manager.getRepository(Notification).save({ user_id: row.owner_id, type: 'report_generated',
-        priority: 'normal', title: ('Scheduled report: ' + current.name).slice(0, 300),
-        body: 'A new report snapshot is ready in Workspace Reports.',
-        action_data: { action: '/workspace/analytics', report_id: snapshot.id } });
+      // Report events are private to the owner and never sent to workspace webhooks.
+      staged = await this.notifications.stageWorkspaceNotification(manager, row.organization_id,
+        { type: 'report_generated', priority: 'normal', title: 'Scheduled report ready',
+          body: 'A new report snapshot is ready in Workspace Reports.',
+          metadata: { action: '/workspace/analytics', report_id: snapshot.id } },
+        { userId: row.owner_id, workspaceWebhook: false });
       Object.assign(row, { next_due_at: window.next, last_generated_at: now, retry_after: null,
         failure_count: 0, last_error: null, version: row.version + 1 });
       await manager.getRepository(ReportSchedule).save(row);
     });
+    if (staged) {
+      try { await this.notifications.publishStaged([staged]); }
+      catch { this.logger.warn('Could not publish scheduled report notification'); }
+    }
   }
 
   async failure(candidate: ReportSchedule, now: Date) {

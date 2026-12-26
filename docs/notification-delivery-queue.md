@@ -6,7 +6,9 @@ index build can block writes. Schedule it according to table size and capacity.
 
 Workspace broadcasts apply each active member's in-app and email preferences.
 Email is off until explicitly enabled. The settings page offers per-type
-controls for sourcing requests, quotes, approvals, purchase orders and inquiries.
+controls for sourcing requests, quotes, approvals, purchase orders, inquiries,
+discovery alerts and scheduled reports. Discovery and report email each require
+explicit per-type opt-in. Report delivery also rechecks the recipient’s role.
 Other broadcast types remain in-app only. Direct system messages and
 transactional email retain their existing paths.
 

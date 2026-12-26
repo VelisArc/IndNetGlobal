@@ -15,7 +15,7 @@ import { NotificationDeliveryLog } from '../entities/notification-delivery-log.e
 import { User } from '../../iam/entities/user.entity';
 import { RealtimeGateway } from '../../realtime/realtime.gateway';
 import { NotificationDeliveryJob } from '../entities/notification-delivery-job.entity';
-import { workspaceNotificationChannels } from '../notification-channel-policy';
+import { workspaceNotificationChannels, workspaceEmailRequiresOptIn } from '../notification-channel-policy';
 import { webhookAdminEnabled, webhookFingerprint, workspaceWebhook } from '../workspace-webhook';
 import { WorkspaceWebhookConfigService } from './workspace-webhook-config.service';
 
@@ -1015,7 +1015,7 @@ export class NotificationService {
             !channels || typeof channels !== 'object' || Array.isArray(channels)) {
           throw new BadRequestException(`per_type.${type} must be an object`);
         }
-        const next = { email: type !== 'saved_search_alert', sms: false, push: true, in_app: true, ...(merged[type] || {}) };
+        const next = { email: !workspaceEmailRequiresOptIn(type), sms: false, push: true, in_app: true, ...(merged[type] || {}) };
         for (const channel of ['email', 'sms', 'push', 'in_app']) {
           if (channel in channels) {
             if (typeof channels[channel] !== 'boolean') throw new BadRequestException(`${type}.${channel} must be boolean`);

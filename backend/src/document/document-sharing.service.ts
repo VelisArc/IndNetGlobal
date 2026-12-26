@@ -90,7 +90,7 @@ export class DocumentSharingService {
       throw new NotFoundException('Workspace member not found');
     if (!Number.isInteger(page) || page < 1 || page > 100000) throw new BadRequestException('Invalid page');
     const query = this.db.getRepository(Document).createQueryBuilder('d')
-      .innerJoin(DocumentAccess, 'a', 'a.document_id = d.id AND a.user_id = :user AND a.is_active = :active', { user, active: true })
+      .innerJoin(DocumentAccess, 'a', 'a.document_id = CAST(d.id AS TEXT) AND a.user_id = :user AND a.is_active = :active', { user, active: true })
       .where('d.organization_id = :org AND d.is_active = :active AND d.status <> :quarantined', { org, active: true, quarantined: 'quarantined' })
       .select(['d.id', 'd.name', 'd.type', 'd.version', 'd.created_at'])
       .orderBy('d.created_at', 'DESC').addOrderBy('d.id', 'DESC').skip((page - 1) * 50).take(50);

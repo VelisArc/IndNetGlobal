@@ -10,6 +10,10 @@ const { User } = require('../dist/iam/entities/user.entity');
 const { setUserLifecycleStatus } = require('../dist/iam/user-lifecycle');
 const { Organization } = require('../dist/iam/entities/organization.entity');
 const { Notification } = require('../dist/notifications/entities/notification.entity');
+const { NotificationDeliveryJob } = require('../dist/notifications/entities/notification-delivery-job.entity');
+const { NotificationService } = require('../dist/notifications/services/notification.service');
+const { NotificationDeliveryWorker } = require('../dist/notifications/services/notification-delivery-worker.service');
+const { workspaceNotificationChannels } = require('../dist/notifications/notification-channel-policy');
 
 (async () => {
   const { db, close } = await openIsolatedDatabase({ prefix: 'report_schedules' });
@@ -18,12 +22,15 @@ const { Notification } = require('../dist/notifications/entities/notification.en
     const org = await repo(Organization).save({ name: 'Reports', type: 'Buyer' });
     const other = await repo(Organization).save({ name: 'Other', type: 'Buyer' });
     const user = await repo(User).save({ email: 'reports@example.test', password_hash: 'unused',
-      first_name: 'Report', last_name: 'Manager', organization_id: org.id, role: 'org_admin', status: 'active' });
+      first_name: 'Report', last_name: 'Manager', organization_id: org.id, role: 'org_admin', status: 'active',
+      email_verified: true, preferences: { notifications: { email_enabled: true, per_type: { report_generated: { email: true } } } } });
     const definition = await repo(Report).save({ organization_id: org.id, name: 'Weekly stock',
       type: 'inventory', parameters: {}, status: 'saved' });
+    const notifications = Object.create(NotificationService.prototype);
+    notifications.publishStaged = async () => {};
     let failAudit = false;
     const service = new ReportScheduleService(db, { generateReport: async () => ({ stock: 42 }) },
-      { log: async () => { if (failAudit) throw new Error('audit unavailable'); } });
+      { log: async () => { if (failAudit) throw new Error('audit unavailable'); } }, notifications);
     const due = new Date(Date.now() + 120000);
     const input = { frequency: 'weekly', next_due_at: due.toISOString(), enabled: true };
     const request = randomUUID();
@@ -36,11 +43,14 @@ const { Notification } = require('../dist/notifications/entities/notification.en
     assert.equal((await service.list(other.id, definition.id)).total, 0);
     await assert.rejects(service.history(other.id, schedule.id, 1, 25), e => e.status === 404);
 
+    assert.equal(workspaceNotificationChannels({ notifications: { email_enabled: true } }, 'report_generated').email, false);
+    assert.deepEqual(workspaceNotificationChannels({ notifications: { email_enabled: false, in_app_enabled: false } }, 'report_generated'), { inApp: false, email: false });
     failAudit = true;
     await assert.rejects(service.generate(schedule, new Date(due.getTime() + 1000)), /audit unavailable/);
     assert.equal(await repo(ReportScheduleRun).countBy({ schedule_id: schedule.id }), 0);
     assert.equal(await repo(Report).countBy({ definition_id: definition.id }), 0);
     assert.equal(await repo(Notification).countBy({ user_id: user.id }), 0);
+    assert.equal(await repo(NotificationDeliveryJob).countBy({ recipient_user_id: user.id }), 0);
     failAudit = false;
     const now = new Date(due.getTime() + 8 * 86400000);
     if (db.options.type === 'postgres') await Promise.all([service.generate(schedule, now), service.generate(schedule, now)]);
@@ -51,6 +61,17 @@ const { Notification } = require('../dist/notifications/entities/notification.en
     const snapshot = await repo(Report).findOneByOrFail({ id: history.items[0].snapshot_id });
     assert.deepEqual(snapshot.data, { stock: 42 });
     assert.equal(await repo(Notification).countBy({ user_id: user.id }), 1);
+    const delivery = await repo(NotificationDeliveryJob).findOneByOrFail({ recipient_user_id: user.id });
+    assert.equal(delivery.notification_type, 'report_generated');
+    assert.equal(delivery.channel, 'email');
+    assert.doesNotMatch(delivery.subject + delivery.body, /Weekly stock/);
+    await db.transaction(manager => setUserLifecycleStatus(manager, user.id, 'active', 'viewer'));
+    const worker = new NotificationDeliveryWorker(repo(NotificationDeliveryJob), repo(User),
+      { sendEmail: async () => { throw new Error('Must not send after role downgrade'); } },
+      { begin: () => () => {} }, { log: async () => {} });
+    const claimed = await worker.claim(delivery.id, new Date(Date.now() + 2000));
+    assert.ok(claimed);
+    assert.equal(await worker.deliver(claimed, new Date()), 'skipped');
     let current = await repo(ReportSchedule).findOneByOrFail({ id: schedule.id });
     await service.failure(current, now);
     current = await repo(ReportSchedule).findOneByOrFail({ id: schedule.id });

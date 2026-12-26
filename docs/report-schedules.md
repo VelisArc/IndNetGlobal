@@ -2,7 +2,7 @@
 
 Workspace administrators and procurement managers can schedule saved report
 definitions from Workspace Analytics. Each schedule generates a separate
-immutable snapshot and an in-app notification for its current owner. Snapshots
+immutable snapshot and a notification for its current owner. Snapshots
 appear in the definition's history and use the existing CSV export.
 
 The API lives under `/api/v1/private/analytics/report-schedules`.
@@ -30,7 +30,10 @@ locks serialize concurrent workers. An unauthorized owner or missing definition
 pauses the schedule. Generation failures retry with exponential delay up to one
 hour. A manager can edit and resume a paused schedule. Set
 `REPORT_SCHEDULES_ENABLED=false` to disable the worker on an instance.
-Platform job health includes report schedules.
+Platform job health includes report schedules. Scheduled report notifications follow
+the owner’s in-app settings. Email requires both the global email setting and
+explicit opt-in for Scheduled Reports. Emails contain a generic notice and no
+report name or data. Private report events are excluded from workspace webhooks.
 
 Apply `ReportSchedules20261230120000` before deploying. The migration creates
 the schedule and run tables and their indexes. SQLite development uses schema

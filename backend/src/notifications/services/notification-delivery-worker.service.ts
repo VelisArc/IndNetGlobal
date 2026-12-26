@@ -23,7 +23,8 @@ export class NotificationDeliveryWorker implements OnModuleInit, OnModuleDestroy
   private readonly logger = new Logger(NotificationDeliveryWorker.name);
   private timer?: NodeJS.Timeout;
   private kickoff?: NodeJS.Timeout;
-  private running = false;
+  private stopping = false;
+  private inFlight?: Promise<{ claimed: number; sent: number; skipped: number; retried: number; failed: number }>;
 
   constructor(
     @InjectRepository(NotificationDeliveryJob) private readonly jobs: Repository<NotificationDeliveryJob>,
@@ -42,9 +43,23 @@ export class NotificationDeliveryWorker implements OnModuleInit, OnModuleDestroy
     this.timer.unref?.();
   }
 
-  onModuleDestroy() {
+  async onModuleDestroy() {
+    this.stopping = true;
     if (this.kickoff) clearTimeout(this.kickoff);
     if (this.timer) clearInterval(this.timer);
+    if (!this.inFlight) return;
+    let timeout: NodeJS.Timeout;
+    try {
+      await Promise.race([
+        this.inFlight.catch(() => undefined),
+        new Promise<void>(resolve => { timeout = setTimeout(() => {
+          this.logger.warn('Notification drain timed out; active leases will recover');
+          resolve();
+        }, 15_000); }),
+      ]);
+    } finally {
+      if (timeout) clearTimeout(timeout);
+    }
   }
 
   private dueWhere() {
@@ -143,10 +158,16 @@ export class NotificationDeliveryWorker implements OnModuleInit, OnModuleDestroy
     return 'retried';
   }
 
-  async run(now = new Date()) {
+  run(now = new Date()): Promise<{ claimed: number; sent: number; skipped: number; retried: number; failed: number }> {
+    if (this.stopping || this.inFlight) return Promise.resolve({ claimed: 0, sent: 0, skipped: 0, retried: 0, failed: 0 });
+    const sweep = this.executeSweep(now);
+    this.inFlight = sweep;
+    void sweep.finally(() => { if (this.inFlight === sweep) this.inFlight = undefined; }).catch(() => undefined);
+    return sweep;
+  }
+
+  private async executeSweep(now: Date) {
     const result = { claimed: 0, sent: 0, skipped: 0, retried: 0, failed: 0 };
-    if (this.running) return result;
-    this.running = true;
     const finishHealth = this.health.begin('notification_deliveries');
     const started = Date.now();
     const currentTime = () => new Date(now.getTime() + Date.now() - started);
@@ -157,7 +178,7 @@ export class NotificationDeliveryWorker implements OnModuleInit, OnModuleDestroy
         .select(['job.id']).take(50).getMany();
       let index = 0;
       const work = async () => {
-        while (index < candidates.length) {
+        while (!this.stopping && index < candidates.length) {
           const candidate = candidates[index++];
           try {
             const job = await this.claim(candidate.id, currentTime());
@@ -179,7 +200,6 @@ export class NotificationDeliveryWorker implements OnModuleInit, OnModuleDestroy
       this.logger.error('Notification delivery sweep failed');
       return result;
     } finally {
-      this.running = false;
       await finishHealth(unhealthy || result.failed > 0);
     }
   }

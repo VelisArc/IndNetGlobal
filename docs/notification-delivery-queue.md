@@ -32,6 +32,10 @@ marks the job skipped and records an audit event in the same transaction.
 Processing deliveries cannot be cancelled because the provider may already
 have accepted them. Cancelled jobs are not eligible for retry.
 
+On shutdown the worker stops claiming new jobs and allows its current sweep up
+to 15 seconds to finish. If the drain times out, unfinished work can be recovered
+when its lease expires.
+
 GET /api/v1/private/notifications/delivery-queue accepts `page`, `limit`,
 `status` (pending, processing, sent, skipped, failed) and `channel` (email,
 webhook). Responses exclude message bodies and recipient fingerprints.

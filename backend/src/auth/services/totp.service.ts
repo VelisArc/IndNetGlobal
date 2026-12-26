@@ -4,9 +4,10 @@ import {
   NotFoundException,
   UnauthorizedException,
   BadRequestException,
+  ConflictException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import * as speakeasy from 'speakeasy';
 import * as QRCode from 'qrcode';
 
@@ -55,12 +56,13 @@ export class TOTPService {
       length: 32,
     });
 
-    await this.userRepo.update(
-      { id: userId },
+    const started = await this.userRepo.update(
+      { id: userId, totp_secret: IsNull() },
       {
         totp_pending_secret: secret.base32,
       },
     );
+    if (started.affected !== 1) throw new ConflictException('2FA settings changed. Please retry.');
 
     const qrCode = await QRCode.toDataURL(secret.otpauth_url);
 
@@ -93,14 +95,15 @@ export class TOTPService {
     });
 
     if (verified && user.totp_pending_secret) {
-      await this.userRepo.update(
-        { id: userId },
+      const enabled = await this.userRepo.update(
+        { id: userId, totp_secret: IsNull(), totp_pending_secret: user.totp_pending_secret },
         {
           totp_secret: user.totp_pending_secret,
           totp_enabled_at: new Date(),
           totp_pending_secret: null,
         },
       );
+      if (enabled.affected !== 1) throw new ConflictException('2FA setup changed. Please retry.');
       this.logger.log(`2FA enabled for user ${userId}`);
     }
 
@@ -157,14 +160,17 @@ export class TOTPService {
 
     // `totp_secret` is select:false, so assigning null on a partially-loaded
     // entity would be skipped by TypeORM. Use an explicit update instead.
-    await this.userRepo.update(
-      { id: userId },
+    const disabled = await this.userRepo.update(
+      user.totp_secret
+        ? { id: userId, totp_secret: user.totp_secret }
+        : { id: userId, totp_secret: IsNull(), totp_pending_secret: user.totp_pending_secret },
       {
         totp_secret: null,
         totp_enabled_at: null,
         totp_pending_secret: null,
       },
     );
+    if (disabled.affected !== 1) throw new ConflictException('2FA settings changed. Please retry.');
     this.logger.log(`2FA disabled for user ${userId}`);
   }
 

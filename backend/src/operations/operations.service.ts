@@ -26,7 +26,7 @@ import { PurchaseOrder } from '../procurement/entities/purchase-order.entity';
 import { Shipment } from '../shipment/entities/shipment.entity';
 import { ShipmentIncident } from '../shipment/entities/shipment-incident.entity';
 import { Dispute } from '../dispute/entities/dispute.entity';
-import { InventoryItem } from '../inventory/entities';
+import { InventoryItem, InventoryLot } from '../inventory/entities';
 import { Invoice } from '../payment/entities';
 import { NotificationService } from '../notifications/services/notification.service';
 import { Stocktake } from '../stock-control/entities/stocktake.entity';
@@ -217,6 +217,11 @@ export class OperationsService {
   }
   async detail(actor: Actor, id: string) {
     const task = await this.get(actor, id);
+    const lotLink = task.resource_type === 'inventory_lot' && task.resource_id
+      ? await this.resource(actor, 'inventory_lot', task.resource_id)
+          .then((lot) => `/workspace/inventory?lotItem=${(lot as InventoryLot).item_id}`)
+          .catch((error) => { if (error instanceof NotFoundException) return null; throw error; })
+      : null;
     const dependency = task.blocked_by_id
       ? await this.get(actor, task.blocked_by_id)
       : null;
@@ -232,7 +237,7 @@ export class OperationsService {
       : null;
     return {
       ...task,
-      linked_href: disputeLink || (geoLead ? `/workspace/geo?lead=${geoLead.id}` :
+      linked_href: lotLink || disputeLink || (geoLead ? `/workspace/geo?lead=${geoLead.id}` :
         task.resource_type === 'shipment_incident' && task.resource_id
           ? (await this.resource(actor, 'shipment_incident', task.resource_id).catch((error) => {
               if (error instanceof NotFoundException) return null;
@@ -331,6 +336,16 @@ export class OperationsService {
     id: string,
     manager = this.db.manager,
   ) {
+    if (type === 'inventory_lot') {
+      const lot = await manager.getRepository(InventoryLot)
+        .createQueryBuilder('lot')
+        .innerJoinAndSelect('lot.item', 'item')
+        .innerJoin('item.warehouse', 'warehouse')
+        .where('lot.id = :id AND warehouse.organization_id = :org', { id, org: this.org(actor) })
+        .getOne();
+      if (!lot) throw new NotFoundException('Inventory lot not found');
+      return lot;
+    }
     if (type === 'dispute_case' || type === 'dispute_settlement') {
       const dispute = await manager.getRepository(Dispute).findOne({
         where: [{ id, buyer_org_id: this.org(actor) }, { id, seller_org_id: this.org(actor) }],
@@ -645,6 +660,23 @@ export class OperationsService {
     });
   }
 
+  private lotExpirySignal(lot: InventoryLot): Signal | null {
+    if (!lot.expiry_date || Number(lot.quantity) <= 0 || !lot.item?.is_active) return null;
+    const expiry = new Date(lot.expiry_date).toISOString().slice(0, 10);
+    const today = new Date().toISOString().slice(0, 10);
+    const horizon = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
+    if (expiry > horizon) return null;
+    const expired = expiry < today;
+    return {
+      resource_type: 'inventory_lot', resource_id: lot.id,
+      title: `${expired ? 'Review expired' : 'Review expiring'} lot ${lot.lot_number}`.slice(0, 200),
+      description: `${lot.item.sku} · ${Number(lot.quantity)} ${lot.item.unit_of_measure || 'units'} remaining; expiry ${expiry}. Review disposition and reservations.`,
+      priority: expired ? 'critical' : 'high', due_at: new Date(`${expiry}T00:00:00.000Z`),
+      href: `/workspace/inventory?lotItem=${lot.item_id}`,
+      source_key: `inventory_lot:${lot.id}:${expiry}:${expired ? 'expired' : 'expiring'}`,
+    };
+  }
+
   private inventorySignal(item: InventoryItem): Signal | null {
     if (
       !item.is_active ||
@@ -840,6 +872,14 @@ export class OperationsService {
     const org = this.org(actor);
     const now = new Date();
     const today = now.toISOString().slice(0, 10);
+    const lotsQb = this.db.getRepository(InventoryLot).createQueryBuilder('lot')
+      .innerJoinAndSelect('lot.item', 'item')
+      .innerJoin('item.warehouse', 'warehouse')
+      .where('warehouse.organization_id = :org AND item.is_active = :active', { org, active: true })
+      .andWhere('lot.quantity > 0 AND lot.expiry_date IS NOT NULL AND lot.expiry_date < :cutoff', {
+        cutoff: new Date(`${new Date(now.getTime() + 14 * 86400000).toISOString().slice(0, 10)}T23:59:59.999Z`),
+      })
+      .orderBy('lot.expiry_date', 'ASC').addOrderBy('lot.id', 'ASC').take(50);
     const stock = this.db
       .getRepository(InventoryItem)
       .createQueryBuilder('item')
@@ -951,6 +991,7 @@ export class OperationsService {
       { org, open: 'open', proposed: 'seller_responded', pending: 'pending', submitted: 'submitted' })
       .orderBy('d.updated_at', 'ASC').addOrderBy('d.id', 'ASC').take(50);
     const [
+      [lotItems, lotTotal],
       [inventoryItems, stockTotal],
       [shipmentItems, shipmentTotal],
       [orderItems, orderTotal],
@@ -963,6 +1004,7 @@ export class OperationsService {
       [incidentItems, incidentTotal],
       [disputeItems, disputeTotal],
     ] = await Promise.all([
+      lotsQb.getManyAndCount(),
       stock.getManyAndCount(),
       shipments.getManyAndCount(),
       orders.getManyAndCount(),
@@ -976,6 +1018,7 @@ export class OperationsService {
       disputesQb.getManyAndCount(),
     ]);
     const items = [
+      ...lotItems.map((item) => this.lotExpirySignal(item)),
       ...inventoryItems.map((item) => this.inventorySignal(item)),
       ...shipmentItems.map((item) => this.shipmentSignal(item)),
       ...orderItems.map((item) => this.orderSignal(item)),
@@ -1007,6 +1050,7 @@ export class OperationsService {
     return {
       items,
       totals: {
+        inventory_lot: lotTotal,
         inventory: stockTotal,
         shipment: shipmentTotal,
         purchase_order: orderTotal,
@@ -1028,6 +1072,8 @@ export class OperationsService {
     const signal =
       dto.resource_type === 'dispute_case' || dto.resource_type === 'dispute_settlement'
         ? this.disputeSignal(item as Dispute, this.org(actor), dto.resource_type)
+      : dto.resource_type === 'inventory_lot'
+        ? this.lotExpirySignal(item as InventoryLot)
       : dto.resource_type === 'shipment_incident'
         ? this.incidentSignal(item as ShipmentIncident)
         : dto.resource_type === 'compliance_checklist'

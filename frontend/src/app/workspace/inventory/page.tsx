@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   Warehouse as WarehouseIcon,
@@ -78,6 +78,7 @@ export default function InventoryPage() {
   const [lotItem, setLotItem] = useState<{ id: string; name: string } | null>(null);
   const [warehouses, setWarehouses] = useState<any[]>([]);
   const [items, setItems] = useState<any[]>([]);
+  const openedLotLink = useRef(false);
   const [lowStock, setLowStock] = useState<any[]>([]);
   const [movements, setMovements] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -118,6 +119,17 @@ export default function InventoryPage() {
   useEffect(() => {
     fetchAll();
   }, []);
+
+  useEffect(() => {
+    if (!canReserve || openedLotLink.current || !items.length) return;
+    const id = new URLSearchParams(window.location.search).get('lotItem');
+    const item = items.find((entry) => entry.id === id);
+    if (item) {
+      openedLotLink.current = true;
+      setTab('items');
+      setLotItem(item);
+    }
+  }, [items, canReserve]);
 
   const warehouseName = useMemo(() => {
     const map = new Map<string, string>();

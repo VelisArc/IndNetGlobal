@@ -35,6 +35,12 @@ remain exempt.
 
 ## Deployment and recovery
 
+The CI workflow holds one concurrency lock per ref through backend deployment,
+frontend deployment and live verification. Main releases finish without being
+cancelled by later pushes. Pending main runs may be replaced by newer runs.
+Pull request runs can be cancelled when superseded. This prevents separate
+backend and frontend releases from interleaving.
+
 Pushing to `main` triggers `.github/workflows/ci.yml`:
 
 1. Backend tests, PostgreSQL 18 integration checks, production dependency audit,

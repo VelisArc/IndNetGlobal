@@ -10,14 +10,15 @@ on:
     branches: [main]
   workflow_dispatch:
 
+concurrency:
+  group: indnet-ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   backend:
     name: Backend test, build, and deploy
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    concurrency:
-      group: ci-deploy-backend-${{ github.ref }}
-      cancel-in-progress: false
     services:
       postgres:
         image: postgres:18
@@ -46,6 +47,7 @@ jobs:
       - name: Audit workspace and admin routes
         working-directory: .
         run: |
+          node --test scripts/test-release-concurrency.cjs
           node scripts/audit-routes.mjs --check
           node scripts/audit-panel-links.cjs
           node scripts/audit-panel-routes.cjs
@@ -200,9 +202,6 @@ jobs:
     if: always() && (github.event_name == 'pull_request' || needs.backend.result == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    concurrency:
-      group: ci-deploy-frontend-${{ github.ref }}
-      cancel-in-progress: false
     defaults:
       run:
         working-directory: frontend

@@ -28,7 +28,7 @@ import { ShipmentIncident } from '../shipment/entities/shipment-incident.entity'
 import { Dispute } from '../dispute/entities/dispute.entity';
 import { InventoryItem, InventoryLot } from '../inventory/entities';
 import { Invoice } from '../payment/entities';
-import { NotificationService, StagedNotifications } from '../notifications/services/notification.service';
+import { NotificationService } from '../notifications/services/notification.service';
 import { Stocktake } from '../stock-control/entities/stocktake.entity';
 import { GeoLead, GeoListing } from '../geo/entities';
 import { ComplianceChecklist } from '../document/entities';
@@ -430,27 +430,33 @@ export class OperationsService {
     return order;
   }
   private async notifyAssignment(
-    manager: EntityManager,
     actor: Actor,
     task: OperationTask,
     previous?: string,
-  ): Promise<StagedNotifications | undefined> {
+  ) {
     if (
       !task.assignee_id ||
       task.assignee_id === actor.id ||
       task.assignee_id === previous
     )
       return;
-    return this.notifications.stageWorkspaceNotification(manager, this.org(actor), {
+    try {
+      await this.notifications.createNotification({
+        user_id: task.assignee_id,
         type: 'operations_task_assigned',
         title: 'New operations task',
         body: task.title,
         priority: task.priority === 'critical' ? 'high' : 'normal',
-        metadata: {
+        action_data: {
           action: `/workspace/operations?task=${task.id}`,
           task_id: task.id,
         },
-      }, { userId: task.assignee_id });
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Assignment notification failed for task ${task.id}: ${error instanceof Error ? error.message : 'unknown error'}`,
+      );
+    }
   }
   async create(actor: Actor, dto: CreateTaskDto, sourceKey?: string) {
     if (!dto.title?.trim())
@@ -459,7 +465,6 @@ export class OperationsService {
       throw new BadRequestException(
         'Resource type and id must be provided together',
       );
-    const staged: StagedNotifications[] = [];
     const task = await this.db.transaction(async (manager) => {
       await this.lockWorkspace(actor, manager);
       if (sourceKey) {
@@ -505,15 +510,12 @@ export class OperationsService {
               : 'Task created',
           ),
         );
-      const notification = await this.notifyAssignment(manager, actor, saved);
-      if (notification) staged.push(notification);
       return saved;
     });
-    await this.notifications.publishStaged(staged);
+    await this.notifyAssignment(actor, task);
     return task;
   }
   async update(actor: Actor, id: string, dto: UpdateTaskDto) {
-    const staged: StagedNotifications[] = [];
     let previousAssignee: string;
     let assignmentChanged = false;
     const task = await this.db.transaction(async (manager) => {
@@ -630,13 +632,10 @@ export class OperationsService {
             changes,
           ),
         );
-      if (assignmentChanged) {
-        const notification = await this.notifyAssignment(manager, actor, next, previousAssignee);
-        if (notification) staged.push(notification);
-      }
       return this.get(actor, id, manager);
     });
-    await this.notifications.publishStaged(staged);
+    if (assignmentChanged)
+      await this.notifyAssignment(actor, task, previousAssignee);
     return task;
   }
   async events(actor: Actor, id: string, page = 1) {

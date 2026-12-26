@@ -149,3 +149,45 @@ describe('SchemaBootstrapService (additive reconciliation)', () => {
     expect(await columnsOf('audit_logs')).toEqual([]);
   });
 });
+
+describe('Platform bootstrap ownership', () => {
+  const platform = '00000000-0000-4000-8000-000000000001';
+  let env: NodeJS.ProcessEnv;
+  beforeEach(() => {
+    env = { ...process.env };
+    process.env.PLATFORM_BOOTSTRAP_ENABLED = 'true';
+    process.env.PLATFORM_BOOTSTRAP_ORG_ID = platform;
+    process.env.PLATFORM_BOOTSTRAP_KEYS = 'test-bootstrap-key-0123456789';
+    process.env.PLATFORM_BOOTSTRAP_EMAIL = 'platform@example.test';
+  });
+  afterEach(() => { process.env = env; });
+
+  it('never promotes a legacy ID belonging to a customer workspace', async () => {
+    const query = jest.fn(async (sql: string) => {
+      if (sql.includes('SELECT id FROM iam_organizations')) return [{ id: platform }];
+      if (sql.includes("id = 'aa43267e")) return [{ id: 'legacy', organization_id: 'customer' }];
+      if (sql.includes('SELECT id, organization_id FROM iam_users')) return [{ id: 'customer', organization_id: 'customer' }];
+      return [];
+    });
+    const service = new SchemaBootstrapService({} as DataSource);
+    jest.spyOn((service as any).logger, 'warn').mockImplementation(() => {});
+    await (service as any).ensurePlatformStaffAndKey({ hasTable: async () => true, query });
+    expect(query.mock.calls.some(([sql]) => sql.startsWith('UPDATE iam_users'))).toBe(false);
+    expect(query.mock.calls.some(([sql]) => sql.startsWith('INSERT INTO api_keys'))).toBe(false);
+  });
+
+  it('does not transfer or rescope a key owned by another workspace', async () => {
+    const query = jest.fn(async (sql: string) => {
+      if (sql.includes('SELECT id FROM iam_organizations')) return [{ id: platform }];
+      if (sql.includes("id = 'aa43267e")) return [{ id: 'platform-user', organization_id: platform }];
+      if (sql.includes('FROM api_keys WHERE secret_hash')) return [{
+        id: 'customer-key', owner_user_id: 'customer', organization_id: 'customer', key_scope: 'workspace',
+      }];
+      return [];
+    });
+    const service = new SchemaBootstrapService({} as DataSource);
+    jest.spyOn((service as any).logger, 'warn').mockImplementation(() => {});
+    await (service as any).ensurePlatformStaffAndKey({ hasTable: async () => true, query });
+    expect(query.mock.calls.some(([sql]) => sql.startsWith('UPDATE api_keys'))).toBe(false);
+  });
+});

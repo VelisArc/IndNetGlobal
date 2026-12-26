@@ -166,12 +166,15 @@ export class SchemaBootstrapService implements OnApplicationBootstrap {
       const userById = await queryRunner.query(
         `SELECT id, organization_id FROM iam_users WHERE id = 'aa43267e-b594-44b0-af6b-e971f9c737a5' LIMIT 1`,
       );
-      if (userById && userById.length > 0) {
+      if (userById?.length && String(userById[0].organization_id) === platformOrgId) {
         effectiveUserId = userById[0].id;
         await queryRunner.query(
-          `UPDATE iam_users SET role = 'super_admin', status = 'active', organization_id = '${this.esc(platformOrgId)}', email_verified = true WHERE id = '${this.esc(effectiveUserId)}'`,
+          `UPDATE iam_users SET role = 'super_admin', status = 'active', email_verified = true WHERE id = '${this.esc(effectiveUserId)}' AND organization_id = '${this.esc(platformOrgId)}'`,
         );
       } else {
+        if (userById?.length) {
+          this.logger.warn('Platform bootstrap ignored the legacy account ID because it belongs to another organization.');
+        }
         const userByEmail = await queryRunner.query(
           `SELECT id, organization_id FROM iam_users WHERE LOWER(email) = '${this.esc(platformEmail)}' LIMIT 1`,
         );
@@ -179,7 +182,7 @@ export class SchemaBootstrapService implements OnApplicationBootstrap {
           if (String(userByEmail[0].organization_id) === platformOrgId) {
             effectiveUserId = userByEmail[0].id;
             await queryRunner.query(
-              `UPDATE iam_users SET role = 'super_admin', status = 'active', email_verified = true WHERE id = '${this.esc(effectiveUserId)}'`,
+              `UPDATE iam_users SET role = 'super_admin', status = 'active', email_verified = true WHERE id = '${this.esc(effectiveUserId)}' AND organization_id = '${this.esc(platformOrgId)}'`,
             );
           } else {
             this.logger.warn(
@@ -261,7 +264,7 @@ export class SchemaBootstrapService implements OnApplicationBootstrap {
         const keyPrefix = keySecret.slice(0, 24);
         const secretHash = createHash('sha256').update(keySecret).digest('hex');
         const existingKey = await queryRunner.query(
-          `SELECT id, revoked_at, disabled_at FROM api_keys WHERE secret_hash = '${secretHash}' LIMIT 1`,
+          `SELECT id, owner_user_id, organization_id, key_scope, revoked_at, disabled_at FROM api_keys WHERE secret_hash = '${secretHash}' LIMIT 1`,
         );
 
         if (!existingKey || existingKey.length === 0) {
@@ -271,9 +274,14 @@ export class SchemaBootstrapService implements OnApplicationBootstrap {
           );
           created += 1;
         } else {
+          if (String(existingKey[0].owner_user_id) !== effectiveUserId ||
+              String(existingKey[0].organization_id) !== platformOrgId || existingKey[0].key_scope !== 'platform') {
+            this.logger.warn('Platform bootstrap refused to modify an API key owned by another account or scope.');
+            continue;
+          }
           const keyId = existingKey[0].id;
           await queryRunner.query(
-            `UPDATE api_keys SET owner_user_id = '${this.esc(effectiveUserId)}', organization_id = '${this.esc(platformOrgId)}', scopes = '${escapedScopes}', expires_at = '${expiresAt}' WHERE id = '${this.esc(keyId)}'`,
+            `UPDATE api_keys SET scopes = '${escapedScopes}', expires_at = '${expiresAt}' WHERE id = '${this.esc(keyId)}' AND owner_user_id = '${this.esc(effectiveUserId)}' AND organization_id = '${this.esc(platformOrgId)}' AND key_scope = 'platform'`,
           );
           if (existingKey[0].revoked_at || existingKey[0].disabled_at) {
             this.logger.warn(

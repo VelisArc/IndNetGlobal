@@ -27,6 +27,10 @@ const { Notification } = require('../dist/notifications/entities/notification.en
       logo_url: '/logo', latitude: 1, longitude: 1, description: 'Supplier' });
     await db.getRepository(User).save({ id: actor, organization_id: buyer, email: 'buyer@example.com',
       first_name: 'Buyer', last_name: 'User', password_hash: 'unused' });
+    const provider = randomUUID();
+    await db.getRepository(Organization).save({ id: provider, name: 'Courier', type: 'Supplier', status: 'active' });
+    const providerUser = await db.getRepository(User).save({ organization_id: provider, email: 'courier@example.com',
+      first_name: 'Courier', last_name: 'Admin', password_hash: 'unused', role: 'org_admin', status: 'active' });
     const sellerUser = await db.getRepository(User).save({ organization_id: seller, email: 'seller@example.com',
       first_name: 'Seller', last_name: 'User', password_hash: 'unused', role: 'org_admin', status: 'active' });
     const productRepo = db.getRepository(Product);
@@ -73,16 +77,34 @@ const { Notification } = require('../dist/notifications/entities/notification.en
     const requests = db.getRepository(MarketplaceShippingRequest);
     const quotes = await requests.save([40, 55].map(amount => requests.create({
       order_id: freightOrder.id, seller_org_id: seller, requested_by_user_id: actor,
-      provider_org_id: randomUUID(), provider_name: 'Courier', status: 'quoted',
+      provider_org_id: provider, provider_name: 'Courier', status: 'quoted',
       quote_amount: amount, currency: 'INR',
     })));
+    const stage = market.notifications.stageWorkspaceNotification.bind(market.notifications);
+    market.notifications.stageWorkspaceNotification = async (...args) => {
+      if (args[2].type === 'marketplace_shipping') throw new Error('Simulated staging failure');
+      return stage(...args);
+    };
+    try {
+      await assert.rejects(market.acceptShippingQuote({ id: actor, organization_id: seller }, quotes[0].id), /Simulated staging failure/);
+    } finally { market.notifications.stageWorkspaceNotification = stage; }
+    assert.equal((await requests.findOneByOrFail({ id: quotes[0].id })).status, 'quoted');
+    assert.equal(await notifications.countBy({ user_id: actor, title: 'Shipping charge added' }), 0);
     const accepted = await market.acceptShippingQuote({ id: actor, organization_id: seller }, quotes[0].id);
     assert.equal(accepted.order.shipping_amount, 40);
     assert.equal(accepted.order.total_amount, 165);
+    assert.equal(await notifications.countBy({ user_id: actor, title: 'Shipping charge added' }), 1);
+    assert.equal(await notifications.countBy({ user_id: providerUser.id, title: 'Shipping quote accepted' }), 1);
     assert.equal((await market.acceptShippingQuote({ id: actor, organization_id: seller }, quotes[0].id)).order.id, freightOrder.id);
     await assert.rejects(market.acceptShippingQuote({ id: actor, organization_id: seller }, quotes[1].id), e => e.status === 409);
     assert.equal((await requests.findOneByOrFail({ id: quotes[1].id })).status, 'quoted');
+    assert.equal(await notifications.countBy({ user_id: providerUser.id, title: 'Shipping quote accepted' }), 1);
     await assert.rejects(market.acceptShippingQuote(user, quotes[0].id), e => e.status === 404);
+    await db.getRepository(MarketplaceOrder).update(freightOrder.id, { status: 'delivered', payment_status: 'paid', payment_method: 'online' });
+    const refunded = await market.refundOrder({ id: sellerUser.id, organization_id: seller }, freightOrder.id, { reason: 'Returned' });
+    assert.equal(refunded.status, 'refunded');
+    assert.equal(await notifications.countBy({ user_id: actor, title: 'Order refunded' }), 1);
+    await assert.rejects(market.refundOrder({ id: sellerUser.id, organization_id: seller }, freightOrder.id, {}), e => e.status === 400);
     const history = await catalog.getVariantStockHistory(seller, product.id, variant.id);
     assert.equal(history.current_quantity, 4);
     assert.equal(history.history_matches_stock, true);

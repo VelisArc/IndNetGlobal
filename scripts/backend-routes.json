@@ -1254,6 +1254,13 @@
  },
  {
   "file": "backend\\src\\catalog\\catalog.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/public/catalog/admin/products/:id/variants/:variantId/stock-history/reconcile",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+ },
+ {
+  "file": "backend\\src\\catalog\\catalog.controller.ts",
   "method": "PUT",
   "path": "/api/v1/public/catalog/admin/products/:id/variants",
   "pub": false,

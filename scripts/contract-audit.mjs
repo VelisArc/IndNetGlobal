@@ -2,6 +2,7 @@
 // Usage: node scripts/contract-audit.mjs
 import fs from 'node:fs';
 import path from 'node:path';
+import ts from '../backend/node_modules/typescript/lib/typescript.js';
 
 const ROOT = process.cwd();
 const SRC = (p) => path.join(ROOT, p);
@@ -71,8 +72,17 @@ const matches = (callSegs, route) => {
 };
 
 // ---------- frontend calls ----------
-const CALL_RE =
-  /\b(?:api|axios)\s*\.\s*(get|post|put|patch|delete|head)\s*(?:<[^>]*>)?\s*\(\s*(['"`])((?:[^'"`\\]|\\.)*)\2|api(Get|Post|Put|Patch|Delete|Upload)\s*(?:<[^>]*>)?\s*\(\s*(['"`])((?:[^'"`\\]|\\.)*)\5/g;
+// Resolve concatenated paths and template strings without discarding their suffixes.
+function urlPart(node) {
+  if (!node) return ':p';
+  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
+  if (ts.isParenthesizedExpression(node)) return urlPart(node.expression);
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken)
+    return urlPart(node.left) + urlPart(node.right);
+  if (ts.isTemplateExpression(node))
+    return node.head.text + node.templateSpans.map(span => urlPart(span.expression) + span.literal.text).join('');
+  return ':p';
+}
 
 const calls = new Map();
 const addCall = (verb, url, file) => {
@@ -81,7 +91,7 @@ const addCall = (verb, url, file) => {
   const segs = clean
     .split('/')
     .filter(Boolean)
-    .map((s) => (/\$\{/.test(s) ? ':p' : s));
+    .map((s) => (s.includes(':p') || /\$\{/.test(s) ? ':p' : s));
   const verbUp = verb.toUpperCase().replace('UPLOAD', 'POST');
   const key = `${verbUp} /${segs.join('/')}`;
   if (!calls.has(key)) calls.set(key, { verb: verbUp, url: clean, segs, files: new Set() });
@@ -90,11 +100,19 @@ const addCall = (verb, url, file) => {
 
 for (const file of walk(SRC('frontend/src'), (p) => /\.tsx?$/.test(p) && !p.endsWith('.d.ts'))) {
   const src = stripCommentLines(fs.readFileSync(file, 'utf8'));
-  for (const m of src.matchAll(CALL_RE)) {
-    const verb = m[1] || m[4] || 'GET';
-    const url = m[3] !== undefined ? m[3] : m[6] || '';
-    addCall(verb, url, file);
+  const ast = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true);
+  function visit(node) {
+    if (ts.isCallExpression(node) && node.arguments.length) {
+      const expression = node.expression;
+      const helper = ts.isIdentifier(expression) && /^api(Get|Post|Put|Patch|Delete|Upload)$/.exec(expression.text);
+      const client = ts.isPropertyAccessExpression(expression) && ts.isIdentifier(expression.expression)
+        && /^(api|axios)$/.test(expression.expression.text)
+        && /^(get|post|put|patch|delete|head)$/.test(expression.name.text);
+      if (helper || client) addCall(helper ? helper[1] : expression.name.text, urlPart(node.arguments[0]), file);
+    }
+    ts.forEachChild(node, visit);
   }
+  visit(ast);
   // fetch('/api/...') style
   for (const m of src.matchAll(/\bfetch\(\s*(['"`])((?:[^'"`\\]|\\.)*)\1/g)) {
     const u = m[2];
@@ -115,20 +133,10 @@ const mismatchedVerb = [];
 for (const call of calls.values()) {
   const segs = withPrefix(call.segs);
   const pathHits = routes.filter((r) => matches(segs, r));
-  if (pathHits.length === 0) {
-    // try to detect verb mismatch: same path, different verb
-    const anyVerb = routes.filter((r) => matchesPathOnly(segs, r));
-    if (anyVerb.length) mismatchedVerb.push({ ...call, candidates: anyVerb.map((r) => r.verb) });
+  if (!pathHits.some(r => r.verb === call.verb || r.verb === 'ALL')) {
+    if (pathHits.length) mismatchedVerb.push({ ...call, candidates: [...new Set(pathHits.map(r => r.verb))] });
     else missing.push(call);
   }
-}
-
-function matchesPathOnly(segs, route) {
-  if (segs.length !== route.segments.length) return false;
-  return segs.every((s, idx) => {
-    const r = route.segments[idx];
-    return r.startsWith(':') || (r.startsWith('{') && r.endsWith('}')) || r === '*' || r === s || s === ':p';
-  });
 }
 
 console.log(`backend routes: ${routes.length}`);
@@ -152,3 +160,4 @@ fs.writeFileSync(
   SRC('.audit/contract.json'),
   JSON.stringify({ missing, mismatchedVerb, unused: unused.map((r) => `${r.verb} ${r.full}`) }, null, 1),
 );
+if (process.argv.includes('--strict') && (missing.length || mismatchedVerb.length)) process.exitCode = 1;

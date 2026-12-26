@@ -48,6 +48,7 @@ jobs:
         run: |
           node scripts/audit-panel-links.cjs
           node scripts/audit-panel-routes.cjs
+          node scripts/contract-audit.mjs --strict
           node scripts/audit-admin-role-access.cjs
           node scripts/audit-owner-panel.cjs
           node --test qa/lib/client.test.mjs qa/suites/api-key-authorization.test.mjs

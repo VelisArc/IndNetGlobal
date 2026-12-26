@@ -21,7 +21,7 @@ const transitions: Record<string, string[]> = {
   closed: ['new'],
 };
 const label = (s: string) => s.replaceAll('_', ' ');
-const field = 'w-full rounded-lg border border-border bg-white px-3 py-2 text-sm';
+const field = 'w-full rounded-md border border-border bg-white px-2.5 py-1.5 text-sm';
 function localDate(value: string | null) {
   if (!value) return '';
   const date = new Date(value);
@@ -125,9 +125,9 @@ export function GeoLeadInbox() {
     return () => { live = false; };
   }, [canManage, selected, revision]);
   if (!canManage) return null;
-  return <section className="space-y-4 rounded-xl border border-border bg-white p-5">
+  return <section className="space-y-3 rounded-md border border-border bg-white p-3">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <h2 className="text-xl font-bold">Geo enquiry inbox</h2>
+      <h2 className="text-base font-bold">Geo enquiry inbox</h2>
       <Button variant="outline" size="sm" onClick={refresh}>Refresh</Button>
     </div>
     <div className="grid gap-3 sm:grid-cols-2">

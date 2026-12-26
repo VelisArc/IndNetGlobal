@@ -578,10 +578,10 @@ export function WorkspaceGeoListings() {
   }
   const current = editing && editing !== 'new' ? editing : undefined;
   return (
-    <section className="space-y-4 rounded-xl border border-border bg-white p-5">
+    <section className="space-y-3 rounded-md border border-border bg-white p-3">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold">Workspace location listings</h2>
+          <h2 className="text-base font-bold">Workspace location listings</h2>
           <p className="text-sm text-text-muted">
             Manage published locations and incoming enquiries.
           </p>

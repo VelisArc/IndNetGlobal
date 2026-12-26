@@ -76,6 +76,7 @@ jobs:
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/catalog-variants.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/user-lifecycle.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/approval-policy.integration.cjs
+          INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/owner-action-center.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/operations-schedules.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/chat-message-requests.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/workspace-storage.integration.cjs

@@ -56,6 +56,31 @@ for (const page of pages) {
   if (!fs.existsSync(file)) fail('Missing page: ' + page.path);
   for (const [method, url] of page.routes)
     if (!routes.has(method + ' ' + normalize(url))) fail(page.path + ' references missing ' + method + ' ' + url);
+  if (!fs.existsSync(file)) continue;
+  // Direct literal and template calls must also appear in the page's register.
+  // Calls through variables and shared components are checked by the route audit.
+  const ast = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+  const listed = new Set(page.routes.map(([method, url]) => method + ' ' + normalize(url)));
+  function urlPart(node) {
+    if (ts.isStringLiteralLike(node)) return node.text;
+    if (ts.isTemplateExpression(node))
+      return node.head.text + node.templateSpans.map(span => ':param' + span.literal.text).join('');
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken)
+      return urlPart(node.left) + urlPart(node.right);
+    return ':param';
+  }
+  function visit(node) {
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.arguments[0]) {
+      const method = /^api(Get|Post|Put|Patch|Delete|Upload)$/.exec(node.expression.text)?.[1];
+      const url = urlPart(node.arguments[0]).split('?')[0];
+      if (method && url.startsWith('/')) {
+        const key = (method === 'Upload' ? 'POST' : method.toUpperCase()) + ' ' + normalize(url);
+        if (!listed.has(key)) fail(page.path + ' has an unlisted direct call: ' + key);
+      }
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(ast);
 }
 console.log('Owner panel audit: ' + pages.length + ' pages, ' +
   pages.reduce((n, p) => n + p.routes.length, 0) + ' routes, ' + errors + ' errors.');

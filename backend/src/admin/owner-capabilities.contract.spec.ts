@@ -12,11 +12,12 @@ import { DisputeController } from '../dispute/dispute.controller';
 import { FeedbackController } from '../feedback/feedback.controller';
 import { GeoController } from '../geo/geo.controller';
 import { PublicProfileController } from '../public-profile/public-profile.controller';
+import { PaymentGatewayController } from '../payment/payment-gateway.controller';
 
 describe('registered owner workflows', () => {
   const controllers = [AdminController, OwnerCapabilitiesController, ActivityAdminController,
     PlatformApiKeysController, SubscriptionController, DisputeController, FeedbackController,
-    GeoController, PublicProfileController];
+    GeoController, PublicProfileController, PaymentGatewayController];
   const discovery = { getControllers: () => controllers.map(metatype => ({ metatype })) };
   const pages = new OwnerCapabilitiesService(discovery as any).getRegister().pages;
 
@@ -45,6 +46,7 @@ describe('registered owner workflows', () => {
         if (!access.canAccessAdminPath(role, page.path)) continue;
         for (const route of page.routes) {
           if (route.method !== 'GET' || !route.roles?.length) continue;
+          if (route.conditional) continue;
           if (canonical(role) !== 'owner' && !route.roles.some(allowed => canonical(allowed) === canonical(role))) {
             mismatches.push(role + ' can open ' + page.path + ' but cannot read ' + route.path);
           }

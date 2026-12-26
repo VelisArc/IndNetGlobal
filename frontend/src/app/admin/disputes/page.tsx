@@ -131,7 +131,9 @@ export default function AdminDisputesPage() {
   }, []);
 
   useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get('dispute');
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('settlement') === 'challenged') setChallenged(true);
+    const id = params.get('dispute');
     if (id) void openDetail(id);
   }, [openDetail]);
 

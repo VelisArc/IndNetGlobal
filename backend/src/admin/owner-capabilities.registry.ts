@@ -1,5 +1,5 @@
 export type CapabilityMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-export type CapabilityRoute = readonly [CapabilityMethod, string];
+export type CapabilityRoute = readonly [CapabilityMethod, string, 'conditional'?];
 
 // The owner console's workflows, including actions and linked dossiers.
 // Paths use the same versionless form as the frontend API client.
@@ -9,7 +9,9 @@ export const OWNER_CAPABILITIES: ReadonlyArray<{
   area: string;
   routes: readonly CapabilityRoute[];
 }> = [
-  { path: '/admin', label: 'Overview', area: 'Platform', routes: [['GET', '/private/admin/overview']] },
+  { path: '/admin', label: 'Overview', area: 'Platform', routes: [
+    ['GET', '/private/admin/overview'], ['GET', '/private/admin/action-center'],
+  ] },
   { path: '/admin/analytics', label: 'Platform analytics', area: 'Platform', routes: [['GET', '/private/admin/analytics/platform']] },
   { path: '/admin/organizations', label: 'Organizations', area: 'Governance', routes: [
     ['GET', '/private/admin/organizations'], ['GET', '/private/admin/organizations/:id/dossier'],
@@ -43,6 +45,8 @@ export const OWNER_CAPABILITIES: ReadonlyArray<{
     ['GET', '/private/admin/payments'], ['POST', '/private/admin/payments/:id/refund'],
     ['GET', '/private/admin/payments/:id/gateway-refunds'],
     ['POST', '/private/admin/payments/:id/gateway-refunds/:refundId/reconcile'],
+    ['GET', '/private/payment/gateway/refund-reviews', 'conditional'],
+    ['POST', '/private/payment/gateway/refund-reviews/:id/review', 'conditional'],
   ] },
   { path: '/admin/plans', label: 'Subscription plans', area: 'Finance', routes: [
     ['GET', '/admin/plans'], ['GET', '/plans'], ['POST', '/admin/plans'],
@@ -54,6 +58,7 @@ export const OWNER_CAPABILITIES: ReadonlyArray<{
     ['PATCH', '/private/admin/disputes/:id'], ['POST', '/private/admin/disputes/:id/settlement/review'],
   ] },
   { path: '/admin/broadcasts', label: 'Broadcasts', area: 'Operations', routes: [
+    ['GET', '/private/admin/organizations'],
     ['GET', '/private/admin/broadcasts'], ['GET', '/private/admin/broadcasts/audience-count'],
     ['GET', '/private/admin/broadcasts/recipients'], ['POST', '/private/admin/broadcasts'],
   ] },
@@ -86,6 +91,7 @@ export const OWNER_CAPABILITIES: ReadonlyArray<{
   ] },
   { path: '/admin/audit', label: 'Audit log', area: 'Governance', routes: [['GET', '/private/admin/audit-logs']] },
   { path: '/admin/activity', label: 'Activity ledger', area: 'Governance', routes: [
+    ['GET', '/private/admin/organizations'],
     ['GET', '/private/admin/activity'], ['GET', '/private/admin/activity/members'],
   ] },
   { path: '/admin/coverage', label: 'API coverage', area: 'System', routes: [['GET', '/private/admin/capabilities']] },

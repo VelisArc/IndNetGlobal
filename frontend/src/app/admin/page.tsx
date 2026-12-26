@@ -18,6 +18,7 @@ import { apiGet } from '@/lib/api';
 import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { OwnerActionCenter } from '@/components/admin/owner-action-center';
 import { Toaster, toast } from 'sonner';
 import {
   AdminPageHeader,
@@ -203,6 +204,8 @@ export default function AdminOverviewPage() {
           accent="bg-slate-700"
         />
       </div>
+
+      <OwnerActionCenter />
 
       <div className="grid gap-4 xl:grid-cols-[1.35fr_1fr]">
         <Card className="!rounded-none border-slate-200 shadow-none">

@@ -158,6 +158,10 @@ export default function AdminEcosystemPage() {
   const [search, setSearch] = useState('');
   const [appliedSearch, setAppliedSearch] = useState('');
   const [status, setStatus] = useState('');
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get('status');
+    if (requested && ['pending', 'accepted', 'rejected'].includes(requested)) setStatus(requested);
+  }, []);
   const [refreshKey, setRefreshKey] = useState(0);
 
   // Selection & Bulk Actions

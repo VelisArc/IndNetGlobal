@@ -9,6 +9,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { OrgScopeGuard } from '../guards/org-scope.guard';
 import { OwnerCapabilitiesController } from './owner-capabilities.controller';
 import { OwnerCapabilitiesService } from './owner-capabilities.service';
+import { OwnerActionCenterService } from './owner-action-center.service';
 
 @Controller('api/v1/private/admin')
 @UseGuards(RolesGuard)
@@ -24,7 +25,7 @@ describe('owner capability endpoint', () => {
     const module = await Test.createTestingModule({
       imports: [DiscoveryModule],
       controllers: [OwnerCapabilitiesController, RegisteredExampleController],
-      providers: [OwnerCapabilitiesService],
+      providers: [OwnerCapabilitiesService, { provide: OwnerActionCenterService, useValue: { getQueues: async () => [] } }],
     }).overrideGuard(JwtAuthGuard).useValue({
       canActivate(context: any) {
         const req = context.switchToHttp().getRequest();
@@ -47,5 +48,10 @@ describe('owner capability endpoint', () => {
     expect(response.body.pages[0].routes[0]).toMatchObject({
       method: 'GET', path: '/private/admin/overview', registered: true, roles: ['platform_admin'], role_guard: true,
     });
+  });
+  it('restricts action center access to platform roles', async () => {
+    await request(app.getHttpServer()).get('/api/v1/private/admin/action-center').expect(403);
+    await request(app.getHttpServer()).get('/api/v1/private/admin/action-center').set('x-test-role', 'user').expect(403);
+    await request(app.getHttpServer()).get('/api/v1/private/admin/action-center').set('x-test-role', 'platform_support').expect(200, []);
   });
 });

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { DiscoveryModule } from '@nestjs/core';
 import { OwnerCapabilitiesController } from './owner-capabilities.controller';
 import { OwnerCapabilitiesService } from './owner-capabilities.service';
+import { OwnerActionCenterService } from './owner-action-center.service';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AdminController } from './admin.controller';
 import { AdminService } from './admin.service';
@@ -74,7 +75,7 @@ import { SearchModule } from '../search/search.module';
     ]),
   ],
   controllers: [AdminController, OwnerCapabilitiesController],
-  providers: [AdminService, OwnerCapabilitiesService],
+  providers: [AdminService, OwnerCapabilitiesService, OwnerActionCenterService],
   exports: [AdminService],
 })
 export class AdminModule {}

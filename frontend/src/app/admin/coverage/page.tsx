@@ -8,7 +8,7 @@ import { ADMIN_ROLE_PATHS, canAccessAdminPath, PLATFORM_ROLE_LABELS } from '@/li
 import { useAuthStore } from '@/stores/auth-store';
 import { AdminPageHeader } from '@/components/admin/admin-ui';
 
-type Route = { method: string; path: string; registered: boolean; roles: string[] | null; role_guard: boolean };
+type Route = { method: string; path: string; registered: boolean; roles: string[] | null; role_guard: boolean; conditional?: boolean };
 type Page = { path: string; label: string; area: string; routes: Route[] };
 type Register = { generated_at: string; pages: Page[] };
 const roleLabels: Record<string, string> = { owner: 'Owner', super_admin: 'Super admin', ...PLATFORM_ROLE_LABELS };
@@ -42,7 +42,7 @@ export default function AdminCoveragePage() {
   const missing = routes.filter(route => !route.registered).length;
   const unscoped = routes.filter(route => route.registered && (!route.roles?.length || !route.role_guard)).length;
   const readMismatches = pages.filter(page => canAccessAdminPath(role, page.path) &&
-    page.routes.some(route => route.method === 'GET' && routeAccess(route, role) === 'Role restricted'));
+    page.routes.some(route => route.method === 'GET' && !route.conditional && routeAccess(route, role) === 'Role restricted'));
   const areas = [...new Set(pages.map(page => page.area))].sort();
   const visible = useMemo(() => pages.filter(page => (!area || page.area === area) &&
     [page.label, page.path, page.area, ...page.routes.map(route => route.path)].join(' ').toLowerCase().includes(query.toLowerCase())),
@@ -95,7 +95,7 @@ export default function AdminCoveragePage() {
             {page.routes.map(route => {
               const status = routeAccess(route, role);
               return <li key={route.method + route.path} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                <span className="break-all font-mono text-[11px] text-slate-700">{route.method} {route.path}</span>
+                <span className="break-all font-mono text-[11px] text-slate-700">{route.method} {route.path}{route.conditional ? ' (conditional action)' : ''}</span>
                 <span className={`text-[11px] ${status === 'Role allowed' ? 'text-emerald-700' : status === 'Missing route' ? 'text-rose-700' : 'text-slate-500'}`}>{status}</span>
               </li>;
             })}

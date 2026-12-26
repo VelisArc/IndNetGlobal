@@ -78,6 +78,12 @@ export default function AdminPaymentsPage() {
   const [historyTarget, setHistoryTarget] = useState<AdminPayment | null>(null);
   const [reviewsOpen, setReviewsOpen] = useState(false);
 
+  useEffect(() => {
+    if (canRefund && new URLSearchParams(window.location.search).get('reviews') === '1') {
+      setReviewsOpen(true);
+    }
+  }, [canRefund]);
+
   const openRefund = (row: AdminPayment) => {
     let pending: { request_id: string; amount: string; reason: string } | null = null;
     try { pending = JSON.parse(sessionStorage.getItem(`refund-draft:${row.id}`) || 'null'); } catch { /* Ignore invalid drafts. */ }

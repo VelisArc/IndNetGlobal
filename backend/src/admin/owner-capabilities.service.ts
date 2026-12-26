@@ -61,9 +61,9 @@ export class OwnerCapabilitiesService {
       generated_at: new Date().toISOString(),
       pages: OWNER_CAPABILITIES.map((page) => ({
         path: page.path, label: page.label, area: page.area,
-        routes: page.routes.map(([method, path]) => {
+        routes: page.routes.map(([method, path, access]) => {
           const route = index.get(routeKey(method, path));
-          return { method, path, registered: !!route, roles: route?.roles ?? null, role_guard: route?.roleGuard ?? false };
+          return { method, path, conditional: access === 'conditional', registered: !!route, roles: route?.roles ?? null, role_guard: route?.roleGuard ?? false };
         }),
       })),
     };

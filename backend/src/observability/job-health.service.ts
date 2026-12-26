@@ -11,6 +11,15 @@ const JOBS = {
   notification_deliveries: 30_000,
 } as const;
 type JobName = keyof typeof JOBS;
+const RUN_BUDGET_MS: Record<JobName, number> = {
+  retention: 15 * 60_000,
+  recurring_invoices: 15 * 60_000,
+  operations_reminders: 5 * 60_000,
+  operations_schedules: 5 * 60_000,
+  geo_search_alerts: 10 * 60_000,
+  saved_search_alerts: 10 * 60_000,
+  notification_deliveries: 15 * 60_000,
+};
 type JobState = {
   running: boolean;
   last_started_at: number | null;
@@ -115,11 +124,15 @@ export class JobHealthService {
         (name === 'geo_search_alerts' && process.env.GEO_SEARCH_ALERTS_ENABLED === 'false') ||
         (name === 'saved_search_alerts' && process.env.SAVED_SEARCH_ALERTS_ENABLED === 'false');
       const stale = now - (job.last_finished_at ?? this.startedAt) > JOBS[name] * 2 + 120_000;
-      const status = disabled ? 'disabled' : job.running ? 'running' :
+      // Active executions are local; shared rows describe completed runs.
+      const runningFor = local.running && local.last_started_at !== null ? now - local.last_started_at : null;
+      const stalled = runningFor !== null && runningFor > RUN_BUDGET_MS[name];
+      const status = disabled ? 'disabled' : stalled ? 'stalled' : job.running ? 'running' :
         job.consecutive_failures ? 'failed' : stale ? 'stale' :
         job.last_finished_at ? 'healthy' : 'pending';
       return {
         name, status, interval_ms: JOBS[name], duration_ms: job.duration_ms,
+        running_for_ms: runningFor, run_budget_ms: RUN_BUDGET_MS[name],
         consecutive_failures: job.consecutive_failures,
         last_started_at: iso(job.last_started_at), last_finished_at: iso(job.last_finished_at),
         last_success_at: iso(job.last_success_at), last_failure_at: iso(job.last_failure_at),

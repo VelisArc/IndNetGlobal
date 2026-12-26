@@ -9,6 +9,21 @@ describe('shared scheduled job health', () => {
       entities: [ScheduledJobHealth], synchronize: true }).initialize();
   });
   afterAll(async () => { if (db?.isInitialized) await db.destroy(); });
+  beforeEach(async () => { await db.getRepository(ScheduledJobHealth).clear(); });
+
+  it('reports a stalled local execution even when shared history is available', async () => {
+    const health = new JobHealthService(db);
+    await health.begin('retention')();
+    const finish = health.begin('retention');
+    const now = Date.now();
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(now + 15 * 60_000 + 1000);
+    try {
+      const read = async () => (await health.sharedSnapshot()).find(job => job.name === 'retention')!;
+      expect(await read()).toMatchObject({ status: 'stalled', running_for_ms: expect.any(Number) });
+      await finish();
+      expect((await read()).status).toBe('healthy');
+    } finally { clock.mockRestore(); }
+  });
 
   it('shares completed outcomes across instances and resets the failure streak on success', async () => {
     const first = new JobHealthService(db);

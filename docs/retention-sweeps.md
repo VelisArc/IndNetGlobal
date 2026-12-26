@@ -9,7 +9,7 @@ Audit logs and document evidence are outside this sweep.
 Each category is processed in batches of 1,000, up to 10,000 rows per run.
 Eligibility is checked again during deletion. PostgreSQL instances coordinate
 through a schema-specific advisory lock. Failed categories are logged and
-reported in the process-local job health snapshot; other categories continue.
+reported in the job health snapshot; other categories continue.
 Repeated batch-limit warnings indicate a backlog.
 
 Apply `20261227232000-RetentionSweepIndexes` before deployment. The migration

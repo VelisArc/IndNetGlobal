@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { apiGet, apiPost } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth-store';
@@ -34,22 +34,25 @@ export function NotificationQueuePanel() {
   const [summary, setSummary] = useState<Partial<Record<QueueStatus, number>>>({});
   const [loading, setLoading] = useState(false);
   const [retrying, setRetrying] = useState<string | null>(null);
+  const requestSequence = useRef(0);
 
   const load = useCallback(async () => {
     if (!allowed) return;
+    const sequence = ++requestSequence.current;
     setLoading(true);
     try {
       const data = await apiGet<{ items: QueueItem[]; total_pages: number; summary: Record<QueueStatus, number> }>(
         '/private/notifications/delivery-queue',
         { page, limit: 20, ...(status ? { status } : {}), ...(channel ? { channel } : {}) },
       );
+      if (sequence !== requestSequence.current) return;
       setItems(data.items || []);
       setPages(data.total_pages || 1);
       setSummary(data.summary || {});
     } catch {
-      toast.error('Could not load the delivery queue');
+      if (sequence === requestSequence.current) toast.error('Could not load the delivery queue');
     } finally {
-      setLoading(false);
+      if (sequence === requestSequence.current) setLoading(false);
     }
   }, [allowed, page, status, channel]);
 

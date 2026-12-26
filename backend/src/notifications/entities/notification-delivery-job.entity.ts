@@ -7,6 +7,7 @@ export type DeliveryJobStatus = 'pending' | 'processing' | 'sent' | 'skipped' | 
 @Index('UQ_notification_delivery_event_recipient_channel', ['event_id', 'recipient_user_id', 'channel'], { unique: true })
 @Index('IDX_notification_delivery_due', ['status', 'available_at'])
 @Index('IDX_notification_delivery_lease', ['status', 'lease_until'])
+@Index('IDX_notification_delivery_workspace_history', ['recipient_org_id', 'created_at', 'id'])
 export class NotificationDeliveryJob {
   @PrimaryGeneratedColumn('uuid') id: string;
   @Column('uuid') event_id: string;

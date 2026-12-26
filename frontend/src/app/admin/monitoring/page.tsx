@@ -84,7 +84,7 @@ type Monitoring = {
       avg_latency_ms: number;
     }>;
   };
-  scheduled_jobs?: Array<{ name: string; status: string; interval_ms: number; duration_ms: number | null; running_for_ms?: number | null; consecutive_failures: number; last_finished_at: string | null; last_success_at: string | null }>;
+  scheduled_jobs?: Array<{ name: string; status: string; interval_ms: number; duration_ms: number | null; running_for_ms?: number | null; persistence_scope?: 'shared' | 'process'; consecutive_failures: number; last_finished_at: string | null; last_success_at: string | null }>;
   monitoring_limits: string[];
 };
 
@@ -354,7 +354,10 @@ export default function SystemMonitoringPage() {
 
       <section className="border border-slate-200 bg-white p-4">
         <h2 className="text-sm font-semibold text-slate-900">Scheduled jobs</h2>
-        <p className="mt-1 text-xs text-slate-500">Current API instance. Status resets on restart.</p>
+        <p className="mt-1 text-xs text-slate-500">Completed outcomes are shared when storage is available. Running status refers to this API instance.</p>
+        {data.scheduled_jobs?.some(job => job.persistence_scope === 'process') && (
+          <p className="mt-1 text-xs font-semibold text-amber-700">Shared job history is unavailable. Showing local status.</p>
+        )}
         <div className="mt-3 space-y-2">
           {(data.scheduled_jobs ?? []).map((job) => (
             <div key={job.name} className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-xs">

@@ -137,3 +137,12 @@ unqualified discovery queries resolve test rows rather than production tables.
 Full signed-in browser QA, representative
 load/failover tests, and an independent security review remain release assurance
 work beyond the focused checks recorded for this cycle.
+
+## Superseded workflows
+
+Before each production deployment, CI resolves the current `main` head and
+compares it with the workflow SHA. Superseded runs skip deployment and live
+verification. A failed branch lookup stops deployment. The workflow lock
+serializes releases, while the head check prevents rerunning an old workflow
+from rolling back a newer release. A commit can still arrive after the check;
+the next successful workflow deploys that commit.

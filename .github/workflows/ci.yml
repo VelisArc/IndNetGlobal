@@ -17,6 +17,8 @@ concurrency:
 jobs:
   backend:
     name: Backend test, build, and deploy
+    outputs:
+      release_current: ${{ steps.release_head.outputs.current }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     services:
@@ -128,8 +130,13 @@ jobs:
       - run: python3 scripts/test-file-backups.py
       - run: python3 scripts/test-recovery-audit.py
         working-directory: .
-      - name: Deploy backend (zero-downtime blue/green on OCI VM)
+      - name: Check main before backend deployment
+        id: release_head
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        working-directory: .
+        run: node scripts/check-release-head.cjs
+      - name: Deploy backend (zero-downtime blue/green on OCI VM)
+        if: steps.release_head.outputs.current == 'true'
         working-directory: .
         env:
           OCI_VM_HOST: ${{ secrets.OCI_VM_HOST }}
@@ -208,8 +215,10 @@ jobs:
 
   frontend:
     name: Frontend typecheck, build, and deploy
+    outputs:
+      release_current: ${{ steps.release_head.outputs.current }}
     needs: [backend]
-    if: always() && (github.event_name == 'pull_request' || needs.backend.result == 'success')
+    if: always() && (github.event_name == 'pull_request' || (needs.backend.result == 'success' && needs.backend.outputs.release_current == 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 25
     defaults:
@@ -237,8 +246,13 @@ jobs:
       - run: npm run test:workspace-preferences
       - run: npm run test:approvals
       - run: npm run test:sourcing-scenario
-      - name: Deploy OpenNext Worker to Cloudflare
+      - name: Check main before frontend deployment
+        id: release_head
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        working-directory: .
+        run: node scripts/check-release-head.cjs
+      - name: Deploy OpenNext Worker to Cloudflare
+        if: steps.release_head.outputs.current == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -247,7 +261,7 @@ jobs:
   verify-production:
     name: Verify live production
     needs: [backend, frontend]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.backend.result == 'success' && needs.frontend.result == 'success' && needs.frontend.outputs.release_current == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

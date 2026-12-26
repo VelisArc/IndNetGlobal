@@ -85,6 +85,7 @@ export interface Product {
   updated_at: string;
   locations?: string[];
   variants?: ProductVariant[];
+  has_variants?: boolean;
   price_tiers?: ProductPriceTier[];
 }
 
@@ -104,6 +105,7 @@ export interface ProductVariant {
   price?: number;
   attributes?: Record<string, string>;
   stock?: number;
+  stock_quantity?: number;
   is_active: boolean;
 }
 

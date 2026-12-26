@@ -77,6 +77,12 @@ export class MarketplaceOrder {
   @Column({ length: 120, nullable: true })
   product_sku: string;
 
+  @Column({ nullable: true })
+  variant_id: string | null;
+
+  @Column({ length: 150, nullable: true })
+  variant_name: string | null;
+
   @Column('int')
   quantity: number;
 

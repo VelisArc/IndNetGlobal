@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Brackets, Repository } from 'typeorm';
+import { Brackets, In, QueryFailedError, Repository } from 'typeorm';
 import { readFile, unlink } from 'fs/promises';
 import { join, resolve, sep } from 'path';
 import { randomUUID } from 'crypto';
@@ -22,6 +22,8 @@ import { CompanyProfile } from '../public-profile/entities/company-profile.entit
 import { isCompanyProfileComplete } from '../public-profile/company-profile-completeness';
 import { PriceTier } from './entities/price-tier.entity';
 import { normalizePriceTiers, priceTierRevision } from './catalog-pricing';
+import { ProductVariant } from './entities/product-variant.entity';
+import { normalizeVariants, variantRevision } from './catalog-variants';
 
 const defaultIndustryCategories = [
   'Agriculture & Farming',
@@ -62,6 +64,53 @@ export class CatalogService {
     private readonly auditService: AuditService,
     private readonly entitlements: EntitlementsService,
   ) {}
+
+  async getVariants(org: string, id: string) {
+    await this.getOwnedProduct(id, org);
+    const variants = await this.productRepo.manager.getRepository(ProductVariant).find({
+      where: { product_id: id }, order: { sku: 'ASC' },
+    });
+    return { variants, revision: variantRevision(variants) };
+  }
+
+  async replaceVariants(org: string, id: string, actor: string, input: unknown, revision: string) {
+    if (!org || !actor || !/^[a-f0-9]{64}$/.test(revision || ''))
+      throw new BadRequestException('Workspace, actor and variant revision are required');
+    const rows = normalizeVariants(input);
+    try {
+      return await this.productRepo.manager.transaction(async manager => {
+        const product = await manager.getRepository(Product).findOne({
+          where: { id, organization_id: org, is_active: true },
+          ...(manager.connection.options.type === 'postgres' ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+        });
+        if (!product) throw new NotFoundException('Product not found');
+        const repo = manager.getRepository(ProductVariant);
+        const existing = await repo.find({ where: { product_id: id } });
+        if (variantRevision(existing) !== revision)
+          throw new ConflictException('Variants or stock changed. Reload before saving.');
+        const byId = new Map(existing.map(v => [v.id, v]));
+        if (rows.filter(r => r.id).length !== existing.length ||
+          rows.some(r => r.id && (!byId.has(r.id) || byId.get(r.id)!.sku !== r.sku)))
+          throw new BadRequestException('Keep existing variants and their SKUs. Deactivate variants to retire them.');
+        const taken = rows.length ? await repo.find({ where: { sku: In(rows.map(r => r.sku)) } }) : [];
+        if (taken.some(v => v.product_id !== id)) throw new ConflictException('A variant SKU is already in use');
+        const saved = rows.length ? await repo.save(rows.map(r => {
+          const { id: variantId, ...values } = r;
+          return repo.create({ ...(variantId ? byId.get(variantId) : {}), ...values, product_id: id,
+            status: values.is_active ? 'active' : 'inactive' });
+        })) : [];
+        const nextRevision = variantRevision(saved);
+        await this.auditService.log({ organization_id: org, actor_user_id: actor,
+          action: 'catalog.product.variants_updated', resource_type: 'product', resource_id: id,
+          metadata: { previous_revision: revision, revision: nextRevision, count: saved.length } }, manager);
+        return { variants: saved, revision: nextRevision };
+      });
+    } catch (error) {
+      if (error instanceof QueryFailedError && /unique|duplicate/i.test(String(error.message)))
+        throw new ConflictException('A variant SKU is already in use');
+      throw error;
+    }
+  }
 
   async getPriceTiers(org: string, id: string) {
     await this.getOwnedProduct(id, org);
@@ -686,6 +735,10 @@ export class CatalogService {
       throw new NotFoundException('Product not found');
     }
     product.images = (product.images || []).filter((image) => image.is_active);
+    // Preserve the distinction between an unconfigured listing and one whose
+    // variants have all been retired, without publishing retired variants.
+    Object.assign(product, { has_variants: Boolean(product.variants?.length) });
+    product.variants = (product.variants || []).filter(variant => variant.is_active);
     return this.withPublicOrganization(product);
   }
 

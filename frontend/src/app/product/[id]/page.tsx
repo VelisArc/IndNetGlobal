@@ -61,6 +61,7 @@ export default function ProductDetailPage() {
   const [buyOpen, setBuyOpen] = useState(false);
   const [buySending, setBuySending] = useState(false);
   const [buyQuantity, setBuyQuantity] = useState<number | string>(1);
+  const [buyVariantId, setBuyVariantId] = useState('');
   const [buyMethod, setBuyMethod] = useState<'online' | 'cod'>('cod');
   const [buyNotes, setBuyNotes] = useState('');
   const [buyShipping, setBuyShipping] = useState({
@@ -128,6 +129,8 @@ export default function ProductDetailPage() {
   // here always matches what the seller will invoice.
   const resolveBuyUnitPrice = (): number => {
     if (!product) return 0;
+    if (product.has_variants || product.variants?.length)
+      return Number(product.variants?.find(v => v.id === buyVariantId)?.price || 0);
     const tiers = (product.price_tiers || [])
       .filter((tier) => tier.is_active !== false && Number(tier.unit_price) > 0)
       .sort((a, b) => Number(b.min_quantity) - Number(a.min_quantity));
@@ -160,6 +163,8 @@ export default function ProductDetailPage() {
     const location = user.locations?.[0];
     const profile = user as any;
     setBuyQuantity(Math.max(1, Number(product.moq || 1)));
+    setBuyVariantId(product.variants?.find(v => v.is_active !== false &&
+      Number(v.stock_quantity ?? v.stock ?? 0) >= Math.max(1, Number(product.moq || 1)))?.id || '');
     setBuyMethod('cod');
     setBuyNotes('');
     setBuyShipping({
@@ -183,6 +188,13 @@ export default function ProductDetailPage() {
       toast.error(`Enter at least ${minimum} ${product.moq_unit || 'units'}`);
       return;
     }
+    if (product.has_variants || product.variants?.length) {
+      const variant = product.variants?.find(v => v.id === buyVariantId && v.is_active !== false);
+      if (!variant || quantity > Number(variant.stock_quantity ?? variant.stock ?? 0)) {
+        toast.error('Select a variant with enough available stock.');
+        return;
+      }
+    }
     if (
       !buyShipping.name.trim() ||
       !buyShipping.phone.trim() ||
@@ -205,6 +217,7 @@ export default function ProductDetailPage() {
         } | null;
       }>('/private/marketplace/orders', {
         product_id: product.id,
+          variant_id: buyVariantId || undefined,
         quantity,
         payment_method: buyMethod,
         shipping_address: buyShipping,
@@ -239,7 +252,10 @@ export default function ProductDetailPage() {
   );
   const canBuyProduct =
     Boolean(product) &&
-    Number(product?.base_price || 0) > 0 &&
+    (product?.has_variants || product?.variants?.length
+      ? (product.variants || []).some(v => v.is_active !== false && Number(v.price) > 0 &&
+        Number(v.stock_quantity ?? v.stock ?? 0) >= Math.max(1, Number(product.moq || 1)))
+      : Number(product?.base_price || 0) > 0) &&
     (!user || !buySellerId || user.organization_id !== buySellerId);
 
   useEffect(() => {
@@ -748,11 +764,11 @@ export default function ProductDetailPage() {
 
                 {activeTab === 'variants' && (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {product.variants?.map((v: any) => (
+                    {product.variants?.filter(v => v.is_active !== false).map((v) => (
                       <div key={v.id} className="p-4 border border-border rounded-lg flex justify-between items-center">
                         <div>
                           <p className="font-medium text-text">{v.name || 'Variant'}</p>
-                          <p className="text-sm text-text-muted">{v.sku || 'No SKU'}</p>
+                          <p className="text-sm text-text-muted">{v.sku || 'No SKU'} · {v.stock_quantity ?? v.stock ?? 0} available</p>
                         </div>
                         <span className="text-sm font-semibold">{v.price ? formatProductPrice(v.price, product.currency) : '-'}</span>
                       </div>
@@ -1128,6 +1144,16 @@ export default function ProductDetailPage() {
         title={`Buy ${product.name}`}
       >
         <form onSubmit={submitBuy} className="space-y-3">
+          {(product.has_variants || !!product.variants?.length) && <label className="block text-sm">Variant
+            <select required value={buyVariantId} onChange={event => setBuyVariantId(event.target.value)}
+              className="mt-1 w-full rounded-md border border-border bg-white px-3 py-2">
+              <option value="">Select a variant</option>
+              {(product.variants || []).filter(v => v.is_active !== false).map(v =>
+                <option key={v.id} value={v.id} disabled={Number(v.stock_quantity ?? v.stock ?? 0) < Math.max(1, Number(product.moq || 1))}>
+                  {v.name} · {formatProductPrice(Number(v.price || 0), product.currency)} · {v.stock_quantity ?? v.stock ?? 0} available
+                </option>)}
+            </select>
+          </label>}
           <div className="grid grid-cols-2 gap-3">
             <Input
               label={`Quantity (min ${Math.max(1, Number(product.moq || 1))})`}

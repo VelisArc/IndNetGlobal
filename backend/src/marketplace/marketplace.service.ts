@@ -10,6 +10,8 @@ import { randomBytes } from 'crypto';
 import { In, Repository } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import { Product } from '../catalog/entities/product.entity';
+import { ProductVariant } from '../catalog/entities/product-variant.entity';
+import { PriceTier } from '../catalog/entities/price-tier.entity';
 import { resolveCatalogPrice } from '../catalog/catalog-pricing';
 import { CompanyProfile } from '../public-profile/entities/company-profile.entity';
 import { isCompanyProfileComplete } from '../public-profile/company-profile-completeness';
@@ -80,6 +82,7 @@ export class MarketplaceService {
     user: any,
     dto: {
       product_id?: string;
+      variant_id?: string;
       quantity?: number | string;
       payment_method?: 'online' | 'cod';
       shipping_address?: Partial<ShippingAddress>;
@@ -93,7 +96,7 @@ export class MarketplaceService {
     if (!this.isUuid(productId)) {
       throw new BadRequestException('A valid product_id is required');
     }
-    const quantity = Math.floor(Number(dto?.quantity));
+    const quantity = Number(dto?.quantity);
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100000) {
       throw new BadRequestException(
         'Quantity must be a whole number between 1 and 100000',
@@ -105,7 +108,7 @@ export class MarketplaceService {
 
     const product = await this.productRepo.findOne({
       where: { id: productId },
-      relations: ['price_tiers', 'organization'],
+      relations: ['organization'],
     });
     if (
       !product ||
@@ -144,13 +147,6 @@ export class MarketplaceService {
       );
     }
 
-    const unitPrice = resolveCatalogPrice(product, quantity);
-    if (!(unitPrice > 0)) {
-      throw new BadRequestException(
-        'This listing has no purchase price yet. Request a quote instead.',
-      );
-    }
-
     const buyer = await this.userRepo.findOne({ where: { id: user.id } });
     if (!buyer) throw new ForbiddenException('Buyer account not found');
 
@@ -167,7 +163,6 @@ export class MarketplaceService {
       );
     }
 
-    const subtotal = this.roundMoney(unitPrice * quantity);
     // Fulfilment model is snapshotted from the listing. A self-shipping seller
     // can charge a flat fee; a third-party listing is priced only after the
     // logistics company quotes the pickup→delivery distance.
@@ -177,7 +172,6 @@ export class MarketplaceService {
       shippingMode === 'self'
         ? this.roundMoney(Number(product.shipping_fee || 0))
         : 0;
-    const totalAmount = this.roundMoney(subtotal + shippingAmount);
     const awaitingShippingQuote = shippingMode === 'third_party';
     const initialStatus: MarketplaceOrderStatus = awaitingShippingQuote
       ? 'awaiting_shipping_quote'
@@ -199,11 +193,11 @@ export class MarketplaceService {
       product_name: product.name,
       product_sku: product.sku || null,
       quantity,
-      unit_price: unitPrice,
-      subtotal,
+      unit_price: 0,
+      subtotal: 0,
       shipping_amount: shippingAmount,
       tax_amount: 0,
-      total_amount: totalAmount,
+      total_amount: 0,
       currency: (product.currency || 'INR').toUpperCase(),
       status: initialStatus,
       shipping_mode: shippingMode,
@@ -214,24 +208,57 @@ export class MarketplaceService {
       shipping_address: address,
       notes: typeof dto?.notes === 'string' ? dto.notes.slice(0, 2000) : null,
     });
-    const saved = await this.orderRepo.save(order);
-
-    await this.auditService.log({
-      organization_id: buyerOrgId,
-      actor_user_id: buyer.id,
-      action: 'marketplace.order_created',
-      resource_type: 'marketplace_order',
-      resource_id: saved.id,
-      metadata: {
-        seller_org_id: seller.id,
-        product_id: product.id,
-        quantity,
-        total_amount: totalAmount,
-        currency: saved.currency,
-        payment_method: paymentMethod,
-        shipping_mode: shippingMode,
-        shipping_amount: shippingAmount,
-      },
+    // Variant edits and purchases acquire the same product lock. Stock is
+    // deducted in the transaction that creates the order.
+    const saved = await this.orderRepo.manager.transaction(async manager => {
+      const locked = await manager.getRepository(Product).findOne({
+        where: { id: product.id },
+        ...(manager.connection.options.type === 'postgres' ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+      });
+      if (!locked || !locked.is_active || locked.status !== 'active' || locked.visibility !== 'public')
+        throw new NotFoundException('Product is not available for purchase');
+      if (locked.organization_id !== product.organization_id || locked.shipping_mode !== product.shipping_mode ||
+        Number(locked.shipping_fee || 0) !== Number(product.shipping_fee || 0))
+        throw new ConflictException('Listing fulfilment changed. Reload before ordering.');
+      if (quantity < Math.max(1, Number(locked.moq || 1)))
+        throw new BadRequestException('Quantity is below the minimum for this listing');
+      const variants = await manager.getRepository(ProductVariant).find({ where: { product_id: product.id } });
+      const variantId = String(dto?.variant_id || '').trim();
+      const variant = variantId ? variants.find(v => v.id === variantId && v.is_active) : undefined;
+      if ((variants.length && !variant) || (variantId && !variant))
+        throw new BadRequestException('Select an available variant for this listing');
+      if (variant && Number(variant.stock_quantity) < quantity)
+        throw new ConflictException('The selected variant has insufficient stock');
+      const tiers = variant ? [] : await manager.getRepository(PriceTier).find({ where: { product_id: product.id } });
+      const unitPrice = variant ? Number(variant.price) : resolveCatalogPrice({ ...locked, price_tiers: tiers }, quantity);
+      if (!(unitPrice > 0)) throw new BadRequestException('This listing has no purchase price yet. Request a quote instead.');
+      order.variant_id = variant?.id || null;
+      order.variant_name = variant?.name || null;
+      order.product_name = locked.name;
+      order.currency = (locked.currency || 'INR').toUpperCase();
+      order.product_sku = variant?.sku || locked.sku || null;
+      order.unit_price = unitPrice;
+      order.subtotal = this.roundMoney(unitPrice * quantity);
+      order.total_amount = this.roundMoney(order.subtotal + shippingAmount);
+      if (variant) {
+        variant.stock_quantity = Number(variant.stock_quantity) - quantity;
+        await manager.getRepository(ProductVariant).save(variant);
+      }
+      const created = await manager.getRepository(MarketplaceOrder).save(order);
+      await this.auditService.log({
+        organization_id: buyerOrgId,
+        actor_user_id: buyer.id,
+        action: 'marketplace.order_created',
+        resource_type: 'marketplace_order',
+        resource_id: created.id,
+        metadata: {
+          seller_org_id: seller.id, product_id: product.id, quantity,
+          variant_id: created.variant_id, total_amount: created.total_amount,
+          currency: created.currency, payment_method: paymentMethod,
+          shipping_mode: shippingMode, shipping_amount: shippingAmount,
+        },
+      }, manager);
+      return created;
     });
 
     if (awaitingShippingQuote) {
@@ -355,6 +382,7 @@ export class MarketplaceService {
 
   async cancelOrder(user: any, id: string): Promise<any> {
     const order = await this.findBuyerOrder(user, id);
+    const expected = { ...order };
     if (
       ['shipped', 'delivered', 'cancelled', 'refunded'].includes(order.status)
     ) {
@@ -370,6 +398,7 @@ export class MarketplaceService {
     order.status = 'cancelled';
     order.cancelled_at = new Date();
     order.cancelled_by = user.id;
+    const saved = await this.saveOrderTransition(order, expected);
     if (order.payment_order_id && order.payment_provider === 'razorpay') {
       try {
         await this.paymentGateway.cancelOrder(
@@ -383,7 +412,6 @@ export class MarketplaceService {
         // order remains the source of truth for the buyer.
       }
     }
-    const saved = await this.orderRepo.save(order);
     // A cancelled order cannot be shipped: withdraw any live request so the
     // logistics partner is not left quoting freight that can never be used.
     await this.closeOpenShippingRequests(saved.id, 'cancelled');
@@ -414,6 +442,7 @@ export class MarketplaceService {
     if (order.seller_org_id !== user?.organization_id) {
       throw new NotFoundException('Order not found');
     }
+    const expected = { ...order };
     const target = String(dto?.status || '') as MarketplaceOrderStatus;
     const allowed = SELLER_TRANSITIONS[order.status] || [];
     if (!allowed.includes(target)) {
@@ -436,7 +465,7 @@ export class MarketplaceService {
       order.cancelled_at = new Date();
       order.cancelled_by = user.id;
     }
-    const saved = await this.orderRepo.save(order);
+    const saved = await this.saveOrderTransition(order, expected);
     if (target === 'cancelled') {
       await this.closeOpenShippingRequests(saved.id, 'cancelled');
     }
@@ -468,6 +497,7 @@ export class MarketplaceService {
     if (!order || order.seller_org_id !== user?.organization_id) {
       throw new NotFoundException('Order not found');
     }
+    const expected = { ...order };
     if (order.payment_method !== 'online') {
       throw new BadRequestException(
         'Cash-on-delivery orders are marked paid when they are delivered.',
@@ -485,7 +515,7 @@ export class MarketplaceService {
     order.paid_at = new Date();
     order.payment_provider = order.payment_provider || 'seller';
     order.status = 'confirmed';
-    const saved = await this.orderRepo.save(order);
+    const saved = await this.saveOrderTransition(order, expected);
 
     await this.auditService.log({
       organization_id: saved.seller_org_id,
@@ -524,6 +554,7 @@ export class MarketplaceService {
     if (!order || order.seller_org_id !== user?.organization_id) {
       throw new NotFoundException('Order not found');
     }
+    const expected = { ...order };
     if (order.status === 'refunded' || order.payment_status === 'refunded') {
       throw new BadRequestException('This order has already been refunded.');
     }
@@ -575,7 +606,7 @@ export class MarketplaceService {
 
     order.status = 'refunded';
     order.payment_status = 'refunded';
-    const saved = await this.orderRepo.save(order);
+    const saved = await this.saveOrderTransition(order, expected);
     await this.closeOpenShippingRequests(saved.id, 'refunded');
 
     await this.auditService.log({
@@ -938,6 +969,7 @@ export class MarketplaceService {
     if (!order || order.seller_org_id !== user?.organization_id) {
       throw new NotFoundException('Shipping request not found');
     }
+    const expected = { ...order };
     if (request.status !== 'quoted') {
       throw new BadRequestException(
         'Only a quoted shipping request can be accepted.',
@@ -979,7 +1011,7 @@ export class MarketplaceService {
       order.status =
         order.payment_method === 'online' ? 'pending_payment' : 'confirmed';
     }
-    const savedOrder = await this.orderRepo.save(order);
+    const savedOrder = await this.saveOrderTransition(order, expected);
 
     request.status = 'accepted';
     request.accepted_at = new Date();
@@ -1289,6 +1321,29 @@ export class MarketplaceService {
     const type = String(org.type || '').toLowerCase();
     const status = String(org.status || '').toLowerCase();
     return type === 'personal' || status === 'personal';
+  }
+
+  private async saveOrderTransition(order: MarketplaceOrder, expected: MarketplaceOrder) {
+    return this.orderRepo.manager.transaction(async manager => {
+      const repo = manager.getRepository(MarketplaceOrder);
+      const current = await repo.findOne({ where: { id: order.id },
+        ...(manager.connection.options.type === 'postgres' ? { lock: { mode: 'pessimistic_write' as const } } : {}) });
+      if (!current || current.status !== expected.status || current.payment_status !== expected.payment_status ||
+        new Date(current.updated_at).getTime() !== new Date(expected.updated_at).getTime())
+        throw new ConflictException('Order changed. Reload before continuing.');
+      const releasesStock = (order.status === 'cancelled' || order.status === 'refunded') &&
+        ['awaiting_shipping_quote', 'pending_payment', 'confirmed', 'processing'].includes(current.status);
+      if (releasesStock && current.variant_id) {
+        const product = await manager.getRepository(Product).findOne({ where: { id: current.product_id },
+          ...(manager.connection.options.type === 'postgres' ? { lock: { mode: 'pessimistic_write' as const } } : {}) });
+        const variants = manager.getRepository(ProductVariant);
+        const variant = await variants.findOne({ where: { id: current.variant_id, product_id: current.product_id } });
+        if (!product || !variant) throw new ConflictException('Reserved variant is unavailable for stock restoration');
+        variant.stock_quantity = Number(variant.stock_quantity) + Number(current.quantity);
+        await variants.save(variant);
+      }
+      return repo.save(order);
+    });
   }
 
   private toDto(order: MarketplaceOrder): any {

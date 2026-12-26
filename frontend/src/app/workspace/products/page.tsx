@@ -48,6 +48,7 @@ import {
 } from '@/lib/seller-onboarding';
 import { CompanyProfileRequiredModal } from '@/components/company-profile-required-modal';
 import { ProductPriceTiers } from '@/components/product-price-tiers';
+import { ProductVariants } from '@/components/product-variants';
 
 interface CatalogProduct extends Product {
   base_price?: number;
@@ -136,6 +137,7 @@ export default function ProductsPage() {
   const [profile, setProfile] = useState<any>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [pricingProduct, setPricingProduct] = useState<{ id: string; name: string } | null>(null);
+  const [variantProduct, setVariantProduct] = useState<{ id: string; name: string } | null>(null);
 
   const triggerCopy = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
@@ -816,6 +818,11 @@ export default function ProductsPage() {
                       ))}
                     </div>
                     <div className="flex items-center gap-1">
+                      <button type="button" title="Manage variants"
+                        onClick={() => setVariantProduct({ id: product.id, name: product.name })}
+                        className="p-2 text-slate-500 hover:bg-slate-100">
+                        <Layers className="h-4 w-4" />
+                      </button>
                       <button type="button" title="Manage quantity pricing"
                         onClick={() => setPricingProduct({ id: product.id, name: product.name })}
                         className="p-2 text-slate-500 hover:bg-slate-100">
@@ -909,6 +916,8 @@ export default function ProductsPage() {
 
       {pricingProduct && <ProductPriceTiers productId={pricingProduct.id} name={pricingProduct.name}
         onClose={() => setPricingProduct(null)} />}
+      {variantProduct && <ProductVariants productId={variantProduct.id} name={variantProduct.name}
+        onClose={() => setVariantProduct(null)} />}
       <Modal
         isOpen={showListing}
         onClose={() => {

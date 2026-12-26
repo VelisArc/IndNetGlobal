@@ -159,6 +159,19 @@ export class CatalogController {
     );
   }
 
+  @Get('admin/products/:id/variants')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  getVariants(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
+    return this.catalogService.getVariants(req.user.organization_id, id);
+  }
+
+  @Put('admin/products/:id/variants')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  replaceVariants(@Req() req: any, @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { variants: unknown; revision: string }) {
+    return this.catalogService.replaceVariants(req.user.organization_id, id, req.user.id, body?.variants, body?.revision);
+  }
+
   @Get('admin/products/:id/price-tiers')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   getPriceTiers(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {

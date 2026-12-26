@@ -36,6 +36,7 @@ interface MarketplaceOrder {
   seller_name: string;
   product_name: string;
   product_sku?: string | null;
+  variant_name?: string | null;
   quantity: number;
   unit_price: number;
   subtotal?: number;
@@ -775,7 +776,7 @@ export default function PurchasesPage() {
                       </span>
                     </div>
                     <h2 className="mt-1 truncate text-sm font-semibold text-slate-900">
-                      {order.product_name}
+                      {order.product_name}{order.variant_name ? ` · ${order.variant_name}` : ''}
                     </h2>
                     <p className="mt-0.5 text-[11px] text-slate-500">
                       {tab === 'buyer' ? 'Seller' : 'Buyer'}: {counterparty}

@@ -7,6 +7,7 @@ import { User } from '../../iam/entities/user.entity';
 import { JobHealthService } from '../../observability/job-health.service';
 import { NotificationDeliveryJob } from '../entities/notification-delivery-job.entity';
 import { workspaceNotificationChannels } from '../notification-channel-policy';
+import { deliverWorkspaceWebhook, webhookAdminEnabled, webhookFingerprint, workspaceWebhook } from '../workspace-webhook';
 import { NotificationService } from './notification.service';
 
 const INTERVAL_MS = 30_000;
@@ -76,8 +77,26 @@ export class NotificationDeliveryWorker implements OnModuleInit, OnModuleDestroy
     }
     const user = await this.users.findOne({
       where: { id: job.recipient_user_id, organization_id: job.recipient_org_id, status: 'active' },
-      select: ['id', 'email', 'email_verified', 'preferences'],
+      select: ['id', 'email', 'email_verified', 'preferences', 'role'],
     });
+    if (job.channel === 'webhook') {
+      const url = workspaceWebhook(job.recipient_org_id);
+      if (!user || !webhookAdminEnabled(user) || !url || webhookFingerprint(url) !== job.recipient_fingerprint) {
+        await this.finish(job, { status: 'skipped', completed_at: now, last_error: 'webhook_unavailable_or_opted_out' });
+        await this.notifications.recordWebhookDelivery(job, 'skipped');
+        return 'skipped';
+      }
+      const sent = await deliverWorkspaceWebhook(url, job.subject, job.body, job.event_id);
+      if (sent || job.attempts >= MAX_ATTEMPTS) {
+        const status = sent ? 'sent' : 'failed';
+        await this.finish(job, { status, completed_at: now, last_error: sent ? null : 'webhook_unavailable' });
+        await this.notifications.recordWebhookDelivery(job, status);
+        return status;
+      }
+      await this.finish(job, { status: 'pending', last_error: 'webhook_unavailable',
+        available_at: new Date(now.getTime() + RETRY_DELAYS[Math.min(job.attempts - 1, RETRY_DELAYS.length - 1)]) });
+      return 'retried';
+    }
     const fingerprint = user?.email ? createHash('sha256').update(user.email.trim().toLowerCase()).digest('hex') : '';
     if (!user || !user.email_verified || !user.email || fingerprint !== job.recipient_fingerprint ||
         !workspaceNotificationChannels(user.preferences, job.notification_type).email) {

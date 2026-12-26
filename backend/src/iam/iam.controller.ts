@@ -27,6 +27,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../auth/dto/login.dto';
 import { Public } from '../auth/decorators/public.decorator';
 import { ApiKeyService } from '../auth/services/api-key.service';
+import { workspaceWebhook } from '../notifications/workspace-webhook';
 import {
   requireNumber,
   parseBoundedInt,
@@ -363,6 +364,13 @@ export class IamController {
     return this.iamService.getUserPreferences(req.user.id);
   }
 
+  @Get('private/settings/webhook-status')
+  @UseGuards(JwtAuthGuard)
+  getWebhookStatus(@Req() req: any) {
+    return { configured: !!workspaceWebhook(req.user.organization_id),
+      canManage: ['org_admin', 'workspace_owner'].includes(req.user.role) && !req.apiKeyContext };
+  }
+
   @Post('private/settings/preferences')
   @UseGuards(JwtAuthGuard)
   async updatePreferences(@Req() req: any, @Body() body: any) {
@@ -370,6 +378,11 @@ export class IamController {
       throw new BadRequestException(
         'At least one preference field is required',
       );
+    }
+    if (Object.prototype.hasOwnProperty.call(body, 'webhookConsent') &&
+        (typeof body.webhookConsent !== 'boolean' || req.apiKeyContext ||
+         !['org_admin', 'workspace_owner'].includes(req.user.role))) {
+      throw new ForbiddenException('Only workspace administrators using a session can change webhook consent');
     }
     return this.iamService.updateUserPreferences(req.user.id, body);
   }

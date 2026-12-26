@@ -15,6 +15,7 @@ import { User } from '../../iam/entities/user.entity';
 import { RealtimeGateway } from '../../realtime/realtime.gateway';
 import { NotificationDeliveryJob } from '../entities/notification-delivery-job.entity';
 import { workspaceNotificationChannels } from '../notification-channel-policy';
+import { webhookAdminEnabled, webhookFingerprint, workspaceWebhook } from '../workspace-webhook';
 
 export interface SendOptions {
   to: string | string[];
@@ -30,7 +31,7 @@ export interface SendOptions {
 }
 
 type DeliveryEntry = {
-  channel: 'in_app' | 'email' | 'sms' | 'push';
+  channel: 'in_app' | 'email' | 'sms' | 'push' | 'webhook';
   status: 'queued' | 'sent' | 'failed' | 'skipped';
   recipient_user_id?: string | null;
   recipient_org_id?: string | null;
@@ -1250,7 +1251,32 @@ export class NotificationService {
       after = page[page.length - 1].id;
       if (page.length < 250) break;
     }
+    // One privacy-preserving summary per event, even when several admins opt in.
+    const webhook = workspaceWebhook(orgId);
+    if (webhook) {
+      const admins = await users.createQueryBuilder('u')
+        .select(['u.id', 'u.role', 'u.preferences'])
+        .where('u.organization_id = :orgId AND u.status = :status', { orgId, status: 'active' })
+        .andWhere('u.role IN (:...roles)', { roles: ['org_admin', 'workspace_owner'] })
+        .orderBy('u.id', 'ASC').getMany();
+      const admin = admins.find(webhookAdminEnabled);
+      if (admin) {
+        await jobs.save(jobs.create({ event_id: eventId, recipient_user_id: admin.id,
+          recipient_org_id: orgId, recipient_fingerprint: webhookFingerprint(webhook), channel: 'webhook',
+          status: 'pending', notification_type: notification.type, subject: 'Workspace activity',
+          body: `Event type: ${notification.type}`, attempts: 0, available_at: new Date() }));
+        staged.queued++;
+        staged.deliveries.push({ channel: 'webhook', status: 'queued', recipient_user_id: admin.id,
+          recipient_org_id: orgId, notification_type: notification.type, subject: 'Workspace activity', provider: 'queue' });
+      }
+    }
     return staged;
+  }
+
+  async recordWebhookDelivery(job: NotificationDeliveryJob, status: 'sent' | 'failed' | 'skipped') {
+    await this.recordDelivery({ channel: 'webhook', status, recipient_user_id: job.recipient_user_id,
+      recipient_org_id: job.recipient_org_id, notification_type: job.notification_type,
+      subject: job.subject, provider: 'workspace_webhook' });
   }
 
   /** Best-effort socket delivery and delivery history after the transaction succeeds. */

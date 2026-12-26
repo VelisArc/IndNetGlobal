@@ -13,7 +13,7 @@ export class NotificationDeliveryJob {
   @Column() recipient_user_id: string;
   @Column() recipient_org_id: string;
   @Column({ length: 64 }) recipient_fingerprint: string;
-  @Column({ length: 20, default: 'email' }) channel: 'email';
+  @Column({ length: 20, default: 'email' }) channel: 'email' | 'webhook';
   @Column({ length: 20, default: 'pending' }) status: DeliveryJobStatus;
   @Column({ length: 100 }) notification_type: string;
   @Column({ length: 300 }) subject: string;

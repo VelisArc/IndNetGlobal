@@ -63,7 +63,8 @@ export default function SettingsPage() {
   const [lmeRefresh, setLmeRefresh] = useState('fast');
   const [freightIndex, setFreightIndex] = useState('diesel');
   const [riskWeight, setRiskWeight] = useState('balanced');
-  const [webhookAlerts, setWebhookAlerts] = useState(true);
+  const [webhookAlerts, setWebhookAlerts] = useState(false);
+  const [webhookStatus, setWebhookStatus] = useState<{ configured: boolean; canManage: boolean } | null>(null);
   const [mapTheme, setMapTheme] = useState('standard');
   const [defaultZoom, setDefaultZoom] = useState('balanced');
   const [markerClustering, setMarkerClustering] = useState(true);
@@ -78,7 +79,7 @@ export default function SettingsPage() {
         setLmeRefresh(serverPrefs.lmeRefresh || 'fast');
         setFreightIndex(serverPrefs.freightIndex || 'diesel');
         setRiskWeight(serverPrefs.riskWeight || 'balanced');
-        setWebhookAlerts(serverPrefs.webhookAlerts !== false);
+        setWebhookAlerts(serverPrefs.webhookConsent === true);
         setMapTheme(serverPrefs.mapTheme || 'standard');
         setDefaultZoom(serverPrefs.defaultZoom || 'balanced');
         setMarkerClustering(serverPrefs.markerClustering !== false);
@@ -95,7 +96,7 @@ export default function SettingsPage() {
       setLmeRefresh(localStorage.getItem('indnet_lme_refresh') || 'fast');
       setFreightIndex(localStorage.getItem('indnet_freight_index') || 'diesel');
       setRiskWeight(localStorage.getItem('indnet_risk_weight') || 'balanced');
-      setWebhookAlerts(localStorage.getItem('indnet_webhook_alerts') !== 'false');
+      setWebhookAlerts(false);
       setMapTheme(localStorage.getItem('indnet_map_theme') || 'standard');
       setDefaultZoom(localStorage.getItem('indnet_default_zoom') || 'balanced');
       setMarkerClustering(localStorage.getItem('indnet_marker_clustering') !== 'false');
@@ -107,6 +108,8 @@ export default function SettingsPage() {
 
   useEffect(() => {
     loadConfig();
+    void apiGet<{ configured: boolean; canManage: boolean }>('/private/settings/webhook-status')
+      .then(setWebhookStatus).catch(() => setWebhookStatus(null));
 
     const handleUpdate = (e: Event) => {
       const customEvent = e as CustomEvent;
@@ -150,7 +153,8 @@ export default function SettingsPage() {
 
   const saveCustomizations = async () => {
     const prefs = {
-      lmeRefresh, freightIndex, riskWeight, webhookAlerts, mapTheme,
+      lmeRefresh, freightIndex, riskWeight, mapTheme,
+      ...(webhookStatus?.canManage ? { webhookConsent: webhookAlerts } : {}),
       defaultZoom, markerClustering, layoutDensity, pageTransitions,
       soundAlerts,
     };
@@ -194,7 +198,7 @@ export default function SettingsPage() {
     try {
       await apiPost('/private/settings/preferences', {
         lmeRefresh: 'fast', freightIndex: 'diesel', riskWeight: 'balanced',
-        webhookAlerts: true, mapTheme: 'standard', defaultZoom: 'balanced',
+        ...(webhookStatus?.canManage ? { webhookConsent: false } : {}), mapTheme: 'standard', defaultZoom: 'balanced',
         markerClustering: true, layoutDensity: 'cozy', pageTransitions: 'fluid', soundAlerts: true,
       });
     } catch (error) {
@@ -204,7 +208,7 @@ export default function SettingsPage() {
     setLmeRefresh('fast');
     setFreightIndex('diesel');
     setRiskWeight('balanced');
-    setWebhookAlerts(true);
+    setWebhookAlerts(false);
     setMapTheme('standard');
     setDefaultZoom('balanced');
     setMarkerClustering(true);
@@ -216,7 +220,7 @@ export default function SettingsPage() {
       localStorage.setItem('indnet_lme_refresh', 'fast');
       localStorage.setItem('indnet_freight_index', 'diesel');
       localStorage.setItem('indnet_risk_weight', 'balanced');
-      localStorage.setItem('indnet_webhook_alerts', 'true');
+      localStorage.setItem('indnet_webhook_alerts', 'false');
       localStorage.setItem('indnet_map_theme', 'standard');
       localStorage.setItem('indnet_default_zoom', 'balanced');
       localStorage.setItem('indnet_marker_clustering', 'true');
@@ -729,13 +733,14 @@ export default function SettingsPage() {
                         Dispatch webhooks
                       </span>
                       <span className="block text-[10px] text-text-light leading-normal mt-0.5">
-                        Slack and Teams delivery is not configured. This option is currently unavailable.
+                        {!webhookStatus?.configured ? 'An operator must configure a webhook for this workspace.' : !webhookStatus.canManage ? 'A workspace administrator can manage delivery.' : 'Send event types only to the configured channel. Any opted-in workspace admin enables delivery.'}
                       </span>
                     </div>
                     <input
                       type="checkbox"
-                      checked={false}
-                      disabled
+                      checked={webhookAlerts}
+                      disabled={!webhookStatus?.configured || !webhookStatus.canManage}
+                      onChange={e => setWebhookAlerts(e.target.checked)}
                       className="rounded border-border text-primary-600 focus:ring-primary-500 w-5 h-5 cursor-pointer shrink-0"
                     />
                   </label>

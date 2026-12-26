@@ -23,6 +23,9 @@ import { isCompanyProfileComplete } from '../public-profile/company-profile-comp
 import { PriceTier } from './entities/price-tier.entity';
 import { normalizePriceTiers, priceTierRevision } from './catalog-pricing';
 import { ProductVariant } from './entities/product-variant.entity';
+import { VariantStockEvent } from './entities/variant-stock-event.entity';
+import { recordVariantStockEvent } from './variant-stock-history';
+import { coordinatedTransaction } from '../utils/database-transaction';
 import { normalizeVariants, variantRevision } from './catalog-variants';
 
 const defaultIndustryCategories = [
@@ -73,12 +76,42 @@ export class CatalogService {
     return { variants, revision: variantRevision(variants) };
   }
 
+  async getVariantStockHistory(org: string, productId: string, variantId: string, before?: string) {
+    if (before !== undefined && (!/^\d+$/.test(before) || !Number.isSafeInteger(Number(before)) || Number(before) < 1))
+      throw new BadRequestException('Invalid history cursor');
+    return coordinatedTransaction(this.productRepo.manager, async manager => {
+      const product = await manager.getRepository(Product).findOne({ where: { id: productId, organization_id: org },
+        ...(manager.connection.options.type === 'postgres' ? { lock: { mode: 'pessimistic_read' as const } } : {}) });
+      if (!product) throw new NotFoundException('Product not found');
+      const variant = await manager.getRepository(ProductVariant).findOne({ where: { id: variantId, product_id: productId } });
+      if (!variant) throw new NotFoundException('Variant not found');
+      const where = { organization_id: org, product_id: productId, variant_id: variantId };
+      const qb = manager.getRepository(VariantStockEvent).createQueryBuilder('event')
+        .where('event.organization_id = :org AND event.product_id = :productId AND event.variant_id = :variantId',
+          { org, productId, variantId });
+      if (before !== undefined) qb.andWhere('event.sequence < :before', { before: Number(before) });
+      const rows = await qb.orderBy('event.sequence', 'DESC').take(51).getMany();
+      const latest = await manager.getRepository(VariantStockEvent).findOne({ where, order: { sequence: 'DESC' } });
+      const discontinuities = await manager.getRepository(VariantStockEvent).createQueryBuilder('event')
+        .leftJoin(VariantStockEvent, 'prior', 'prior.variant_id = event.variant_id AND prior.sequence = event.sequence - 1')
+        .where('event.organization_id = :org AND event.product_id = :productId AND event.variant_id = :variantId',
+          { org, productId, variantId })
+        .andWhere('(event.sequence = 1 AND event.type <> :opening) OR (event.sequence > 1 AND (prior.id IS NULL OR prior.quantity_after <> event.quantity_before))',
+          { opening: 'opening' }).getCount();
+      return { items: rows.slice(0, 50).map(({ actor_user_id: _actor, ...event }) => event),
+        next_before: rows.length > 50 ? rows[49].sequence : null,
+        current_quantity: Number(variant.stock_quantity),
+        history_continuous: latest ? discontinuities === 0 : null,
+        history_matches_stock: latest ? Number(latest.quantity_after) === Number(variant.stock_quantity) : null };
+    });
+  }
+
   async replaceVariants(org: string, id: string, actor: string, input: unknown, revision: string) {
     if (!org || !actor || !/^[a-f0-9]{64}$/.test(revision || ''))
       throw new BadRequestException('Workspace, actor and variant revision are required');
     const rows = normalizeVariants(input);
     try {
-      return await this.productRepo.manager.transaction(async manager => {
+      return await coordinatedTransaction(this.productRepo.manager, async manager => {
         const product = await manager.getRepository(Product).findOne({
           where: { id, organization_id: org, is_active: true },
           ...(manager.connection.options.type === 'postgres' ? { lock: { mode: 'pessimistic_write' as const } } : {}),
@@ -99,6 +132,16 @@ export class CatalogService {
           return repo.create({ ...(variantId ? byId.get(variantId) : {}), ...values, product_id: id,
             status: values.is_active ? 'active' : 'inactive' });
         })) : [];
+        for (let index = 0; index < saved.length; index++) {
+          const variant = saved[index];
+          const previous = rows[index].id ? byId.get(rows[index].id!) : undefined;
+          const before = Number(previous?.stock_quantity || 0);
+          const after = Number(variant.stock_quantity);
+          if (!previous || before !== after) await recordVariantStockEvent(manager, {
+            organization_id: org, product_id: id, variant_id: variant.id, actor_user_id: actor,
+            type: previous ? 'adjustment' : 'opening', quantity_before: before, quantity_after: after,
+          });
+        }
         const nextRevision = variantRevision(saved);
         await this.auditService.log({ organization_id: org, actor_user_id: actor,
           action: 'catalog.product.variants_updated', resource_type: 'product', resource_id: id,

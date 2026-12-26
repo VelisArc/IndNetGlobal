@@ -165,6 +165,13 @@ export class CatalogController {
     return this.catalogService.getVariants(req.user.organization_id, id);
   }
 
+  @Get('admin/products/:id/variants/:variantId/stock-history')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  getVariantStockHistory(@Req() req: any, @Param('id', ParseUUIDPipe) id: string,
+    @Param('variantId', ParseUUIDPipe) variantId: string, @Query('before') before?: string) {
+    return this.catalogService.getVariantStockHistory(req.user.organization_id, id, variantId, before);
+  }
+
   @Put('admin/products/:id/variants')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   replaceVariants(@Req() req: any, @Param('id', ParseUUIDPipe) id: string,

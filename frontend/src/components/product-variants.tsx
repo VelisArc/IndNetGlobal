@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { apiErrorMessage, apiGet, apiPut } from '@/lib/api';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
+import { VariantStockHistory } from '@/components/variant-stock-history';
 
 type Variant = { id?: string; name: string; sku: string; price: number | string; stock_quantity: number | string; is_active: boolean };
 type Response = { variants: Variant[]; revision: string };
@@ -46,6 +47,7 @@ export function ProductVariants({ productId, name, onClose }: { productId: strin
         <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={row.is_active}
           onChange={event => change(index, { is_active: event.target.checked })} /> Active</label>
         {!row.id && <Button variant="outline" onClick={() => setRows(current => current.filter((_, i) => i !== index))}>Remove new variant</Button>}
+        {row.id && <VariantStockHistory productId={productId} variantId={row.id} />}
       </div>)}
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       <div className="flex flex-wrap gap-2">

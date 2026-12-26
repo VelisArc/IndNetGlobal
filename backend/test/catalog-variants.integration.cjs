@@ -53,6 +53,30 @@ const { CompanyProfile } = require('../dist/public-profile/entities/company-prof
     await market.cancelOrder(user, result.order.id);
     assert.equal((await db.getRepository(ProductVariant).findOneByOrFail({ id: variant.id })).stock_quantity, 5);
     await assert.rejects(market.cancelOrder(user, result.order.id), e => e.status === 400);
+    const history = await catalog.getVariantStockHistory(seller, product.id, variant.id);
+    assert.equal(history.current_quantity, 5);
+    assert.equal(history.history_matches_stock, true);
+    assert.equal(history.history_continuous, true);
+    assert.deepEqual(history.items.map(e => [e.type, e.quantity_change]),
+      [['release', 3], ['reservation', -3], ['opening', 5]]);
+    assert.equal(history.items[0].order_id, result.order.id);
+    assert.equal(history.items[0].actor_user_id, undefined);
+    await assert.rejects(catalog.getVariantStockHistory(buyer, product.id, variant.id), e => e.status === 404);
+    const current = await catalog.getVariants(seller, product.id);
+    await catalog.replaceVariants(seller, product.id, actor,
+      current.variants.map(v => ({ ...v, stock_quantity: 6 })), current.revision);
+    const older = await catalog.getVariantStockHistory(seller, product.id, variant.id, '3');
+    assert.equal(older.current_quantity, 6);
+    assert.deepEqual(older.items.map(e => e.type), ['reservation', 'opening']);
+    if (db.options.type === 'postgres') {
+      const { VariantStockHistory20261228001000 } = require('../dist/migrations/20261228001000-VariantStockHistory');
+      const runner = db.createQueryRunner();
+      try {
+        await runner.connect();
+        await new VariantStockHistory20261228001000().up(runner);
+        await assert.rejects(runner.query('UPDATE catalog_variant_stock_events SET quantity_after = quantity_after WHERE variant_id = $1', [variant.id]), /append-only/);
+      } finally { await runner.release(); }
+    }
     console.log('Catalog variants passed');
   } finally { await close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

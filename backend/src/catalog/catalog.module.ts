@@ -5,6 +5,7 @@ import { CatalogController } from './catalog.controller';
 import { Category } from './entities/category.entity';
 import { Product } from './entities/product.entity';
 import { ProductVariant } from './entities/product-variant.entity';
+import { VariantStockEvent } from './entities/variant-stock-event.entity';
 import { Specification } from './entities/specification.entity';
 import { Brand } from './entities/brand.entity';
 import { Attribute } from './entities/attribute.entity';
@@ -28,6 +29,7 @@ import { CompanyLogoAsset } from '../public-profile/entities/company-logo-asset.
       Category,
       Product,
       ProductVariant,
+      VariantStockEvent,
       Specification,
       Brand,
       Attribute,

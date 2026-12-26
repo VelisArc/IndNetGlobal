@@ -53,6 +53,7 @@ export default function DocumentsPage() {
   const [scanSummary, setScanSummary] = useState('');
   const [docs, setDocs] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [activeTab, setActiveTab] = useState('all');
   const [search, setSearch] = useState('');
   const [showUpload, setShowUpload] = useState(false);
@@ -72,11 +73,12 @@ export default function DocumentsPage() {
 
   const fetchDocs = async () => {
     setLoading(true);
+    setLoadError('');
     try {
       const data = await apiGet<Document[]>('/private/documents');
       setDocs(Array.isArray(data) ? data : []);
-    } catch {
-      setDocs([]);
+    } catch (error) {
+      setLoadError(apiErrorMessage(error, 'Could not load documents'));
     } finally {
       setLoading(false);
     }
@@ -250,12 +252,17 @@ export default function DocumentsPage() {
 
         {loading ? (
           <div className="space-y-3">{[1, 2, 3].map((i) => (<Skeleton key={i} variant="card" />))}</div>
+        ) : loadError ? (
+          <div role="alert" className="space-y-2">
+            <p className="text-sm text-danger-600">{loadError}</p>
+            <Button variant="outline" onClick={() => void fetchDocs()}>Retry</Button>
+          </div>
         ) : filtered.length === 0 ? (
           <EmptyState
             icon={<FileText className="w-8 h-8 text-text-light" />}
             title="No documents"
-            description="Upload your first document to keep compliance files ready."
-            action={{ label: 'Upload Document', onClick: () => setShowUpload(true) }}
+            description={search || activeTab !== 'all' ? 'Try a different search or category.' : 'No documents are available in this workspace.'}
+            action={canManageVersions && !search && activeTab === 'all' ? { label: 'Upload Document', onClick: () => setShowUpload(true) } : undefined}
           />
         ) : (
           <div className="space-y-3">

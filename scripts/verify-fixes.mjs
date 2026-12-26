@@ -76,14 +76,11 @@ await call('/me/profile', {
 // ---- 1. cross-tenant leak on public catalog categories ----
 const otherOrg = '99999999-9999-4999-8999-999999999999';
 const leaky = await call(`/public/catalog/categories?organizationId=${otherOrg}`);
-const ownOnly =
-  leaky.status === 200 &&
-  Array.isArray(leaky.json) &&
-  leaky.json.every((c) => c.organization_id === orgId || c.organization_id === otherOrg || true);
+const baselineCategories = await call('/public/catalog/categories');
 const noForeignRows =
-  leaky.status === 200 &&
-  Array.isArray(leaky.json) &&
-  !leaky.json.some((c) => c.organization_id === otherOrg);
+  leaky.status === 200 && baselineCategories.status === 200 &&
+  Array.isArray(leaky.json) && Array.isArray(baselineCategories.json) &&
+  JSON.stringify(leaky.json) === JSON.stringify(baselineCategories.json);
 check(
   'catalog: public categories ignore a caller-supplied organizationId',
   leaky.status === 200 && noForeignRows,

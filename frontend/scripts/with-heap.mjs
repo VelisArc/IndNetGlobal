@@ -22,13 +22,18 @@ import { fileURLToPath } from 'node:url';
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 
-let heapMb = Number(process.env.NEXT_BUILD_MAX_OLD_SPACE_MB || 4096);
+const nodeOptions = (process.env.NODE_OPTIONS || '').trim();
+const existingHeap = /--max-old-space-size(?:=|\s+)(\d+)/.exec(nodeOptions);
+let heapMb = Number(process.env.NEXT_BUILD_MAX_OLD_SPACE_MB || existingHeap?.[1] || 4096);
 const heapFlagIndex = args.findIndex((arg) => arg.startsWith('--heap='));
 if (heapFlagIndex !== -1) {
   heapMb = Number(args[heapFlagIndex].slice('--heap='.length));
   args.splice(heapFlagIndex, 1);
 }
-if (!Number.isFinite(heapMb) || heapMb < 1024) heapMb = 4096;
+if (!Number.isSafeInteger(heapMb) || heapMb < 1024) {
+  console.error('with-heap: heap size must be an integer of at least 1024 MB');
+  process.exit(2);
+}
 
 if (!args.length) {
   console.error('with-heap: expected a command, e.g. `node scripts/with-heap.mjs next build`');
@@ -37,9 +42,9 @@ if (!args.length) {
 
 function withHeap(nodeOptions) {
   const current = (nodeOptions || '').trim();
-  const alreadySet = /--max-old-space-size(=|\s)/.test(current);
+  const withoutHeap = current.replace(/(?:^|\s)--max-old-space-size(?:=|\s+)\d+(?=\s|$)/g, ' ').trim();
   const heap = `--max-old-space-size=${heapMb}`;
-  return alreadySet ? current : `${current} ${heap}`.trim();
+  return `${withoutHeap} ${heap}`.trim();
 }
 
 const env = {

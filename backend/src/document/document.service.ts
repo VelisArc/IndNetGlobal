@@ -738,7 +738,9 @@ export class DocumentService {
     page_count: number;
   }> {
     // Ownership must be verified before returning any cached OCR text.
+    if (!orgId) throw new BadRequestException('Organization is required');
     const doc = await this.requireDocument(docId, orgId);
+    if (!doc.is_active || doc.status === 'quarantined') throw new NotFoundException('Document not found');
 
     if (!force) {
       const cached = await this.ocrRepo.findOne({
@@ -795,20 +797,24 @@ export class DocumentService {
       );
     }
 
-    let ocr = await this.ocrRepo.findOne({ where: { document_id: docId } });
-    if (!ocr) {
-      ocr = this.ocrRepo.create({
-        document_id: docId,
-        text,
-        confidence,
-        page_count: pageCount,
-      });
-    } else {
+    // Extraction happens outside the transaction. A revision may have been
+    // appended while the provider was working, so serialize the cache write
+    // with revision changes and discard results for an obsolete file.
+    const saved = await this.docRepo.manager.transaction(async manager => {
+      const query = manager.getRepository(Document).createQueryBuilder('d')
+        .where('d.id = :docId AND d.organization_id = :orgId', { docId, orgId });
+      if (manager.connection.options.type === 'postgres') query.setLock('pessimistic_write');
+      const current = await query.getOne();
+      if (!current || !current.is_active || current.status === 'quarantined' ||
+          current.version !== doc.version || current.url !== doc.url)
+        throw new ConflictException('Document changed during extraction. Retry on the current revision.');
+      const repo = manager.getRepository(DocumentOcr);
+      const ocr = await repo.findOne({ where: { document_id: docId } }) || repo.create({ document_id: docId });
       ocr.text = text;
       ocr.confidence = confidence;
       ocr.page_count = pageCount;
-    }
-    const saved = await this.ocrRepo.save(ocr);
+      return repo.save(ocr);
+    });
 
     return {
       document_id: docId,

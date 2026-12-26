@@ -1933,6 +1933,27 @@
  },
  {
   "file": "backend\\src\\document\\document.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/documents/:id/signature/requests",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+ },
+ {
+  "file": "backend\\src\\document\\document.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/documents/:id/signature/requests/:requestId/cancel",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+ },
+ {
+  "file": "backend\\src\\document\\document.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/documents/:id/signature/requests/:requestId/reissue",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+ },
+ {
+  "file": "backend\\src\\document\\document.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/documents/:id/signature/request",
   "pub": false,
@@ -1942,6 +1963,13 @@
   "file": "backend\\src\\document\\document.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/documents/signature/sign",
+  "pub": true,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\document\\public-signature.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/public/signatures/:token/document",
   "pub": true,
   "roles": ""
  },

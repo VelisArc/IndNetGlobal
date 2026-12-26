@@ -23,6 +23,9 @@ client-supplied sizes for existing files. If an upload response is lost, refresh
 history before retrying to avoid creating another revision.
 
 Historical references created before this change are not retroactively verified.
+OCR results are committed only if the document revision is still current.
+Changing or quarantining a document during extraction discards the result and
+requires a new extraction. Cached text is unavailable for quarantined files.
 Downloads are refused for quarantined documents and for URLs shared by multiple
 document records. Review conflicting old document and revision URLs during a
 security audit. File availability

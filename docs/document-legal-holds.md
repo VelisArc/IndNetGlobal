@@ -48,6 +48,27 @@ export. File hashes describe bytes
 read at export time. They do not establish historical integrity or authenticity.
 Use the private file backup procedure to preserve file bytes separately.
 
+## Offline verification
+
+Verify a downloaded export with Node.js:
+
+```bash
+node scripts/verify-document-evidence.mjs export.json
+node scripts/verify-document-evidence.mjs export.json --files mapping.json --require-files
+```
+
+The optional mapping is a JSON object keyed by `document` or revision ID.
+Values are paths to independently recovered files, relative to the mapping
+file or absolute. The verifier checks the manifest checksum and compares
+supplied file sizes and SHA-256 hashes. It rejects symlink files, limits each
+file to 256 MiB and the total to 1 GiB. Exit code 1 indicates invalid evidence
+or a mismatch. With `--require-files`, exit code 2 indicates incomplete file
+verification. Without that flag, inspect the reported file statuses.
+
+The checksum alone cannot authenticate an export. Compare it with the checksum
+in the protected audit record or another trusted record. Signature metadata is
+reported by the export and is not independently verified by this tool.
+
 ## Document revisions
 
 The Documents workspace supports authenticated revision upload, download and

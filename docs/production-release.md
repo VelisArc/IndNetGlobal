@@ -156,3 +156,5 @@ Missing request keys are backfilled from the row ID with a deterministic legacy
 hash, so a conflicting client request cannot be mistaken for a replay. A unique
 index is installed after backfill. Back up the database before deployment and
 investigate any existing duplicate request keys if index creation fails.
+Legacy rows missing ownership or scheduling details are archived and disabled
+for manual reconciliation. Missing fields are never inferred from another tenant.

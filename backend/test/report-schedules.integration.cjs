@@ -23,16 +23,20 @@ const { ReportSchedules20261230120000 } = require('../dist/migrations/2026123012
       const runner = db.createQueryRunner();
       try {
         // Simulate an older bootstrapped table with real schedules and no request columns.
-        await runner.query('ALTER TABLE analytics_report_schedules DROP COLUMN request_id CASCADE, DROP COLUMN request_hash');
+        await runner.query(`ALTER TABLE analytics_report_schedules
+          DROP COLUMN request_id CASCADE, DROP COLUMN request_hash, DROP COLUMN enabled CASCADE,
+          DROP COLUMN definition_id CASCADE, DROP COLUMN owner_id, DROP COLUMN frequency,
+          DROP COLUMN next_due_at, DROP COLUMN anchor_day`);
         const legacyId = randomUUID();
         await runner.query(`INSERT INTO analytics_report_schedules
-          (id, organization_id, definition_id, owner_id, frequency, next_due_at, anchor_day)
-          VALUES ($1, $2, $3, $4, 'daily', now(), 1)`, [legacyId, randomUUID(), randomUUID(), randomUUID()]);
+          (id, organization_id) VALUES ($1, $2)`, [legacyId, randomUUID()]);
         await new ReportSchedules20261230120000().up(runner);
         await new ReportSchedules20261230120000().up(runner);
-        const [legacy] = await runner.query('SELECT request_id, request_hash FROM analytics_report_schedules WHERE id = $1', [legacyId]);
+        const [legacy] = await runner.query('SELECT request_id, request_hash, enabled, archived FROM analytics_report_schedules WHERE id = $1', [legacyId]);
         assert.equal(legacy.request_id, legacyId);
         assert.match(legacy.request_hash, /^[0-9a-f]{64}$/);
+        assert.equal(legacy.enabled, false);
+        assert.equal(legacy.archived, true);
         await runner.query('DELETE FROM analytics_report_schedules WHERE id = $1', [legacyId]);
       } finally { await runner.release(); }
     }

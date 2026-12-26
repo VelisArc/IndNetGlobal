@@ -627,6 +627,7 @@ export class DocumentService {
   async scanForVirus(
     docId: string,
     orgId?: string,
+    actorId?: string,
   ): Promise<{
     document_id: string;
     is_clean: boolean;
@@ -636,11 +637,14 @@ export class DocumentService {
     scanned_at: Date;
     warning?: string;
   }> {
+    if (!orgId) throw new BadRequestException('Organization is required');
     const doc = await this.requireDocument(docId, orgId);
+    if (!doc.is_active) throw new NotFoundException('Document not found');
 
     let threatDetected = false;
     let scanner: 'clamav' | 'heuristic' = 'heuristic';
     let scanned = false;
+    let threats: string[] = [];
 
     const scanUrl = process.env.VIRUS_SCAN_SERVICE_URL;
     if (scanUrl) {
@@ -668,6 +672,8 @@ export class DocumentService {
         scanner = 'clamav';
         scanned = true;
         threatDetected = payload?.clean === false;
+        if (threatDetected) threats = Array.isArray(payload.threats)
+          ? payload.threats.filter((t: unknown): t is string => typeof t === 'string').slice(0, 20).map((t: string) => t.slice(0, 200)) : [];
       } catch (err) {
         this.logger.error(
           `Antivirus provider failed for ${docId}: ${(err as Error).message}`,
@@ -693,7 +699,7 @@ export class DocumentService {
       is_clean: !threatDetected,
       scanned,
       scanner,
-      threats_found: threatDetected ? ['EICAR-Test-Signature'] : [],
+      threats_found: threatDetected ? (threats.length ? threats : [scanned ? 'Unspecified scanner threat' : 'Filename signature']) : [],
       scanned_at: new Date(),
       ...(scanned
         ? {}
@@ -703,32 +709,67 @@ export class DocumentService {
           }),
     };
 
-    if (!result.is_clean) {
-      doc.status = 'quarantined';
-      await this.docRepo.save(doc);
-    }
+    // Never save the stale entity loaded before the external scan. A new
+    // revision may have been uploaded while the scanner was working.
+    await this.docRepo.manager.transaction(async manager => {
+      const query = manager.getRepository(Document).createQueryBuilder('d')
+        .where('d.id = :docId AND d.organization_id = :orgId', { docId, orgId });
+      if (manager.connection.options.type === 'postgres') query.setLock('pessimistic_write');
+      const current = await query.getOne();
+      if (!current || !current.is_active || current.version !== doc.version || current.url !== doc.url || current.status !== doc.status)
+        throw new ConflictException('Document changed during scan. Scan the current revision.');
+      if (threatDetected) {
+        current.status = 'quarantined';
+        await manager.getRepository(Document).save(current);
+        await manager.getRepository(DocumentOcr).delete({ document_id: docId });
+        await manager.getRepository(DocumentSignatureRequest).update(
+          { document_id: docId, status: 'pending' }, { status: 'cancelled' });
+      } else if (scanned && current.status === 'quarantined') {
+        current.status = 'active';
+        await manager.getRepository(Document).save(current);
+      }
+      if (actorId) await this.auditService.log({ organization_id: orgId, actor_user_id: actorId,
+        action: 'document.scan', resource_type: 'document', resource_id: docId,
+        metadata: { version: doc.version, scanner, scanned, clean: result.is_clean, threats: result.threats_found } }, manager);
+    });
     return result;
   }
 
-  async bulkScan(orgId: string): Promise<{
+  async bulkScan(orgId: string, actorId?: string, cursor?: string, limit = 50): Promise<{
     total: number;
     clean: number;
     infected: number;
+    unscanned: number;
+    failed: number;
+    next_cursor: string | null;
     results: any[];
   }> {
+    if (!orgId) throw new BadRequestException('Organization is required');
+    if (cursor) requireUuid(cursor, 'cursor');
+    if (!Number.isInteger(limit) || limit < 1 || limit > 20) throw new BadRequestException('Invalid scan limit');
     const docs = await this.docRepo.find({
-      where: { organization_id: orgId, status: 'active' },
+      where: { organization_id: orgId, is_active: true, status: In(['active', 'quarantined']),
+        ...(cursor ? { id: MoreThan(cursor) } : {}) },
+      order: { id: 'ASC' }, take: limit + 1,
     });
+    const next = docs.length > limit ? docs[limit - 1].id : null;
+    const batch = docs.slice(0, limit);
     const results: any[] = [];
-    let clean = 0,
-      infected = 0;
-    for (const doc of docs) {
-      const r = await this.scanForVirus(doc.id);
-      results.push(r);
-      if (r.is_clean) clean++;
-      else infected++;
+    let clean = 0, infected = 0, unscanned = 0, failed = 0;
+    for (let offset = 0; offset < batch.length; offset += 4) {
+      const outcomes = await Promise.all(batch.slice(offset, offset + 4).map(async doc => {
+        try { return await this.scanForVirus(doc.id, orgId, actorId); }
+        catch { return { document_id: doc.id, error: 'Scan failed or document changed' }; }
+      }));
+      for (const r of outcomes) {
+        results.push(r);
+        if ('error' in r) failed++;
+        else if (!r.is_clean) infected++;
+        else if (r.scanned) clean++;
+        else unscanned++;
+      }
     }
-    return { total: docs.length, clean, infected, results };
+    return { total: batch.length, clean, infected, unscanned, failed, next_cursor: next, results };
   }
 
   // ============================================================

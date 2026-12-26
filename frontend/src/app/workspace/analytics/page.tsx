@@ -37,6 +37,7 @@ import {
 } from 'recharts';
 import { WorkspaceReports } from '@/components/workspace-reports';
 import { SpendCube } from '@/components/spend-cube';
+import { QuoteVariance } from '@/components/quote-variance';
 
 interface AnalyticsSummary {
   total_procurement_value: number;
@@ -526,6 +527,7 @@ export default function AnalyticsPage() {
 
       {/* Multi-dimensional Spend Analysis */}
       <SpendCube />
+      <QuoteVariance />
 
       {/* Saved Report Snapshots */}
       <WorkspaceReports range={dateRange} currency={currency} />

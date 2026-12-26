@@ -321,8 +321,23 @@ export class AnalyticsController {
 
   @Get('savings')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.FINANCE_VIEWER)
-  async getSavings(@Req() req: any) {
-    return this.analyticsService.getSavingsReport(req.user.organization_id);
+  async getSavings(@Req() req: any, @Query('start') start?: string, @Query('end') end?: string,
+    @Query('currency') currency?: string, @Query('page') page?: string, @Query('limit') limit?: string) {
+    const [, from, through] = this.spendCubeOptions(undefined, start, end);
+    return this.analyticsService.getSavingsReport(req.user.organization_id, from, through, currency,
+      parseBoundedInt(page, 1, 1, 1000000), parseBoundedInt(limit, 50, 1, 100));
+  }
+
+  @Get('savings/export')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.FINANCE_VIEWER)
+  async exportSavings(@Req() req: any, @Res() res: Response, @Query('start') start?: string,
+    @Query('end') end?: string, @Query('currency') currency?: string) {
+    const [, from, through] = this.spendCubeOptions(undefined, start, end);
+    const content = await this.analyticsService.exportSavingsReport(req.user.organization_id, from, through, currency);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="quote-variance.csv"');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.send(content);
   }
 
   @Get('top-suppliers')

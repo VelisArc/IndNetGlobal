@@ -85,19 +85,40 @@ export class AuditService {
     };
   }
 
-  async findByResource(
-    organizationId: string,
-    resourceType: string,
-    resourceId: string,
-  ): Promise<AuditLog[]> {
-    return this.auditLogRepository.find({
-      where: {
-        organization_id: organizationId,
-        resource_type: resourceType,
-        resource_id: resourceId,
-      },
-      order: { created_at: 'DESC' },
-    });
+  /** Read a stable, bounded resource trail, preserving database timestamp precision. */
+  async resourceHistory(organizationId: string, resourceType: string, resourceId: string, limit = 50, cursor?: string) {
+    if (!organizationId || !resourceType || resourceType.length > 100 || !resourceId ||
+        resourceId.length > 255 || /[\x00-\x1f\x7f]/.test(resourceType + resourceId) ||
+        !Number.isInteger(limit) || limit < 1 || limit > 1000)
+      throw new BadRequestException('Invalid resource history request');
+    const scope = crypto.createHash('sha256').update(JSON.stringify([organizationId, resourceType, resourceId])).digest('hex');
+    let position: { time: string; id: string; asOf: string } | undefined;
+    if (cursor !== undefined) {
+      try {
+        if (typeof cursor !== 'string' || cursor.length > 1024 || !/^[A-Za-z0-9_-]+$/.test(cursor)) throw new Error();
+        const decoded = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+        if (decoded.scope !== scope || typeof decoded.time !== 'string' ||
+            !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{1,6})?$/.test(decoded.time) ||
+            typeof decoded.id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(decoded.id) ||
+            typeof decoded.asOf !== 'string' || !Number.isFinite(Date.parse(decoded.asOf)) ||
+            new Date(decoded.asOf).toISOString() !== decoded.asOf || Date.parse(decoded.asOf) > Date.now() + 5000)
+          throw new Error();
+        position = decoded;
+      } catch { throw new BadRequestException('Invalid resource history cursor'); }
+    }
+    const asOf = position?.asOf || new Date().toISOString();
+    const query = this.filteredQuery({ organizationId, resourceType, resourceId })
+      .andWhere('log.created_at <= :asOf', { asOf: new Date(asOf) })
+      .addSelect('CAST(log.created_at AS TEXT)', 'cursor_time')
+      .orderBy('log.created_at', 'DESC').addOrderBy('log.id', 'DESC').limit(limit + 1);
+    if (position) query.andWhere('(log.created_at < :time OR (log.created_at = :time AND log.id < :id))',
+      { time: position.time, id: position.id });
+    const { entities, raw } = await query.getRawAndEntities();
+    const hasMore = entities.length > limit;
+    const items = entities.slice(0, limit);
+    const nextCursor = hasMore ? Buffer.from(JSON.stringify({ scope, asOf,
+      time: raw[limit - 1].cursor_time, id: items[limit - 1].id })).toString('base64url') : null;
+    return { items, next_cursor: nextCursor, as_of: asOf };
   }
 
   private filteredQuery(params: AuditLogQuery, includeDeleted = false) {

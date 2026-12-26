@@ -92,6 +92,25 @@ const { AuditIntegrityCheckpoint } = require('../dist/audit/entities/audit-integ
     assert.equal(scan.failed_login_clusters[0].count, 3);
     assert.equal(scan.failed_login_clusters[0].first_attempt, scan.failed_login_clusters[0].last_attempt);
     await assert.rejects(service.detectAnomalies(scanOrg, 0));
+    const trailOrg = randomUUID();
+    const trailRows = Array.from({ length: 7 }, (_, i) => ({
+      id: randomUUID(), organization_id: trailOrg, actor_user_id: 'actor',
+      action: 'resource.update', resource_type: 'external', resource_id: 'external-123', created_at: scanTime,
+    }));
+    await logs.insert(trailRows);
+    await logs.insert({ ...trailRows[0], id: randomUUID(), organization_id: other });
+    const firstPage = await service.resourceHistory(trailOrg, 'external', 'external-123', 3);
+    assert.equal(firstPage.items.length, 3);
+    assert.ok(firstPage.next_cursor);
+    await assert.rejects(service.resourceHistory(other, 'external', 'external-123', 3, firstPage.next_cursor));
+    await assert.rejects(service.resourceHistory(trailOrg, 'external', 'external-123', 3, 'invalid'));
+    await logs.insert({ ...trailRows[0], id: randomUUID(), created_at: new Date(Date.now() + 60000) });
+    const secondPage = await service.resourceHistory(trailOrg, 'external', 'external-123', 3, firstPage.next_cursor);
+    const lastPage = await service.resourceHistory(trailOrg, 'external', 'external-123', 3, secondPage.next_cursor);
+    assert.equal(lastPage.next_cursor, null);
+    assert.equal(lastPage.as_of, firstPage.as_of);
+    const ids = [...firstPage.items, ...secondPage.items, ...lastPage.items].map(row => row.id);
+    assert.deepEqual(ids, trailRows.map(row => row.id).sort().reverse());
     console.log('Audit lifecycle integration passed');
   } finally {
     if (previousKeys === undefined) delete process.env.AUDIT_CHECKPOINT_KEYS;

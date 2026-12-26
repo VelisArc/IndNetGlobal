@@ -562,6 +562,13 @@
  {
   "file": "backend\\src\\analytics\\analytics.controller.ts",
   "method": "GET",
+  "path": "/api/v1/private/analytics/savings/export",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.FINANCE_VIEWER"
+ },
+ {
+  "file": "backend\\src\\analytics\\analytics.controller.ts",
+  "method": "GET",
   "path": "/api/v1/private/analytics/top-suppliers",
   "pub": false,
   "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
@@ -675,6 +682,13 @@
   "file": "backend\\src\\audit\\audit.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/audit/resource/:type/:id",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+ },
+ {
+  "file": "backend\\src\\audit\\audit.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/audit/resource/:type/:id/history",
   "pub": false,
   "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },

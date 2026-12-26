@@ -48,6 +48,9 @@ export default function DocumentsPage() {
   const [signatureDocument, setSignatureDocument] = useState<HoldDocument | null>(null);
   const [versionDocument, setVersionDocument] = useState<HoldDocument | null>(null);
   const [sharingDocument, setSharingDocument] = useState<HoldDocument | null>(null);
+  const [scanCursor, setScanCursor] = useState<string | null>(null);
+  const [scanBusy, setScanBusy] = useState(false);
+  const [scanSummary, setScanSummary] = useState('');
   const [docs, setDocs] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('all');
@@ -189,6 +192,21 @@ export default function DocumentsPage() {
     }
   };
 
+  const scanBatch = async () => {
+    if (scanBusy) return;
+    setScanBusy(true);
+    try {
+      const response = await api.post('/private/documents/scan-all', null, {
+        params: { limit: 10, ...(scanCursor ? { cursor: scanCursor } : {}) },
+      });
+      const r = response.data;
+      setScanCursor(r.next_cursor || null);
+      setScanSummary(`Last batch: ${r.clean} clean, ${r.infected} quarantined, ${r.unscanned} unscanned, ${r.failed} failed.`);
+      await fetchDocs();
+    } catch (error) { toast.error(apiErrorMessage(error, 'Document scan failed')); }
+    finally { setScanBusy(false); }
+  };
+
   if (!canViewVersions) return <div className="space-y-4">
     <Toaster position="top-right" />
     <h2 className="text-2xl font-bold text-text">Documents</h2>
@@ -206,8 +224,14 @@ export default function DocumentsPage() {
             Upload and organize business documents with authenticated access.
           </p>
         </div>
-        <Button onClick={() => setShowUpload(true)} leftIcon={<Upload className="w-4 h-4" />}>Upload Document</Button>
+        {canManageVersions && <div className="flex flex-wrap gap-2">
+          <Button variant="outline" disabled={scanBusy} onClick={() => void scanBatch()}>
+            {scanCursor ? 'Scan next batch' : 'Scan documents'}
+          </Button>
+          <Button onClick={() => setShowUpload(true)} leftIcon={<Upload className="w-4 h-4" />}>Upload Document</Button>
+        </div>}
       </div>
+      {scanSummary && <p role="status" className="text-sm text-text-muted">{scanSummary}</p>}
 
       <ComplianceChecklists />
       <SharedDocumentsInbox />

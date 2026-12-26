@@ -16,7 +16,13 @@ else
 fi
 DIR="$(realpath "$DIR")"
 # Select completed snapshots only, ordered by their UTC names.
-MARKER="$(pgcmd find "$DIR" -maxdepth 1 -type f -name "$DB-*.dump.sha256" -printf '%f\n' | sort -r | sed -n '1p')"
+if [ -n "${BACKUP_SNAPSHOT:-}" ]; then
+  [[ "$BACKUP_SNAPSHOT" == "$DB-"* && "${BACKUP_SNAPSHOT#"$DB-"}" =~ ^[0-9]{8}T[0-9]{15}Z\.dump$ ]] || { echo "Invalid snapshot name" >&2; exit 1; }
+  MARKER="$BACKUP_SNAPSHOT.sha256"
+  pgcmd test -f "$DIR/$MARKER" || { echo "Snapshot marker not found" >&2; exit 1; }
+else
+  MARKER="$(pgcmd find "$DIR" -maxdepth 1 -type f -name "$DB-*.dump.sha256" -printf '%f\n' | sort -r | sed -n '1p')"
+fi
 [ -n "$MARKER" ] || { echo 'No completed backup found' >&2; exit 1; }
 BASE="${MARKER%.sha256}"
 [[ "$BASE" =~ ^[a-zA-Z_][a-zA-Z0-9_-]*-[0-9TZ]+\.dump$ ]] || { echo 'Invalid backup basename' >&2; exit 1; }

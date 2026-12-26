@@ -385,14 +385,14 @@ export class DocumentController {
   @Post(':id/scan')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async scanForVirus(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
-    return this.docService.scanForVirus(id, req.user.organization_id);
+    return this.docService.scanForVirus(id, req.user.organization_id, req.user.id);
   }
 
   @Post('scan-all')
   @HttpCode(HttpStatus.OK)
   @Roles(Role.ORG_ADMIN)
-  async bulkScan(@Req() req: any) {
-    return this.docService.bulkScan(req.user.organization_id);
+  async bulkScan(@Req() req: any, @Query('cursor') cursor?: string, @Query('limit') limit?: string) {
+    return this.docService.bulkScan(req.user.organization_id, req.user.id, cursor, parseBoundedInt(limit, 10, 1, 20));
   }
 
   // ============================================================

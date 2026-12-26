@@ -284,7 +284,7 @@ async function bootstrap() {
       'Origin',
       'X-Requested-With',
     ],
-    exposedHeaders: ['X-Request-Id', 'Retry-After', 'Content-Disposition'],
+    exposedHeaders: ['X-Request-Id', 'Retry-After', 'Content-Disposition', 'X-Audit-Next-Cursor', 'Deprecation'],
   });
 
   // MAINTENANCE_MODE and the live `maintenance_mode` feature flag are enforced

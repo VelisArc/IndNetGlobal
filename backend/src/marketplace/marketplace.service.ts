@@ -8,9 +8,11 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomBytes } from 'crypto';
 import { In, Repository } from 'typeorm';
+import { coordinatedTransaction } from '../utils/database-transaction';
 import { AuditService } from '../audit/audit.service';
 import { Product } from '../catalog/entities/product.entity';
 import { ProductVariant } from '../catalog/entities/product-variant.entity';
+import { recordVariantStockEvent } from '../catalog/variant-stock-history';
 import { PriceTier } from '../catalog/entities/price-tier.entity';
 import { resolveCatalogPrice } from '../catalog/catalog-pricing';
 import { CompanyProfile } from '../public-profile/entities/company-profile.entity';
@@ -210,7 +212,7 @@ export class MarketplaceService {
     });
     // Variant edits and purchases acquire the same product lock. Stock is
     // deducted in the transaction that creates the order.
-    const saved = await this.orderRepo.manager.transaction(async manager => {
+    const saved = await coordinatedTransaction(this.orderRepo.manager, async manager => {
       const locked = await manager.getRepository(Product).findOne({
         where: { id: product.id },
         ...(manager.connection.options.type === 'postgres' ? { lock: { mode: 'pessimistic_write' as const } } : {}),
@@ -240,11 +242,17 @@ export class MarketplaceService {
       order.unit_price = unitPrice;
       order.subtotal = this.roundMoney(unitPrice * quantity);
       order.total_amount = this.roundMoney(order.subtotal + shippingAmount);
+      const previousStock = variant ? Number(variant.stock_quantity) : null;
       if (variant) {
-        variant.stock_quantity = Number(variant.stock_quantity) - quantity;
+        variant.stock_quantity = previousStock! - quantity;
         await manager.getRepository(ProductVariant).save(variant);
       }
       const created = await manager.getRepository(MarketplaceOrder).save(order);
+      if (variant) await recordVariantStockEvent(manager, {
+        organization_id: locked.organization_id, product_id: locked.id, variant_id: variant.id,
+        type: 'reservation', quantity_before: previousStock!, quantity_after: Number(variant.stock_quantity),
+        order_id: created.id, actor_user_id: buyer.id,
+      });
       await this.auditService.log({
         organization_id: buyerOrgId,
         actor_user_id: buyer.id,
@@ -1324,7 +1332,7 @@ export class MarketplaceService {
   }
 
   private async saveOrderTransition(order: MarketplaceOrder, expected: MarketplaceOrder) {
-    return this.orderRepo.manager.transaction(async manager => {
+    return coordinatedTransaction(this.orderRepo.manager, async manager => {
       const repo = manager.getRepository(MarketplaceOrder);
       const current = await repo.findOne({ where: { id: order.id },
         ...(manager.connection.options.type === 'postgres' ? { lock: { mode: 'pessimistic_write' as const } } : {}) });
@@ -1339,8 +1347,13 @@ export class MarketplaceService {
         const variants = manager.getRepository(ProductVariant);
         const variant = await variants.findOne({ where: { id: current.variant_id, product_id: current.product_id } });
         if (!product || !variant) throw new ConflictException('Reserved variant is unavailable for stock restoration');
-        variant.stock_quantity = Number(variant.stock_quantity) + Number(current.quantity);
+        const before = Number(variant.stock_quantity);
+        variant.stock_quantity = before + Number(current.quantity);
         await variants.save(variant);
+        await recordVariantStockEvent(manager, {
+          organization_id: product.organization_id, product_id: product.id, variant_id: variant.id,
+          type: 'release', quantity_before: before, quantity_after: variant.stock_quantity, order_id: current.id,
+        });
       }
       return repo.save(order);
     });

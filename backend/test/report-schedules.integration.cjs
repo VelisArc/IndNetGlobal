@@ -19,6 +19,23 @@ const { ReportSchedules20261230120000 } = require('../dist/migrations/2026123012
 (async () => {
   const { db, close } = await openIsolatedDatabase({ prefix: 'report_schedules' });
   try {
+    if (db.options.type === 'postgres') {
+      const runner = db.createQueryRunner();
+      try {
+        // Simulate an older bootstrapped table with real schedules and no request columns.
+        await runner.query('ALTER TABLE analytics_report_schedules DROP COLUMN request_id CASCADE, DROP COLUMN request_hash');
+        const legacyId = randomUUID();
+        await runner.query(`INSERT INTO analytics_report_schedules
+          (id, organization_id, definition_id, owner_id, frequency, next_due_at, anchor_day)
+          VALUES ($1, $2, $3, $4, 'daily', now(), 1)`, [legacyId, randomUUID(), randomUUID(), randomUUID()]);
+        await new ReportSchedules20261230120000().up(runner);
+        await new ReportSchedules20261230120000().up(runner);
+        const [legacy] = await runner.query('SELECT request_id, request_hash FROM analytics_report_schedules WHERE id = $1', [legacyId]);
+        assert.equal(legacy.request_id, legacyId);
+        assert.match(legacy.request_hash, /^[0-9a-f]{64}$/);
+        await runner.query('DELETE FROM analytics_report_schedules WHERE id = $1', [legacyId]);
+      } finally { await runner.release(); }
+    }
     const repo = entity => db.getRepository(entity);
     const org = await repo(Organization).save({ name: 'Reports', type: 'Buyer' });
     const other = await repo(Organization).save({ name: 'Other', type: 'Buyer' });

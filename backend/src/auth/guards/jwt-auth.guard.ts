@@ -20,7 +20,7 @@ import { CompanyProfile } from '../../public-profile/entities/company-profile.en
 import { ApiKey } from '../entities/api-key.entity';
 import { createHash } from 'crypto';
 import { ApiKeyService } from '../services/api-key.service';
-import { enforcePersonalAccess } from './personal-access';
+import { enforcePersonalAccess, resolveOrganizationKind } from './personal-access';
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
@@ -112,6 +112,12 @@ export class JwtAuthGuard implements CanActivate {
           ))
       ) {
         throw new UnauthorizedException('API key owner is no longer active');
+      }
+      if (key.key_scope === 'workspace' &&
+          (!key.organization_id || await resolveOrganizationKind(
+            this.organizationRepo, this.companyProfileRepo, key.organization_id,
+          ) !== 'company')) {
+        throw new ForbiddenException('Workspace API keys require a registered company');
       }
       // Identity is not data access: any valid key may read the profile of the
       // user it was issued to, otherwise integrations cannot verify themselves.
@@ -264,6 +270,13 @@ export class JwtAuthGuard implements CanActivate {
         path,
       )
     );
+  }
+
+  /** Describe the same platform-key policy used during request authentication. */
+  describePlatformKeyAccess(path: string, method: string): { mode: 'scoped' | 'session_only' | 'unavailable'; scope: string | null } {
+    if (/\/private\/admin\/api-keys(?:\/|$)/i.test(path)) return { mode: 'session_only', scope: null };
+    const scope = this.requiredApiScope(path, method, 'platform');
+    return { mode: scope ? 'scoped' : 'unavailable', scope };
   }
 
   private requiredApiScope(

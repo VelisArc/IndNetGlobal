@@ -257,7 +257,7 @@ export class JwtAuthGuard implements CanActivate {
   private isPlatformOnlyPath(path: string): boolean {
     return (
       path.includes('/private/admin/') ||
-      /\/api\/v1\/(admin\/|verifications|geo\/entities|private\/search\/synonyms)/i.test(
+        /\/api\/v1\/(admin\/|verifications|geo\/entities|private\/search\/synonyms|private\/payment\/gateway\/refund-reviews(?:\/|$))/i.test(
         path,
       )
     );
@@ -273,6 +273,7 @@ export class JwtAuthGuard implements CanActivate {
         ? 'read'
         : 'write';
     if (keyScope === 'workspace') {
+      if (/\/private\/payment\/gateway\/refund-reviews(?:\/|$)/i.test(path)) return null;
       const isWorkspaceRoute =
         /\/api\/v1\/(geo(?:\/|$)|me\/|subscription(?:\/|$)|inquiries(?:\/|$)|shipments(?:\/|$)|auth\/(update-profile|update-address|invite|invitations|sessions|devices|login-history|security|gdpr|sso|2fa\/status)|public\/catalog\/admin(?:\/|$))/i.test(
           path,
@@ -346,6 +347,9 @@ export class JwtAuthGuard implements CanActivate {
     const isPlatformRoute = this.isPlatformOnlyPath(path);
     if (!isPlatformRoute) return null;
     const mappings: Array<[RegExp, string]> = [
+      [/\/private\/admin\/action-center(?:\/|$)/i, 'analytics'],
+      [/\/private\/admin\/capabilities(?:\/|$)/i, 'configuration'],
+      [/\/private\/payment\/gateway\/refund-reviews(?:\/|$)/i, 'payments'],
       // Platform key management rides on the configuration scopes held by
       // platform administrators.
       [/api-keys/i, 'configuration'],

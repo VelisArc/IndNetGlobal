@@ -24,6 +24,7 @@ import {
   Pin,
   Search as ThreadSearch,
   FolderOpen,
+  Ellipsis,
 } from 'lucide-react';
 import api, {
   apiDelete,
@@ -201,13 +202,13 @@ function ChatImage({
       href={src}
       target="_blank"
       rel="noreferrer"
-      className="block overflow-hidden rounded-md border border-black/5"
+      className="chat-image-preview block overflow-hidden rounded-xl"
     >
       <img
         src={src}
         alt={label}
         loading="lazy"
-        className="max-h-60 w-auto max-w-full object-cover"
+        className="max-h-60 w-auto max-w-full object-contain"
       />
     </a>
   );
@@ -215,11 +216,9 @@ function ChatImage({
 
 function MessageAttachments({
   attachments,
-  mine,
   messageId,
 }: {
   attachments?: ChatAttachment[];
-  mine: boolean;
   messageId?: string;
 }) {
   const list = parseAttachments(attachments);
@@ -280,18 +279,12 @@ function MessageAttachments({
             rel="noreferrer"
             download={label}
             onClick={(event) => void downloadAttachment(event, index, label)}
-            className={`flex items-center gap-2 rounded-md border px-2.5 py-2 text-[11px] transition-colors ${
-              mine
-                ? 'border-white/15 bg-white/10 text-white hover:bg-white/15'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-            }`}
+            className="flex items-center gap-2 rounded-md border border-slate-200 bg-white px-2.5 py-2 text-[11px] text-slate-700 transition-colors hover:bg-slate-50"
           >
             <FileText className="h-4 w-4 shrink-0" />
             <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
             <span
-              className={`shrink-0 text-[9.5px] ${
-                mine ? 'text-white/60' : 'text-slate-400'
-              }`}
+              className="shrink-0 text-[9.5px] text-slate-500"
             >
               {formatFileSize(attachmentSize(attachment))}
             </span>
@@ -1769,7 +1762,7 @@ export default function ChatPage() {
                             <div
                               className={`break-words text-[13.5px] font-normal leading-[1.65] ${
                                 hasAttachments ? 'p-2' : 'px-4 py-2.5'
-                              } ${
+                              } ${hasAttachments && !m.content?.trim() ? 'chat-bubble-attachment' : ''} ${
                                 isMine
                                   ? 'chat-bubble-mine'
                                   : 'chat-bubble-other'
@@ -1777,7 +1770,6 @@ export default function ChatPage() {
                             >
                               {!m.is_deleted && <MessageAttachments
                                 attachments={m.attachments}
-                                mine={isMine}
                                 messageId={m.id}
                               />}
                               {m.content && (
@@ -1896,24 +1888,8 @@ export default function ChatPage() {
 
             <form
               onSubmit={handleSendMessage}
-              className="chat-composer shrink-0 border-t border-slate-200 bg-white px-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] pt-2.5 sm:px-3 sm:py-3 lg:px-4"
+              className="chat-composer"
             >
-              <div className="mb-2 flex items-center justify-between gap-2 text-xs text-slate-600">
-              <span className="chat-compose-label">Message</span>
-              <details className="chat-draft-options">
-                <summary>Draft options</summary>
-                <div className="chat-draft-menu">
-                <button type="button" disabled={!draftReady || draftBusy || !messageText.trim()} onClick={() => void saveChatDraft()}>Save draft</button>
-                {savedDraft && <>
-                  <button type="button" onClick={() => {
-                    if (!messageText || window.confirm('Replace the current text with the saved draft?')) setMessageText(savedDraft.content);
-                  }}>Restore saved draft</button>
-                  <button type="button" disabled={draftBusy} onClick={() => void discardChatDraft()}>Discard saved draft</button>
-                </>}
-                <button type="button" onClick={() => setDraftReload(value => value + 1)}>Reload draft</button>
-                </div>
-              </details>
-              </div>
               {pendingAttachment && <div className="mb-2 flex flex-wrap items-center gap-2 border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
                 <span className="min-w-0 flex-1">Unconfirmed attachment · {pendingAttachment.file.file_name}
                   {pendingAttachment.conversationId !== selected.id ? ' · another conversation' : ''}</span>
@@ -1923,7 +1899,7 @@ export default function ChatPage() {
                 }}>Retry</button>
                 <button type="button" disabled={uploading} className="font-semibold underline" onClick={() => setPendingAttachment(null)}>Dismiss</button>
               </div>}
-              <div className="chat-compose-box flex items-end gap-2 rounded-xl border border-slate-200 bg-white p-2 transition-colors">
+              <div className="chat-compose-box">
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -1933,7 +1909,7 @@ export default function ChatPage() {
                 />
                 <button
                   type="button"
-                  className="chat-icon-button"
+                  className="chat-compose-attach"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={uploading || Boolean(pendingAttachment)}
                   aria-label="Attach a file"
@@ -1944,41 +1920,49 @@ export default function ChatPage() {
                   ) : (
                     <Paperclip className="h-4 w-4" />
                   )}
+                  <span>Attach</span>
                 </button>
                 <textarea
                   ref={composerRef}
                   rows={1}
+                  aria-label="Message text"
                   value={messageText}
                   onChange={(e) => {
                     setMessageText(e.target.value);
                     notifyTyping();
                   }}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
+                    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                       e.preventDefault();
                       if (messageText.trim()) void handleSendMessage();
                     }
                   }}
-                  placeholder={`Message ${getConversationTitle(selected)}…`}
-                  className="max-h-[140px] flex-1 resize-none bg-transparent px-1 py-2.5 text-[13.5px] font-normal leading-relaxed text-slate-800 outline-none placeholder:text-slate-400"
+                  placeholder="Write a message..."
+                  className="chat-compose-input"
                 />
+                <details className="chat-draft-options">
+                  <summary aria-label="Draft options" title="Draft options"><Ellipsis className="h-4 w-4" /></summary>
+                  <div className="chat-draft-menu">
+                    <button type="button" disabled={!draftReady || draftBusy || !messageText.trim()} onClick={() => void saveChatDraft()}>Save draft</button>
+                    {savedDraft && <>
+                      <button type="button" onClick={() => {
+                        if (!messageText || window.confirm('Replace the current text with the saved draft?')) setMessageText(savedDraft.content);
+                      }}>Restore saved draft</button>
+                      <button type="button" disabled={draftBusy} onClick={() => void discardChatDraft()}>Discard saved draft</button>
+                    </>}
+                    <button type="button" onClick={() => setDraftReload(value => value + 1)}>Reload draft</button>
+                  </div>
+                </details>
+                <span className="chat-compose-hint">Shift + Enter for new line</span>
                 <button
                   type="submit"
                   disabled={!messageText.trim() || uploading}
                   className="chat-primary-button"
                   aria-label="Send message"
                 >
-                  <Send className="h-4 w-4" fill="currentColor" />
-                  <span className="hidden sm:inline">Send</span>
+                  <span>Send</span>
+                  <Send className="h-3.5 w-3.5" />
                 </button>
-              </div>
-              <div className="mt-1.5 flex items-center justify-between px-1">
-                <p className="text-[9.5px] font-medium text-slate-400">
-                  Enter to send · Shift + Enter for a new line · Files up to 10 MB
-                </p>
-                <p className="hidden items-center gap-1 text-[10px] font-medium text-slate-400 sm:flex">
-                  <ShieldCheck className="h-3 w-3" /> Delivered securely over HTTPS
-                </p>
               </div>
             </form>
           </>

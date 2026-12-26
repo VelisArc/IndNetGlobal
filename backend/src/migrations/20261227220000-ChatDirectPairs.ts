@@ -8,7 +8,7 @@ export class ChatDirectPairs20261227220000 implements MigrationInterface {
     // Keep legacy duplicate conversations and their messages. Only the oldest
     // eligible conversation becomes the canonical destination for a pair.
     await runner.query(`WITH pairs AS (
-      SELECT c.id, c.created_at, string_agg(p.user_id, ':' ORDER BY p.user_id) AS pair
+      SELECT c.id, c.created_at, string_agg(CAST(p.user_id AS text), ':' ORDER BY CAST(p.user_id AS text)) AS pair
       FROM chat_conversations c JOIN chat_participants p ON p.conversation_id = c.id
       WHERE c.type = 'direct' AND p.is_active = true
       GROUP BY c.id, c.created_at HAVING count(*) = 2

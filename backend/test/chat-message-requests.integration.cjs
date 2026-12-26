@@ -21,6 +21,25 @@ const { Inquiry } = require('../dist/subscription/entities/subscription.entity')
     const recipient = await makeUser('recipient');
     const removed = await makeUser('removed');
     const outsider = await makeUser('outsider');
+    if (db.options.type === 'postgres') {
+      // Legacy direct conversations can contain duplicate pairs. The migration
+      // must select one canonical row without deleting either conversation.
+      const legacy = await repo(Conversation).save({ type: 'direct', organization_id: org.id,
+        created_by: sender.id, created_at: new Date('2020-01-01T00:00:00Z') });
+      const duplicate = await repo(Conversation).save({ type: 'direct', organization_id: org.id,
+        created_by: sender.id, created_at: new Date('2020-01-02T00:00:00Z') });
+      await repo(ConversationParticipant).save([legacy, duplicate].flatMap(c =>
+        [sender, recipient].map(user => ({ conversation_id: c.id, user_id: user.id, is_active: true }))));
+      const { ChatDirectPairs20261227220000 } = require('../dist/migrations/20261227220000-ChatDirectPairs');
+      const runner = db.createQueryRunner();
+      try {
+        await runner.connect();
+        await new ChatDirectPairs20261227220000().up(runner);
+      } finally { await runner.release(); }
+      const pair = [sender.id, recipient.id].sort().join(':');
+      assert.equal((await repo(Conversation).findOneByOrFail({ id: legacy.id })).direct_pair_key, pair);
+      assert.equal((await repo(Conversation).findOneByOrFail({ id: duplicate.id })).direct_pair_key, null);
+    }
     const conversation = await repo(Conversation).save({ type: 'group', organization_id: org.id, created_by: sender.id });
     await repo(ConversationParticipant).save([
       { conversation_id: conversation.id, user_id: sender.id, is_active: true },

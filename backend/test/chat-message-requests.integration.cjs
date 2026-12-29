@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { openIsolatedDatabase } = require('./support/isolated-database.cjs');
 const { ChatService } = require('../dist/chat/chat.service');
+const { RealtimeGateway } = require('../dist/realtime/realtime.gateway');
 const { ChatDraftService } = require('../dist/chat/chat-draft.service');
 const { ChatUploadOwnership20261229110000 } = require('../dist/migrations/20261229110000-ChatUploadOwnership');
 const { Conversation, Message, ConversationParticipant, ChatNotification, ChatReport } = require('../dist/chat/entities');
@@ -172,6 +173,77 @@ const { Inquiry } = require('../dist/subscription/entities/subscription.entity')
         assert.equal(await repo(Message).countBy({ conversation_id: conversation.id }), before);
       } finally { await db.query('DROP TRIGGER fail_chat_notice'); }
     }
-    console.log('Chat message request integration passed');
+    // A socket that joined before membership removal must never receive
+    // a later confidential event, even if its stale room survives cleanup.
+    const roomConversation = await repo(Conversation).save({ type: 'group',
+      organization_id: org.id, created_by: sender.id });
+    await repo(ConversationParticipant).save([sender, recipient].map(user => ({
+      conversation_id: roomConversation.id, user_id: user.id, is_active: true,
+      role: user.id === sender.id ? 'admin' : 'member',
+    })));
+    const gateway = new RealtimeGateway({}, {}, {}, repo(ConversationParticipant));
+    const socketEvents = [];
+    const evictions = [];
+    const broadcast = rooms => ({ emit: (event, payload) => socketEvents.push({ rooms, event, payload }) });
+    gateway.server = {
+      to: broadcast,
+      in: userRoom => ({ socketsLeave: room => evictions.push({ userRoom, room }) }),
+    };
+    const fakeSocket = id => ({
+      user_id: id, rooms: new Set(),
+      join(room) { this.rooms.add(room); },
+      leave(room) { this.rooms.delete(room); },
+      to: broadcast,
+      emit(event, payload) { socketEvents.push({ rooms: [], event, payload }); },
+    });
+    const senderSocket = fakeSocket(sender.id), recipientSocket = fakeSocket(recipient.id),
+      outsiderSocket = fakeSocket(outsider.id);
+    const join = { conversation_id: roomConversation.id };
+    await gateway.handleJoinConversation(join, senderSocket);
+    await gateway.handleJoinConversation(join, recipientSocket);
+    await gateway.handleJoinConversation(join, outsiderSocket);
+    const removedRoom = `conversation:${roomConversation.id}:user:${recipient.id}`;
+    const senderRoom = `conversation:${roomConversation.id}:user:${sender.id}`;
+    assert.equal(recipientSocket.rooms.has(removedRoom), true);
+    assert.equal(outsiderSocket.rooms.size, 0);
+    socketEvents.length = 0;
+    await gateway.handleLeaveConversation(join, outsiderSocket);
+    assert.equal(socketEvents.length, 0);
+    const roomService = new ChatService(gateway, repo(Conversation), repo(Message), repo(ConversationParticipant),
+      repo(ChatNotification), repo(ChatReport), repo(User), repo(OrganizationConnection), repo(Inquiry), {}, {});
+    await roomService.removeParticipant(roomConversation.id, recipient.id, sender.id);
+    assert.deepEqual(evictions, [{ userRoom: `user:${recipient.id}`, room: removedRoom }]);
+    // The fake recipient is still in the room (simulates delayed cross-node eviction).
+    assert.equal(recipientSocket.rooms.has(removedRoom), true);
+    await gateway.emitNewMessage(roomConversation.id, { content: 'Private after removal' });
+    await gateway.emitMessageUpdated(roomConversation.id, { content: 'Edited' });
+    assert.deepEqual(socketEvents.map(event => event.rooms), [[senderRoom], [senderRoom]]);
+    await gateway.handleLeaveConversation(join, recipientSocket);
+    assert.equal(socketEvents.length, 2);
+    await gateway.handleJoinConversation(join, recipientSocket);
+    assert.equal(recipientSocket.rooms.size, 0);
+    assert.equal(socketEvents.at(-1).event, 'error');
+
+    // More than 100 memberships, an old pinned thread, and an archived
+    // thread: ordering/filtering must take place before the page limit.
+    const bulk = await repo(Conversation).save(Array.from({ length: 105 }, (_, i) => ({
+      type: 'project', organization_id: org.id, created_by: sender.id,
+      name: 'Page test ' + i, created_at: new Date(2020, 0, i + 1),
+      updated_at: new Date(2020, 0, i + 1),
+    })));
+    await repo(ConversationParticipant).save(bulk.map((conv, i) => ({
+      conversation_id: conv.id, user_id: sender.id, is_active: true,
+      is_pinned: i === 0, is_archived: i === 1,
+      created_at: new Date(2020, 0, i + 1),
+    })));
+    const firstPage = await service.getUserConversations(sender.id, 'project', false, 1, 100);
+    const secondPage = await service.getUserConversations(sender.id, 'project', false, 2, 100);
+    assert.equal(firstPage.length, 100);
+    assert.equal(secondPage.length, 4);
+    assert.equal(firstPage[0].conversation_id, bulk[0].id);
+    assert.equal(new Set([...firstPage, ...secondPage].map(row => row.id)).size, 104);
+    const archived = await service.getUserConversations(sender.id, 'project', true, 1, 100);
+    assert.deepEqual(archived.map(row => row.conversation_id), [bulk[1].id]);
+    console.log('Chat message requests, realtime membership and conversation pagination passed');
   } finally { await close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -7,7 +7,7 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Brackets, Repository } from 'typeorm';
+import { Brackets, EntityManager, Repository } from 'typeorm';
 import * as crypto from 'crypto';
 import Razorpay from 'razorpay';
 import { AuditService } from '../audit/audit.service';
@@ -260,6 +260,7 @@ export class PaymentGatewayService {
       metadata?: Record<string, any>;
     },
     actorId?: string,
+    manager?: EntityManager,
   ): Promise<GatewayOrder> {
     const provider = this.providers.get(data.provider);
     if (!provider)
@@ -280,9 +281,9 @@ export class PaymentGatewayService {
     }
     switch (provider.type) {
       case 'razorpay':
-        return this.createRazorpayOrder(orgId, data, actorId);
+        return this.createRazorpayOrder(orgId, data, actorId, manager);
       case 'payu':
-        return this.createPayUOrder(orgId, data, actorId);
+        return this.createPayUOrder(orgId, data, actorId, manager);
       case 'bank_transfer':
       case 'upi':
       case 'manual':
@@ -364,7 +365,9 @@ export class PaymentGatewayService {
       metadata?: Record<string, any>;
     },
     actorId?: string,
+    manager?: EntityManager,
   ): Promise<GatewayOrder> {
+    const orders = manager?.getRepository(GatewayOrderEntity) ?? this.gatewayOrderRepo;
     const client = this.getRazorpayClient();
     const amountSubunits = this.toCurrencySubunits(data.amount);
     const receipt = this.buildRazorpayReceipt(orgId);
@@ -383,7 +386,7 @@ export class PaymentGatewayService {
         partial_payment: false,
       });
       const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
-      const order = this.gatewayOrderRepo.create({
+      const order = orders.create({
         organization_id: orgId,
         order_id: razorpayOrder.id,
         provider: 'razorpay',
@@ -399,7 +402,7 @@ export class PaymentGatewayService {
           razorpay_status: razorpayOrder.status,
         },
       });
-      const saved = await this.gatewayOrderRepo.save(order);
+      const saved = await orders.save(order);
       await this.auditService.log({
         organization_id: orgId,
         actor_user_id: actorId,
@@ -412,7 +415,7 @@ export class PaymentGatewayService {
           currency: data.currency,
           receipt,
         },
-      });
+      }, manager);
       return {
         order_id: saved.order_id,
         provider: saved.provider,
@@ -445,7 +448,9 @@ export class PaymentGatewayService {
       metadata?: Record<string, any>;
     },
     actorId?: string,
+    manager?: EntityManager,
   ): Promise<GatewayOrder> {
+    const orders = manager?.getRepository(GatewayOrderEntity) ?? this.gatewayOrderRepo;
     const key = process.env.PAYU_MERCHANT_KEY;
     const salt = process.env.PAYU_MERCHANT_SALT;
     if (!key || !salt) {
@@ -509,7 +514,7 @@ export class PaymentGatewayService {
 
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
-    const order = this.gatewayOrderRepo.create({
+    const order = orders.create({
       organization_id: orgId,
       order_id: txnid,
       provider: 'payu',
@@ -535,7 +540,7 @@ export class PaymentGatewayService {
       },
     });
 
-    const saved = await this.gatewayOrderRepo.save(order);
+    const saved = await orders.save(order);
     await this.auditService.log({
       organization_id: orgId,
       actor_user_id: actorId,
@@ -547,7 +552,7 @@ export class PaymentGatewayService {
         currency: data.currency,
         txnid,
       },
-    });
+    }, manager);
 
     return {
       order_id: saved.order_id,
@@ -876,8 +881,10 @@ export class PaymentGatewayService {
   async getOrderForCheckout(
     orgId: string,
     orderId: string,
+    manager?: EntityManager,
   ): Promise<GatewayOrderEntity | null> {
-    const order = await this.gatewayOrderRepo.findOne({
+    const orders = manager?.getRepository(GatewayOrderEntity) ?? this.gatewayOrderRepo;
+    const order = await orders.findOne({
       where: { order_id: orderId, organization_id: orgId },
     });
     return order || null;

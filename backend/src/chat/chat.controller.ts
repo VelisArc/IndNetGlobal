@@ -63,8 +63,15 @@ export class ChatController {
   // ============================================================
 
   @Get('conversations')
-  async getConversations(@Req() req: any, @Query('type') type?: string, @Query('archived') archived?: string) {
-    return this.chatService.getUserConversations(req.user.id, type, archived === 'true');
+  async getConversations(
+    @Req() req: { user: { id: string } },
+    @Query('type') type?: string,
+    @Query('archived') archived?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    const window = parsePagination({ page, limit }, { defaultLimit: 100, maxLimit: 100 });
+    return this.chatService.getUserConversations(req.user.id, type, archived === 'true', window.page, window.limit);
   }
 
   @Get('conversations/:id')

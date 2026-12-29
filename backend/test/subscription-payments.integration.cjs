@@ -75,6 +75,55 @@ const { SubscriptionPayments20261227210000 } = require('../dist/migrations/20261
       await assert.rejects(receipts.update(receipt.id, { currency: 'USD' }));
       await assert.rejects(receipts.delete(receipt.id));
     }
-    console.log('Subscription payment receipts passed');
+    // Exercise both checkout entry points through distinct service instances
+    // backed by the same database. Block a provider call to prove that the
+    // other process/request cannot create a second payable order.
+    for (const provider of ['payu', 'razorpay']) {
+      const checkoutOrg = randomUUID();
+      await db.getRepository(Organization).save({ id: checkoutOrg, name: 'Checkout test', type: 'buyer' });
+      const orders = new Map();
+      let orderCalls = 0;
+      let enter, release;
+      const entered = new Promise(resolve => { enter = resolve; });
+      const blocked = new Promise(resolve => { release = resolve; });
+      const gateway = {
+        getRazorpayCheckoutKey: () => 'test-key',
+        async createOrder(_org, data) {
+          ++orderCalls;
+          if (orderCalls === 1) {
+            enter();
+            await blocked;
+          }
+          const order_id = provider === 'payu' ? 'tx_test_' + orderCalls : 'order_test_' + orderCalls;
+          const order = { order_id, provider, amount: data.amount, currency: data.currency,
+            status: 'created', expires_at: new Date(Date.now() + 60000).toISOString(),
+            metadata: { amount_subunits: Math.round(data.amount * 100), hash: 'test-hash', key: 'test-key' } };
+          orders.set(order_id, order);
+          return order;
+        },
+        getOrderForCheckout: async (_org, id) => orders.get(id),
+      };
+      const makeService = () => new SubscriptionService(repo, {}, webhookRepo, {}, {}, {}, {}, {}, {}, {},
+        { log: async () => {} }, gateway, {});
+      const firstService = makeService(), secondService = makeService();
+      const method = provider === 'payu' ? 'createPayUCheckout' : 'createRazorpayCheckout';
+      const args = [checkoutOrg, randomUUID(), { plan_id: 'premium', interval: 'monthly' }];
+      const firstPromise = firstService[method](...args);
+      try {
+        await Promise.race([entered, firstPromise.then(() => { throw new Error('Checkout returned before provider hold'); })]);
+        await assert.rejects(secondService[method](...args), error => error.status === 409);
+        // Lock namespace is shared across providers.
+        const otherMethod = provider === 'payu' ? 'createRazorpayCheckout' : 'createPayUCheckout';
+        await assert.rejects(secondService[otherMethod](...args), error => error.status === 409);
+      } finally { release(); }
+      const first = await firstPromise;
+      const retry = await secondService[method](...args);
+      assert.equal(retry.reused, true);
+      assert.equal(retry.order_id, first.order_id);
+      assert.equal(orderCalls, 1);
+      assert.equal((await repo.findOneByOrFail({ organization_id: checkoutOrg })).billing.pending_payment.order_id,
+        first.order_id);
+    }
+    console.log('Subscription payment receipts and concurrent checkout passed');
   } finally { await close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -15,6 +15,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { SubscriptionService } from './subscription.service';
+import { RazorpayCheckoutDto, PayUCheckoutDto } from './dto/checkout.dto';
 import { Public } from '../auth/decorators/public.decorator';
 import { PublicProfileService } from '../public-profile/public-profile.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -124,8 +125,8 @@ export class SubscriptionController {
   @Post('subscription/checkout/razorpay')
   @Roles(Role.ORG_ADMIN)
   async createRazorpayCheckout(
-    @Req() req: any,
-    @Body() body: { plan_id?: string; interval?: 'monthly' | 'yearly' },
+    @Req() req: { user: { organization_id: string; id: string } },
+    @Body() body: RazorpayCheckoutDto,
   ) {
     if (!subscriptionPaymentMethods().razorpay) throw new BadRequestException('Razorpay checkout is unavailable');
     return this.subscriptionService.createRazorpayCheckout(
@@ -156,19 +157,10 @@ export class SubscriptionController {
   @Post('subscription/checkout/payu')
   @Roles(Role.ORG_ADMIN)
   async createPayUCheckout(
-    @Req() req: any,
-    @Body()
-    body: {
-      plan_id?: string;
-      interval?: 'monthly' | 'yearly';
-      customer_name?: string;
-      customer_email?: string;
-      customer_phone?: string;
-      surl?: string;
-      furl?: string;
-    },
+    @Req() req: { user: { organization_id: string; id: string; email?: string; first_name?: string; phone?: string }; headers?: { origin?: string } },
+    @Body() body: PayUCheckoutDto,
   ) {
-    const user = req.user || {};
+    const user = req.user;
     if (!subscriptionPaymentMethods().payu) throw new BadRequestException('PayU checkout is unavailable');
     const callbackOrigin = subscriptionPayUOrigin(req.headers?.origin);
     return this.subscriptionService.createPayUCheckout(

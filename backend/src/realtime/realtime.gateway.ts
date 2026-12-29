@@ -16,7 +16,8 @@ import { JwtService } from '@nestjs/jwt';
 import { appConfig } from '../config/app.config';
 import { Session } from '../auth/entities/session.entity';
 import { User } from '../iam/entities/user.entity';
-import { ConversationParticipant } from '../chat/entities';
+import { Conversation, ConversationParticipant } from '../chat/entities';
+import { isUUID } from 'class-validator';
 import Redis from 'ioredis';
 import { createAdapter } from '@socket.io/redis-adapter';
 
@@ -80,7 +81,7 @@ export class RealtimeGateway
     socket: AuthenticatedSocket,
     conversationId: string,
   ) {
-    if (!socket.user_id || !conversationId) return false;
+    if (!socket.user_id || typeof conversationId !== 'string' || !isUUID(conversationId)) return false;
     const participant = await this.participantRepo.findOne({
       where: {
         conversation_id: conversationId,
@@ -338,18 +339,62 @@ export class RealtimeGateway
     this.logger.log(`User ${userId} disconnected (socket ${socket.id})`);
   }
 
+  /**
+   * A conversation room is scoped to one authenticated user. Private events
+   * must select eligible recipients from the database on every emission;
+   * Socket.IO room membership alone is not an authorization decision.
+   */
+  private conversationUserRoom(conversationId: string, userId: string): string {
+    return `conversation:${conversationId}:user:${userId}`;
+  }
+
+  private async emitConversationEvent(
+    conversationId: string,
+    event: string,
+    payload: unknown,
+    socket?: AuthenticatedSocket,
+  ): Promise<void> {
+    if (!this.server || typeof conversationId !== 'string' || !isUUID(conversationId)) return;
+    await this.participantRepo.manager.transaction(async (manager) => {
+      // Membership deletion takes a write lock on the conversation. Serialize
+      // the authorization snapshot and emission against that deletion.
+      const conversation = await manager.getRepository(Conversation).findOne({
+        where: { id: conversationId, is_active: true },
+        ...(manager.connection.options.type === 'postgres'
+          ? { lock: { mode: 'pessimistic_read' as const } } : {}),
+      });
+      if (!conversation) return;
+      const participants = await manager.getRepository(ConversationParticipant).find({
+        where: { conversation_id: conversationId, is_active: true },
+        select: ['user_id'],
+      });
+      // Also fence socket-originated events against a concurrent removal.
+      if (socket && !participants.some(member => member.user_id === socket.user_id)) return;
+      const rooms = participants.map(member => this.conversationUserRoom(conversationId, member.user_id));
+      if (!rooms.length) return;
+      const target = socket ? socket.to(rooms) : this.server.to(rooms);
+      target.emit(event, payload);
+    });
+  }
+
+  /** Best-effort cross-node cleanup; delivery never trusts stale rooms. */
+  evictConversationMember(conversationId: string, userId: string): void {
+    if (!this.server) return;
+    this.server.in(`user:${userId}`).socketsLeave(this.conversationUserRoom(conversationId, userId));
+  }
+
   @SubscribeMessage('typing:start')
   async handleTypingStart(
     @MessageBody() data: { conversation_id: string },
     @ConnectedSocket() socket: AuthenticatedSocket,
   ) {
     if (!(await this.assertParticipant(socket, data?.conversation_id))) return;
-    socket.to(`conversation:${data.conversation_id}`).emit('typing:start', {
+    await this.emitConversationEvent(data.conversation_id, 'typing:start', {
       user_id: socket.user_id,
       conversation_id: data.conversation_id,
       user_name: socket.user_name,
       started_at: new Date(),
-    });
+    }, socket);
   }
 
   @SubscribeMessage('typing:stop')
@@ -358,10 +403,10 @@ export class RealtimeGateway
     @ConnectedSocket() socket: AuthenticatedSocket,
   ) {
     if (!(await this.assertParticipant(socket, data?.conversation_id))) return;
-    socket.to(`conversation:${data.conversation_id}`).emit('typing:stop', {
+    await this.emitConversationEvent(data.conversation_id, 'typing:stop', {
       user_id: socket.user_id,
       conversation_id: data.conversation_id,
-    });
+    }, socket);
   }
 
   @SubscribeMessage('conversation:join')
@@ -376,28 +421,29 @@ export class RealtimeGateway
       });
       return;
     }
-    socket.join(`conversation:${data.conversation_id}`);
-    socket
-      .to(`conversation:${data.conversation_id}`)
-      .emit('conversation:user_joined', {
-        user_id: socket.user_id,
-        user_name: socket.user_name,
-        conversation_id: data.conversation_id,
-      });
+    await socket.join(this.conversationUserRoom(data.conversation_id, socket.user_id));
+    await this.emitConversationEvent(data.conversation_id, 'conversation:user_joined', {
+      user_id: socket.user_id,
+      user_name: socket.user_name,
+      conversation_id: data.conversation_id,
+    }, socket);
   }
 
   @SubscribeMessage('conversation:leave')
-  handleLeaveConversation(
+  async handleLeaveConversation(
     @MessageBody() data: { conversation_id: string },
     @ConnectedSocket() socket: AuthenticatedSocket,
   ) {
-    socket.leave(`conversation:${data.conversation_id}`);
-    socket
-      .to(`conversation:${data.conversation_id}`)
-      .emit('conversation:user_left', {
-        user_id: socket.user_id,
-        conversation_id: data.conversation_id,
-      });
+    if (!socket.user_id || typeof data?.conversation_id !== 'string' || !isUUID(data.conversation_id)) return;
+    const room = this.conversationUserRoom(data.conversation_id, socket.user_id);
+    if (!socket.rooms.has(room)) return;
+    await socket.leave(room);
+    // A removed member may clean up a stale room, but cannot announce an event.
+    if (!(await this.assertParticipant(socket, data.conversation_id))) return;
+    await this.emitConversationEvent(data.conversation_id, 'conversation:user_left', {
+      user_id: socket.user_id,
+      conversation_id: data.conversation_id,
+    }, socket);
   }
 
   @SubscribeMessage('message:read')
@@ -405,12 +451,13 @@ export class RealtimeGateway
     @MessageBody() data: { conversation_id: string; message_id: string },
     @ConnectedSocket() socket: AuthenticatedSocket,
   ) {
+    if (typeof data?.message_id !== 'string' || !isUUID(data.message_id)) return;
     if (!(await this.assertParticipant(socket, data?.conversation_id))) return;
-    socket.to(`conversation:${data.conversation_id}`).emit('message:read', {
+    await this.emitConversationEvent(data.conversation_id, 'message:read', {
       user_id: socket.user_id,
       message_id: data.message_id,
       read_at: new Date(),
-    });
+    }, socket);
   }
 
   @SubscribeMessage('presence:check')
@@ -442,17 +489,13 @@ export class RealtimeGateway
   // Server-side emitters (called by services via injected server)
   // ============================================================
 
-  emitNewMessage(conversationId: string, message: any) {
-    this.server
-      .to(`conversation:${conversationId}`)
-      .emit('message:new', message);
+  async emitNewMessage(conversationId: string, message: unknown): Promise<void> {
+    await this.emitConversationEvent(conversationId, 'message:new', message);
   }
 
   /** Broadcast an edited message state (reactions, edits, deletion). */
-  emitMessageUpdated(conversationId: string, message: any) {
-    this.server
-      .to(`conversation:${conversationId}`)
-      .emit('message:updated', message);
+  async emitMessageUpdated(conversationId: string, message: unknown): Promise<void> {
+    await this.emitConversationEvent(conversationId, 'message:updated', message);
   }
 
   emitNotification(userId: string, notification: any) {

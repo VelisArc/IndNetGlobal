@@ -313,6 +313,10 @@ function newChatRequestId() {
 export default function ChatPage() {
   const { user } = useAuthStore();
   const [conversations, setConversations] = useState<any[]>([]);
+  const [conversationPage, setConversationPage] = useState(1);
+  const [hasMoreConversations, setHasMoreConversations] = useState(false);
+  const conversationPageRef = useRef(1);
+  const conversationLoadRef = useRef(0);
   const [selected, setSelected] = useState<any>(null);
   const [messages, setMessages] = useState<any[]>([]);
   const [messageText, setMessageText] = useState('');
@@ -678,10 +682,15 @@ export default function ChatPage() {
   const loadConversations = async (silent = false) => {
     if (!silent) setLoading(true);
     const archived = archivedRef.current;
+    const page = conversationPageRef.current;
+    const request = ++conversationLoadRef.current;
     try {
-      // 1. Get participant list
-      const participantsList = await apiGet<any[]>('/private/chat/conversations', archived ? { archived: 'true' } : undefined);
-      if (archived !== archivedRef.current) return;
+      // The backend filters and sorts before paging. Preserve the current
+      // page across polling, and discard any response for an older view.
+      const participantsList = await apiGet<any[]>('/private/chat/conversations',
+        { ...(archived ? { archived: 'true' } : {}), page, limit: 100 });
+      if (request !== conversationLoadRef.current || archived !== archivedRef.current || page !== conversationPageRef.current) return;
+      setHasMoreConversations(participantsList.length === 100);
       const formattedConvs: any[] = [];
 
       // 2. The API returns sidebar details, latest message and safe participant
@@ -727,6 +736,7 @@ export default function ChatPage() {
 
       // 3. Get unread count
       const unreadData = await apiGet<any>('/private/chat/unread');
+      if (request !== conversationLoadRef.current) return;
       setUnreadCount(unreadData?.total ?? unreadData?.unread_count ?? 0);
       if (Array.isArray(unreadData?.conversations)) {
         const counts = new Map<string, number>(unreadData.conversations.map((row: any) => [row.conversation_id, Number(row.unread_count) || 0]));
@@ -736,16 +746,28 @@ export default function ChatPage() {
     } catch (err) {
       logger.error('Failed to load SCM conversations', err);
     } finally {
-      if (!silent) setLoading(false);
+      if (request === conversationLoadRef.current) setLoading(false);
     }
   };
 
   const loadConversationsSilent = () => loadConversations(true);
+  const changeConversationPage = (nextPage: number) => {
+    if (nextPage < 1 || nextPage === conversationPageRef.current) return;
+    conversationPageRef.current = nextPage;
+    setConversationPage(nextPage);
+    setConversations([]);
+    setHasMoreConversations(false);
+    void loadConversations();
+  };
   const changeInboxFilter = (filter: typeof inboxFilter) => {
     const archived = filter === 'archived';
     setInboxFilter(filter);
     if (archived !== archivedRef.current) {
       archivedRef.current = archived;
+      conversationPageRef.current = 1;
+      setConversationPage(1);
+      setConversations([]);
+      setHasMoreConversations(false);
       setSelected(null); setMobileChatOpen(false);
       void loadConversations();
     }
@@ -1400,7 +1422,7 @@ export default function ChatPage() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="h-9 w-full rounded-md border border-slate-200 bg-white pl-9 pr-8 text-[12.5px] font-normal text-slate-800 outline-none transition-colors placeholder:text-slate-400 focus:border-slate-400 focus:ring-2 focus:ring-slate-900/5"
-              placeholder={listTab === 'chats' ? 'Search conversations…' : 'Search partners or people…'}
+              placeholder={listTab === 'chats' ? 'Search this conversation page…' : 'Search partners or people…'}
             />
             {searchQuery && (
               <button
@@ -1446,6 +1468,17 @@ export default function ChatPage() {
           {(['all', 'unread', 'pinned', 'archived'] as const).map(filter => <button type="button" key={filter}
             aria-pressed={inboxFilter === filter} onClick={() => changeInboxFilter(filter)}>{filter}</button>)}
         </div>}
+        {listTab === 'chats' && (conversationPage > 1 || hasMoreConversations) && (
+          <nav className="flex items-center justify-between gap-2 px-4 py-2 text-xs" aria-label="Conversation pages">
+            <button type="button" className="rounded border px-2 py-1 disabled:opacity-40"
+              disabled={loading || conversationPage <= 1}
+              onClick={() => changeConversationPage(conversationPage - 1)}>Previous</button>
+            <span aria-live="polite">Page {conversationPage}</span>
+            <button type="button" className="rounded border px-2 py-1 disabled:opacity-40"
+              disabled={loading || !hasMoreConversations}
+              onClick={() => changeConversationPage(conversationPage + 1)}>Next</button>
+          </nav>
+        )}
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-2">
           {listTab === 'chats' ? (

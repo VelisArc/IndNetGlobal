@@ -303,31 +303,21 @@ export class ChatService {
     userId: string,
     type?: string,
     archived = false,
+    page = 1,
+    limit = 100,
   ): Promise<ConversationParticipant[]> {
-    const where: any = { user_id: userId, is_active: true };
+    // Apply the visibility and ordering predicates BEFORE taking a page.
+    // Older pinned or recently active threads must not disappear just because
+    // the user has more than 100 memberships.
+    const where: any = { user_id: userId, is_active: true, is_archived: archived };
     if (type) where.conversation = { type };
-    const memberships = await this.participantRepo.find({
+    const visibleMemberships = await this.participantRepo.find({
       where,
       relations: ['conversation', 'conversation.participants'],
-      order: { created_at: 'DESC' },
-      take: 100,
+      order: { is_pinned: 'DESC', conversation: { updated_at: 'DESC' }, id: 'DESC' },
+      skip: (page - 1) * limit,
+      take: limit,
     });
-    // Archived threads are hidden for this member only; pinned threads sort
-    // first. Both flags live on the participant row.
-    const visibleMemberships = memberships
-      .filter((membership) => Boolean(membership.is_archived) === archived)
-      .sort((a, b) => {
-        const pinned =
-          Number(Boolean(b.is_pinned)) - Number(Boolean(a.is_pinned));
-        if (pinned !== 0) return pinned;
-        const aTime = new Date(
-          a.conversation?.updated_at || a.created_at,
-        ).getTime();
-        const bTime = new Date(
-          b.conversation?.updated_at || b.created_at,
-        ).getTime();
-        return bTime - aTime;
-      });
     const conversationIds = visibleMemberships
       .map((membership) => membership.conversation_id)
       .filter(Boolean);
@@ -467,6 +457,10 @@ export class ChatService {
       if (conv.type === 'direct') await conversations.update(conv.id, { direct_pair_key: null });
       await manager.getRepository(ConversationParticipant).delete({ conversation_id: conversationId, user_id: userId });
     });
+    // Authorization for every later broadcast uses active DB recipients;
+    // dropping the stale room is an additional best-effort cross-node cleanup.
+    try { this.realtime.evictConversationMember(conversationId, userId); }
+    catch { /* Membership removal is already committed. */ }
   }
 
   // ============================================================
@@ -591,7 +585,7 @@ export class ChatService {
           where: { id: dto.senderId },
           select: ['id', 'first_name', 'last_name', 'avatar_url'],
         });
-        this.realtime.emitNewMessage(dto.conversationId, {
+        await this.realtime.emitNewMessage(dto.conversationId, {
           ...saved,
           sender_name: sender
             ? `${sender.first_name ?? ''} ${sender.last_name ?? ''}`.trim()
@@ -983,7 +977,7 @@ export class ChatService {
       return msg;
     });
     try {
-      this.realtime.emitMessageUpdated(saved.conversation_id, saved);
+      await this.realtime.emitMessageUpdated(saved.conversation_id, saved);
     } catch {
       /* realtime is best-effort */
     }

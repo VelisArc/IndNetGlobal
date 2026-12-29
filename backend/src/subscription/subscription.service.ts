@@ -40,6 +40,7 @@ import { PLATFORM_ORGANIZATION_ID } from '../admin/platform-team.constants';
 import { workspaceStorageMb } from '../entitlements/workspace-storage';
 import { subscriptionPayUCallback } from '../utils/subscription-checkout-policy';
 import { matchesPayUAmount } from '../payment/payu-amount';
+import { withSubscriptionCheckoutLock } from './checkout-lock';
 
 function inquiryRequestHash(value: unknown): string {
   const canonical = (item: any): any => {
@@ -82,12 +83,12 @@ export class SubscriptionService implements OnModuleInit {
     private readonly notificationService: NotificationService,
   ) {}
 
-  async getSubscription(orgId: string, manager?: EntityManager): Promise<Subscription> {
+  async getSubscription(orgId: string, manager?: EntityManager, forCheckout = false): Promise<Subscription> {
     const repo = manager ? manager.getRepository(Subscription) : this.subRepo;
     let sub = await repo.findOne({
       where: { organization_id: orgId },
       ...(manager?.connection.options.type === 'postgres'
-        ? { lock: { mode: 'pessimistic_read' as const } } : {}),
+        ? { lock: { mode: forCheckout ? 'pessimistic_write' as const : 'pessimistic_read' as const } } : {}),
     });
     if (!sub) {
       sub = repo.create({
@@ -1100,6 +1101,16 @@ export class SubscriptionService implements OnModuleInit {
     actorId: string,
     data: { plan_id?: string; interval?: 'monthly' | 'yearly' },
   ): Promise<any> {
+    return withSubscriptionCheckoutLock(this.subRepo, orgId,
+      manager => this.createRazorpayCheckoutLocked(orgId, actorId, data, manager));
+  }
+
+  private async createRazorpayCheckoutLocked(
+    orgId: string,
+    actorId: string,
+    data: { plan_id?: string; interval?: 'monthly' | 'yearly' },
+    manager?: EntityManager,
+  ): Promise<any> {
     const interval = data.interval === 'yearly' ? 'yearly' : 'monthly';
     const targetPlan = this.getActivePlan(data.plan_id || 'premium');
     if (targetPlan.contact_only) {
@@ -1111,7 +1122,8 @@ export class SubscriptionService implements OnModuleInit {
       throw new BadRequestException('Free plan does not require checkout');
     }
 
-    const sub = await this.getSubscription(orgId);
+    const sub = await this.getSubscription(orgId, manager, true);
+    const subscriptions = manager?.getRepository(Subscription) ?? this.subRepo;
     if (
       sub.plan === targetPlan.id &&
       sub.status === 'active' &&
@@ -1182,6 +1194,7 @@ export class SubscriptionService implements OnModuleInit {
         },
       },
       actorId,
+      manager,
     );
 
     const amountSubunits = Number(
@@ -1209,7 +1222,7 @@ export class SubscriptionService implements OnModuleInit {
         expires_at: order.expires_at,
       },
     };
-    await this.subRepo.save(sub);
+    await subscriptions.save(sub);
     await this.auditService.log({
       organization_id: orgId,
       actor_user_id: actorId,
@@ -1223,7 +1236,7 @@ export class SubscriptionService implements OnModuleInit {
         currency: targetPlan.currency,
         order_id: order.order_id,
       },
-    });
+    }, manager);
 
     return {
       provider: 'razorpay',
@@ -1483,6 +1496,24 @@ export class SubscriptionService implements OnModuleInit {
       furl?: string;
     },
   ): Promise<any> {
+    return withSubscriptionCheckoutLock(this.subRepo, orgId,
+      manager => this.createPayUCheckoutLocked(orgId, actorId, data, manager));
+  }
+
+  private async createPayUCheckoutLocked(
+    orgId: string,
+    actorId: string,
+    data: {
+      plan_id?: string;
+      interval?: 'monthly' | 'yearly';
+      customer_name?: string;
+      customer_email?: string;
+      customer_phone?: string;
+      surl?: string;
+      furl?: string;
+    },
+    manager?: EntityManager,
+  ): Promise<any> {
     const interval = data.interval === 'yearly' ? 'yearly' : 'monthly';
     const targetPlan = this.getActivePlan(data.plan_id || 'premium');
     if ((targetPlan.currency || 'INR').toUpperCase() !== 'INR')
@@ -1496,7 +1527,8 @@ export class SubscriptionService implements OnModuleInit {
       throw new BadRequestException('Free plan does not require checkout');
     }
 
-    const sub = await this.getSubscription(orgId);
+    const sub = await this.getSubscription(orgId, manager, true);
+    const subscriptions = manager?.getRepository(Subscription) ?? this.subRepo;
     if (
       sub.plan === targetPlan.id &&
       sub.status === 'active' &&
@@ -1526,6 +1558,7 @@ export class SubscriptionService implements OnModuleInit {
       const existing = await this.paymentGatewayService.getOrderForCheckout(
         orgId,
         livePending.order_id,
+        manager,
       );
       if (existing?.status === 'captured') {
         throw new BadRequestException(
@@ -1577,6 +1610,7 @@ export class SubscriptionService implements OnModuleInit {
         },
       },
       actorId,
+      manager,
     );
 
     const amountSubunits = Math.round(amount * 100);
@@ -1601,7 +1635,7 @@ export class SubscriptionService implements OnModuleInit {
         expires_at: order.expires_at,
       },
     };
-    await this.subRepo.save(sub);
+    await subscriptions.save(sub);
     await this.auditService.log({
       organization_id: orgId,
       actor_user_id: actorId,
@@ -1615,7 +1649,7 @@ export class SubscriptionService implements OnModuleInit {
         currency: targetPlan.currency,
         order_id: order.order_id,
       },
-    });
+    }, manager);
 
     // createOrder sanitizes tenant-facing metadata; the signed hosted-checkout
     // form fields are fetched server-side and only ever sent to the payer's
@@ -1623,6 +1657,7 @@ export class SubscriptionService implements OnModuleInit {
     const rawOrder = await this.paymentGatewayService.getOrderForCheckout(
       orgId,
       order.order_id,
+      manager,
     );
     return this.buildPayUCheckoutResponse(
       rawOrder || order,

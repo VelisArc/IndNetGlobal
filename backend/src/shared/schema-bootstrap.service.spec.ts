@@ -132,6 +132,24 @@ describe('SchemaBootstrapService (additive reconciliation)', () => {
     expect(foreignKeys.map((row: any) => row.table)).toContain('iam_users');
   });
 
+  it('fails startup by default if the schema cannot be reconciled', async () => {
+    delete process.env.DB_BOOTSTRAP_STRICT;
+    await dataSource.query(
+      "INSERT INTO iam_users (id, email) VALUES ('u-2', 'ops@indnet.in')",
+    );
+    // The legacy duplicate email violates the required unique index.
+    await expect(new SchemaBootstrapService(dataSource).onApplicationBootstrap())
+      .rejects.toThrow('Database additive reconciliation was incomplete');
+  });
+
+  it('blocks pending PostgreSQL migrations even when reconciliation is disabled', async () => {
+    process.env.DB_BOOTSTRAP_SCHEMA = 'false';
+    const fake = { options: { type: 'postgres' }, showMigrations: jest.fn().mockResolvedValue(true) };
+    await expect(new SchemaBootstrapService(fake as unknown as DataSource).onApplicationBootstrap())
+      .rejects.toThrow('Database has pending migrations');
+    expect(fake.showMigrations).toHaveBeenCalledTimes(1);
+  });
+
   it('honours DB_BOOTSTRAP_SCHEMA=false and reconciles nothing', async () => {
     process.env.DB_BOOTSTRAP_SCHEMA = 'false';
     await new SchemaBootstrapService(dataSource).onApplicationBootstrap();

@@ -26,12 +26,12 @@ import { reconcileSchema } from '../database/schema-reconciler';
  * existing object, so it cannot destroy production data.
  *
  * Escape hatches:
- *   DB_BOOTSTRAP_SCHEMA=false      disable the whole service
+ *   DB_BOOTSTRAP_SCHEMA=false      skip additive reconciliation (migration gate remains)
  *   DB_SCHEMA_RECONCILE=false      keep the fresh-database bootstrap, skip the
  *                                  incremental reconciliation pass
  *   DB_SCHEMA_RECONCILE_DRY_RUN=true  only report the detected drift
- *   DB_BOOTSTRAP_STRICT=true       rethrow reconciliation failures instead of
- *                                  booting with a known-incomplete schema
+ *   DB_BOOTSTRAP_STRICT=false      explicit emergency override for additive
+ *                                  reconciliation failures, not pending migrations
  */
 @Injectable()
 export class SchemaBootstrapService implements OnApplicationBootstrap {
@@ -42,6 +42,12 @@ export class SchemaBootstrapService implements OnApplicationBootstrap {
   async onApplicationBootstrap(): Promise<void> {
     if (process.env.NODE_ENV !== 'production') return;
     if (process.env.USE_SQLITE === 'true') return;
+    // TypeORM runs configured migrations before this hook. Never allow the
+    // new slot to pass readiness while its migrations are still outstanding,
+    // including installations which deliberately manage migrations externally.
+    if (this.dataSource.options.type === 'postgres' && await this.dataSource.showMigrations()) {
+      throw new Error('Database has pending migrations; run reviewed migrations before starting the API');
+    }
     if (process.env.DB_BOOTSTRAP_SCHEMA === 'false') return;
 
     const queryRunner = this.dataSource.createQueryRunner();
@@ -58,23 +64,24 @@ export class SchemaBootstrapService implements OnApplicationBootstrap {
       }
 
       if (process.env.DB_SCHEMA_RECONCILE === 'false') return;
-      await reconcileSchema(this.dataSource, queryRunner, {
-        dryRun: process.env.DB_SCHEMA_RECONCILE_DRY_RUN === 'true',
+      const dryRun = process.env.DB_SCHEMA_RECONCILE_DRY_RUN === 'true';
+      const result = await reconcileSchema(this.dataSource, queryRunner, {
+        dryRun,
         logger: this.logger,
       });
 
-      if (process.env.DB_SCHEMA_RECONCILE_DRY_RUN !== 'true') {
+      if (!dryRun) {
+        if (result.skipped.length > 0)
+          throw new Error(`Database additive reconciliation was incomplete (${result.skipped.length} objects)`);
         await this.ensurePlatformStaffAndKey(queryRunner);
       }
     } catch (error: any) {
       const message = error?.message || String(error);
       this.logger.error(`Database schema bootstrap failed: ${message}`);
-      // A partial reconciliation must not take the whole API down; operators
-      // get the drift report in the boot log. Set DB_BOOTSTRAP_STRICT=true to
-      // turn any drift into a hard deploy failure instead.
-      if (process.env.DB_BOOTSTRAP_STRICT === 'true') {
-        throw error;
-      }
+      // Fail closed by default so blue/green deployment cannot route traffic
+      // to an incomplete schema. A deliberate operator override is available
+      // for additive drift only; the migration gate above cannot be bypassed.
+      if (process.env.DB_BOOTSTRAP_STRICT !== 'false') throw error;
     } finally {
       await queryRunner.release();
     }

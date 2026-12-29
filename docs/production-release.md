@@ -33,6 +33,8 @@ Internal authentication diagnostics are disabled unless
 `INTERNAL_API_KEY`; diagnostic requests now retain rate limiting. Health probes
 remain exempt.
 
+Pending PostgreSQL migrations always prevent API startup (and therefore readiness), even when additive schema reconciliation is disabled. Run reviewed migrations through the controlled database deployment path first. Additive reconciliation failures also fail startup by default; `DB_BOOTSTRAP_STRICT=false` is an explicit emergency override, not a normal release setting. Report-only dry runs are diagnostic rather than readiness certification.
+
 ## Deployment and recovery
 
 The CI workflow holds one concurrency lock per ref through backend deployment,

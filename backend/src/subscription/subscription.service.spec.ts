@@ -20,7 +20,7 @@ describe('SubscriptionService Razorpay webhook idempotency', () => {
       update: jest.fn().mockResolvedValue({ affected: 1 }),
       delete: jest.fn().mockResolvedValue({}),
     };
-    subRepo = { findOne: jest.fn().mockResolvedValue(null) };
+    subRepo = { findOne: jest.fn().mockResolvedValue(null), manager: { connection: { options: { type: 'better-sqlite3' } } } };
     auditService = { log: jest.fn() };
     gateway = { verifyWebhookSignature: jest.fn().mockResolvedValue(true), handleVerifiedRazorpayRefund: jest.fn() };
 
@@ -474,7 +474,7 @@ describe('SubscriptionService PayU browser verification', () => {
       verifyPayUWebhookHash: jest.fn().mockReturnValue(true),
       handlePayUWebhookStatus: jest.fn().mockResolvedValue(undefined),
     };
-    subRepo = { findOne: jest.fn().mockResolvedValue(null) };
+    subRepo = { findOne: jest.fn().mockResolvedValue(null), manager: { connection: { options: { type: 'better-sqlite3' } } } };
     service = new SubscriptionService(
       subRepo,
       {} as any,

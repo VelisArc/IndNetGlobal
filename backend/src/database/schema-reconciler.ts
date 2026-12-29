@@ -153,7 +153,16 @@ export async function reconcileSchema(
     const desired = Table.create(metadata, driver);
 
     for (const index of desired.indices || []) {
-      if (hasIndex(live, index)) continue;
+      // The historical variant stock migration used a same-name UNIQUE
+      // constraint rather than the entity's index. Scope this compatibility
+      // fix to that known PostgreSQL mismatch; do not change the behavior of
+      // unrelated legacy indexes (e.g. normalized partial predicates).
+      const variantSequence = dataSource.options.type === 'postgres' &&
+        metadata.tableName === 'catalog_variant_stock_events' &&
+        index.name === 'UQ_variant_stock_event_sequence';
+      if (variantSequence) {
+        if (await hasEquivalentPostgresVariantSequenceIndex(queryRunner, driver, live, index)) continue;
+      } else if (hasIndex(live, index)) continue;
       if (dryRun) {
         result.createdIndexes.push(`${metadata.tableName}:${index.name}`);
         continue;
@@ -268,13 +277,70 @@ function hasColumn(liveTable: any, columnName: string): boolean {
 function hasIndex(liveTable: Table, index: TableIndex): boolean {
   const live = liveTable.indices || [];
   if (live.some((item: any) => item.name === index.name)) return true;
-  // Postgres auto-names single-column indexes `<table>_<column>_key` for
-  // @Column({ unique }); treat an equivalent index as already present.
+  // Preserve compatibility with existing unrelated indexes.
   return live.some(
     (item: any) =>
       sameColumns(item.columnNames, index.columnNames) &&
       Boolean(item.isUnique) === Boolean(index.isUnique),
   );
+}
+
+/**
+ * PostgreSQL stores a UNIQUE constraint and its backing index separately.
+ * TypeORM loads constraint-backed indexes into Table.uniques rather than
+ * Table.indices. Historical migrations sometimes used a UNIQUE constraint
+ * where current entity metadata declares an ordinary unique index.
+ * Accept only a validated, immediate, plain unique constraint on the same
+ * table, with the same name and ordered key columns, or an equivalent ordinary
+ * unique index; do not suppress an
+ * arbitrary duplicate-relation error.
+ */
+async function hasEquivalentPostgresVariantSequenceIndex(
+  runner: QueryRunner,
+  driver: DataSource['driver'],
+  live: Table,
+  index: TableIndex,
+): Promise<boolean> {
+  if (!index.isUnique || !index.name || index.where || index.isSpatial || index.isFulltext) return false;
+  const { schema, tableName } = driver.parseTableName(live);
+  const rows: Array<{ columns: string[] }> = await runner.query(
+    `SELECT ARRAY(
+       SELECT a.attname::text
+       FROM unnest(i.indkey) WITH ORDINALITY AS k(attnum, position)
+       JOIN pg_catalog.pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum
+       ORDER BY k.position
+     ) AS columns
+     FROM pg_catalog.pg_class t
+     JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace
+     JOIN pg_catalog.pg_index i ON i.indrelid = t.oid
+     JOIN pg_catalog.pg_class backing ON backing.oid = i.indexrelid
+     JOIN pg_catalog.pg_am am ON am.oid = backing.relam
+     LEFT JOIN pg_catalog.pg_constraint c ON c.conindid = i.indexrelid
+       AND c.conrelid = t.oid AND c.contype IN ('u', 'p', 'x')
+     WHERE n.nspname = COALESCE($1, current_schema()) AND t.relname = $2
+       AND backing.relname = $3
+       AND (c.oid IS NULL OR (c.contype = 'u' AND c.conname = $3
+         AND c.convalidated AND NOT c.condeferrable))
+       AND i.indisunique AND i.indisvalid AND i.indisready AND i.indimmediate
+       AND i.indpred IS NULL AND i.indexprs IS NULL
+       AND i.indnkeyatts = i.indnatts AND am.amname = 'btree'
+       AND NOT COALESCE((to_jsonb(i)->>'indnullsnotdistinct')::boolean, false)
+       AND NOT EXISTS (
+         SELECT 1
+         FROM unnest(i.indkey) WITH ORDINALITY AS keycol(attnum, position)
+         JOIN pg_catalog.pg_attribute a ON a.attrelid = t.oid AND a.attnum = keycol.attnum
+         JOIN pg_catalog.pg_opclass op ON op.oid = i.indclass[(keycol.position - 1)::integer]
+         WHERE NOT op.opcdefault OR i.indcollation[(keycol.position - 1)::integer] <> a.attcollation
+           OR i.indoption[(keycol.position - 1)::integer] <> 0
+       )`,
+    [schema || null, tableName, index.name],
+  );
+  return rows.length === 1 && sameOrderedColumns(rows[0].columns, index.columnNames);
+}
+
+function sameOrderedColumns(a?: string[], b?: string[]): boolean {
+  return Boolean(a?.length && b?.length && a.length === b.length &&
+    a.every((value, index) => value === b[index]));
 }
 
 function hasUnique(liveTable: any, unique: any): boolean {

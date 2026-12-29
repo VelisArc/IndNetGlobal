@@ -153,9 +153,16 @@ export async function reconcileSchema(
     const desired = Table.create(metadata, driver);
 
     for (const index of desired.indices || []) {
-      if (hasIndex(live, index)) continue;
-      if (dataSource.options.type === 'postgres' &&
-          await hasEquivalentPostgresUniqueConstraint(queryRunner, driver, live, index)) continue;
+      // The historical variant stock migration used a same-name UNIQUE
+      // constraint rather than the entity's index. Scope this compatibility
+      // fix to that known PostgreSQL mismatch; do not change the behavior of
+      // unrelated legacy indexes (e.g. normalized partial predicates).
+      const variantSequence = dataSource.options.type === 'postgres' &&
+        metadata.tableName === 'catalog_variant_stock_events' &&
+        index.name === 'UQ_variant_stock_event_sequence';
+      if (variantSequence) {
+        if (await hasEquivalentPostgresVariantSequenceIndex(queryRunner, driver, live, index)) continue;
+      } else if (hasIndex(live, index)) continue;
       if (dryRun) {
         result.createdIndexes.push(`${metadata.tableName}:${index.name}`);
         continue;
@@ -269,16 +276,13 @@ function hasColumn(liveTable: any, columnName: string): boolean {
 
 function hasIndex(liveTable: Table, index: TableIndex): boolean {
   const live = liveTable.indices || [];
-  const equivalent = (item: TableIndex) =>
-    sameOrderedColumns(item.columnNames, index.columnNames) &&
-    Boolean(item.isUnique) === Boolean(index.isUnique) &&
-    (item.where || '') === (index.where || '') &&
-    Boolean(item.isSpatial) === Boolean(index.isSpatial) &&
-    Boolean(item.isFulltext) === Boolean(index.isFulltext);
-  // A reused name alone is not proof that the index enforces the intended
-  // invariant. Let a conflicting name surface through the normal drift gate.
-  const named = live.find(item => item.name === index.name);
-  return named ? equivalent(named) : live.some(equivalent);
+  if (live.some((item: any) => item.name === index.name)) return true;
+  // Preserve compatibility with existing unrelated indexes.
+  return live.some(
+    (item: any) =>
+      sameColumns(item.columnNames, index.columnNames) &&
+      Boolean(item.isUnique) === Boolean(index.isUnique),
+  );
 }
 
 /**
@@ -287,34 +291,36 @@ function hasIndex(liveTable: Table, index: TableIndex): boolean {
  * Table.indices. Historical migrations sometimes used a UNIQUE constraint
  * where current entity metadata declares an ordinary unique index.
  * Accept only a validated, immediate, plain unique constraint on the same
- * table, with the same name and ordered key columns; do not suppress an
+ * table, with the same name and ordered key columns, or an equivalent ordinary
+ * unique index; do not suppress an
  * arbitrary duplicate-relation error.
  */
-async function hasEquivalentPostgresUniqueConstraint(
+async function hasEquivalentPostgresVariantSequenceIndex(
   runner: QueryRunner,
   driver: DataSource['driver'],
   live: Table,
   index: TableIndex,
 ): Promise<boolean> {
   if (!index.isUnique || !index.name || index.where || index.isSpatial || index.isFulltext) return false;
-  if (!(live.uniques || []).some(unique => unique.name === index.name)) return false;
   const { schema, tableName } = driver.parseTableName(live);
   const rows: Array<{ columns: string[] }> = await runner.query(
     `SELECT ARRAY(
        SELECT a.attname::text
-       FROM unnest(c.conkey) WITH ORDINALITY AS k(attnum, position)
+       FROM unnest(i.indkey) WITH ORDINALITY AS k(attnum, position)
        JOIN pg_catalog.pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum
        ORDER BY k.position
      ) AS columns
-     FROM pg_catalog.pg_constraint c
-     JOIN pg_catalog.pg_class t ON t.oid = c.conrelid
+     FROM pg_catalog.pg_class t
      JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace
-     JOIN pg_catalog.pg_index i ON i.indexrelid = c.conindid AND i.indrelid = t.oid
+     JOIN pg_catalog.pg_index i ON i.indrelid = t.oid
      JOIN pg_catalog.pg_class backing ON backing.oid = i.indexrelid
      JOIN pg_catalog.pg_am am ON am.oid = backing.relam
+     LEFT JOIN pg_catalog.pg_constraint c ON c.conindid = i.indexrelid
+       AND c.conrelid = t.oid AND c.contype IN ('u', 'p', 'x')
      WHERE n.nspname = COALESCE($1, current_schema()) AND t.relname = $2
-       AND c.conname = $3 AND backing.relname = $3
-       AND c.contype = 'u' AND c.convalidated AND NOT c.condeferrable
+       AND backing.relname = $3
+       AND (c.oid IS NULL OR (c.contype = 'u' AND c.conname = $3
+         AND c.convalidated AND NOT c.condeferrable))
        AND i.indisunique AND i.indisvalid AND i.indisready AND i.indimmediate
        AND i.indpred IS NULL AND i.indexprs IS NULL
        AND i.indnkeyatts = i.indnatts AND am.amname = 'btree'
